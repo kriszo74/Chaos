@@ -66,3 +66,9 @@ vcpkg_installed/
 # test output & cache
 Testing/
 .cache/
+
+# Files created by installed skills and the BMad setup
+/.agents/skills/
+/_bmad/scripts/
+/_bmad/method/scripts/
+/_bmad/render/
