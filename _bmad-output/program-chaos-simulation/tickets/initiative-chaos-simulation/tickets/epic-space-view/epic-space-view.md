@@ -10,8 +10,9 @@ sources: ["_bmad-output/brief-chaos-simulation/brief-chaos-simulation.md"]
 companions: []
 after: []
 refined: true
+status: done
 risk: low
-model: "SubQ Savant 1.4 Free (opencode/subq-savant-1.4-free)"
+model: "GPT-6.1 Terra (openai/gpt-6.1-terra)"
 ---
 
 # The viewer flies through the space

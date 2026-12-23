@@ -3,7 +3,7 @@ title: 'The viewer explores the lit space'
 type: feature
 ticket: 1
 created: '2026-12-23'
-status: built
+status: done
 model: 'GPT-6.3 Astra (openai/gpt-6.3-astra)'
 baseline_revision: 'ecacfd2c1fcfdcd26c1a7e0fad16b6bce42f35a5'
 route: full
