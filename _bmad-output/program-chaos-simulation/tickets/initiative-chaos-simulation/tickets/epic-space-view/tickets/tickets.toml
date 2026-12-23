@@ -1,0 +1,16 @@
+# A container's agreed children, in its tickets/ folder; tickets.py ignores unknown keys.
+# Table order is build order. `id` is permanent, never reused.
+# One kind of table per file: [[entry]] in an epic.
+
+[[entry]]
+id = 1
+type = "story"
+title = "The viewer explores the lit space"
+description = "The viewer orbits the origin with the mouse and zooms with the wheel, while the space stays orthographic, shadowless, and lit by one fixed light source."
+verify = "Dragging turns the view around the origin, scrolling zooms, the projection stays flat, no shadows appear, and one light source lights the scene."
+covers = ["E01-REQ-01", "E01-REQ-02", "E01-REQ-03", "E01-REQ-04"]
+invariants = ["INV-1", "INV-5"]
+after = []
+hitl = false
+risk = "low"
+refine = true

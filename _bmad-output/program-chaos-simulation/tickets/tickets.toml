@@ -1,0 +1,11 @@
+# A container's agreed children, in its tickets/ folder; tickets.py ignores unknown keys.
+# Table order is build order. `id` is permanent, never reused.
+# One kind of table per file: [[initiative]] in a program (or parent initiative).
+
+[[initiative]]
+id = 1
+slug = "initiative-chaos-simulation"
+title = "Chaos Simulation"
+description = "A real-time, interactive 3D simulation of points emitting their existence as expanding spheres, with a run the viewer starts and controls."
+covers = ["INIT-01"]
+okrs = []
