@@ -49,13 +49,16 @@ The viewer watches a single point's existence expand through the space, and dist
 - **REQ-16 — Frame-drop default:** IF `src/config.toml` is missing or its frame-handling setting is invalid, THEN the simulation shall use frame dropping.
 - **REQ-17 — Frame-drop timing:** WHILE frame dropping is selected, the simulation shall advance in real time.
 - **REQ-18 — Slowdown timing:** WHILE simulation slowdown is selected, the simulation shall display every simulation frame, slowing simulation time when necessary.
+- **REQ-19 — Shell lighting:** The simulation shall illuminate each shell with diffuse shading from the scene light to reveal its spherical curvature.
+- **REQ-20 — Orbit lighting:** WHEN the viewer orbits the camera, the simulation shall update shell shading to reflect the changed view of the fixed light.
+- **REQ-21 — Shell highlights:** The simulation shall render shells without specular highlights or artificial rim lighting.
 
 ## Done when
 
 - The point stays at the origin and the viewer cannot move it (`INV-2`).
 - The point draws expanding spheres continuously while the simulation advances.
 - Each sphere's radius shows how far the point's existence has propagated since emission (`INV-3`).
-- The point, shells, timing modes, and configuration fallback satisfy REQ-01–REQ-18 as verified by the PRD.
+- The point, shells, timing modes, configuration fallback, and shell lighting satisfy REQ-01–REQ-21 as verified by the PRD.
 
 ## Boundaries
 
@@ -78,3 +81,4 @@ The viewer watches a single point's existence expand through the space, and dist
 - Source conflict: the current implementation draws shell outlines only, while REQ-11 requires visible spherical surfaces.
 - Decision (2026-12-23): add a follow-up story after Expanding existence to correct its built outline-only rendering without rewriting its plan.
 - Decision (2026-12-23): the follow-up uses the already-built Expanding existence implementation without waiting for story 2.2 to close; review 2.2 after the correction.
+- Decision (2026-12-23): adopt the approved PRD's shell-lighting requirements in story 2.3; retain the built plans and review story 2.2 with its correction.

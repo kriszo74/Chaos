@@ -2,6 +2,7 @@
 #pragma once
 
 #include <QColor>
+#include <QImage>
 #include <QMatrix4x4>
 #include <QQuaternion>
 #include <QVector3D>
@@ -45,4 +46,6 @@ private:
     std::optional<QPointF> dragPosition_;
     double log2Zoom_ = 0.0;
     qint64 simulationFrame_ = 0;
+    QVector3D shellLight_;
+    QImage shellSurface_;
 };

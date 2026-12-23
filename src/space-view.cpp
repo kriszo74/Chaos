@@ -9,6 +9,33 @@
 #include <algorithm>
 #include <cmath>
 
+namespace {
+constexpr int surfaceRadius = 128;
+
+QImage litHemisphere(const QVector3D &light, const QColor &color)
+{
+    // Include a texel beyond the silhouette so filtering cannot sample the opposite edge.
+    constexpr int size = 2 * (surfaceRadius + 1);
+    QImage image(size, size, QImage::Format_ARGB32_Premultiplied);
+    for (int row = 0; row < size; ++row) {
+        auto *pixels = reinterpret_cast<QRgb *>(image.scanLine(row));
+        const float y = (size / 2 - row - 0.5f) / surfaceRadius;
+        for (int col = 0; col < size; ++col) {
+            const float x = (col + 0.5f - size / 2) / surfaceRadius;
+            // Orthographic projection of a unit sphere: its position is its outward normal.
+            const float z = std::sqrt(std::max(0.0f, 1.0f - x * x - y * y));
+            const float cosine = QVector3D::dotProduct({x, y, z}, light);
+            // Soft diffuse illumination with a broad fill on the side facing away.
+            constexpr float diffuse = 0.36f;
+            const float shade = 1.0f - diffuse + diffuse * std::clamp(cosine, -1.0f, 1.0f);
+            pixels[col] = qPremultiply(qRgba(qRound(color.red() * shade), qRound(color.green() * shade),
+                                             qRound(color.blue() * shade), color.alpha()));
+        }
+    }
+    return image;
+}
+} // namespace
+
 std::optional<SpaceFrame> SpaceView::frame() const
 {
     if (size().isEmpty())
@@ -51,30 +78,51 @@ void SpaceView::paintEvent(QPaintEvent *)
     constexpr qreal radius = 3;
     const QColor turquoise(64, 224, 208);
     painter.setRenderHint(QPainter::Antialiasing);
+    painter.setRenderHint(QPainter::SmoothPixmapTransform);
+    painter.setPen(Qt::NoPen);
 
-    // Orthographic silhouettes, newest first. The rounded center makes the
-    // top-left corner the farthest one; allow half a pixel for the stroke.
-    const double limit = std::hypot(center.x(), center.y()) + 0.5;
-    const double zoom = std::exp2(log2Zoom_);
-    QColor outline = turquoise;
-    outline.setAlphaF(0.2);
-    painter.setPen(QPen(outline, 1));
-    const Shells shells{simulationFrame_};
-    for (qint64 emission = shells.count() - 1; emission >= 0; --emission) {
-        const double r = shells.radius(emission, zoom);
-        if (r > limit)
-            break;
-        if (r > 0)
-            painter.drawEllipse(center, r, r);
-    }
-
+    // The concentric spheres share the light direction at the origin. Only orbit changes it.
     const auto toLight = scene->lightPositionWorld - scene->pointPositionWorld;
     const auto light = scene->worldToView.mapVector(toLight).normalized();
+    if (shellSurface_.isNull() || shellLight_ != light) {
+        QColor shell = turquoise;
+        shell.setAlphaF(0.2);
+        shellSurface_ = litHemisphere(light, shell);
+        shellLight_ = light;
+    }
+    QBrush shellBrush(shellSurface_);
+
+    const double limit = std::hypot(center.x(), center.y());
+    const double zoom = std::exp2(log2Zoom_);
+    const Shells shells{simulationFrame_};
+    // Find the oldest shell whose rim is in view, even after a long run or a zoom change.
+    const auto maxAge = static_cast<qint64>(limit / zoom);
+    const auto firstVisibleFrame = std::max<qint64>(0, simulationFrame_ - maxAge);
+    const auto oldest = (firstVisibleFrame + framesPerSecond - 1) / framesPerSecond;
+
+    // Concentric shells fully cover smaller ones. After 28 outer layers the entire
+    // remaining contribution is at most 255 * 0.8^28 < 0.5 per 8-bit channel.
+    // Keep an extra pixel diagonal of rims for partially covered antialiased pixels.
+    const auto rimLayers = static_cast<int>(std::ceil(std::sqrt(2.0) / (framesPerSecond * zoom)));
+    const auto visibleLayers = 28 + rimLayers;
+    const auto innermost = std::min(shells.count() - 1, oldest + visibleLayers - 1);
+    for (qint64 emission = innermost; emission >= oldest; --emission) {
+        const double r = shells.radius(emission, zoom);
+        if (r <= 0)
+            continue;
+        QTransform placement;
+        placement.translate(center.x(), center.y());
+        placement.scale(r / surfaceRadius, r / surfaceRadius);
+        placement.translate(-shellSurface_.width() / 2, -shellSurface_.height() / 2);
+        shellBrush.setTransform(placement);
+        painter.setBrush(shellBrush);
+        painter.drawEllipse(center, r, r);
+    }
+
     const QPointF focus = center + QPointF(light.x(), -light.y()) * (0.4 * radius);
     QRadialGradient surface(center, radius, focus);
     surface.setColorAt(0.5, turquoise);
     surface.setColorAt(1, turquoise.darker(165));
-    painter.setPen(Qt::NoPen);
     painter.setBrush(surface);
     painter.drawEllipse(center, radius, radius);
     painter.end();

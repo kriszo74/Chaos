@@ -45,7 +45,7 @@ The initiative has no tiered OKRs. Multiple points, run controls, pulsation, and
 Inherit [fixed first point (INV-2) and distance as delay (INV-3)](../../../initiative-chaos-simulation.md#invariants); no additional local invariant is defined.
 
 ## Journeys and flows
-The point emits one sphere per second to represent continuous existence. The spheres appear as thin shells with 20% opacity in the same turquoise color as the point, so the viewer can see the inner spheres. Each shell's spherical surface is visible across its projected interior, not just as a circular outline; the result must read as a translucent sphere rather than a ring. The program is designed for 60 frames per second, or 600 frames over 10 seconds.
+The point emits one sphere per second to represent continuous existence. The spheres appear as thin shells with 20% opacity in the same turquoise color as the point, so the viewer can see the inner spheres. Each shell's spherical surface is visible across its projected interior, not just as a circular outline; the result must read as a translucent sphere rather than a ring. Subtle diffuse lighting from the scene light reveals the curvature without a glossy highlight or artificial rim light. As the viewer orbits, the shading changes with the view of the fixed light. Overlapping translucent shells naturally reduce the visibility of inner shells. The program is designed for 60 frames per second, or 600 frames over 10 seconds.
 
 For this epic, emission starts automatically when the application starts and continues beyond 10 seconds. User-controlled start and the stop at 10 seconds belong to the later run-control epic.
 
@@ -67,7 +67,7 @@ The viewer observes the event from outside; delayed visibility at the camera is 
 
 **UJ-1 — View the fixed point:** The viewer starts the application and sees the turquoise point at the origin. The viewer changes zoom; the point stays 6 pixels across and cannot be moved. (REQ-01–REQ-05)
 
-**UJ-2 — Watch existence propagate:** The viewer starts the application; the first sphere begins with radius zero. At 1/60 simulated second its horizontal radius is 1 pixel at initial zoom. A new sphere starts each simulated second; existing spheres keep expanding, including outside the view. Zoom changes the apparent size of the shells. (REQ-06–REQ-13)
+**UJ-2 — Watch existence propagate:** The viewer starts the application; the first sphere begins with radius zero. At 1/60 simulated second its horizontal radius is 1 pixel at initial zoom. A new sphere starts each simulated second; existing spheres keep expanding, including outside the view. Zoom changes the apparent size of the shells. Their diffuse shading reveals their curvature and changes as the viewer orbits. (REQ-06–REQ-13, REQ-19–REQ-21)
 
 **UJ-3 — Choose timing under load:** The viewer selects a frame-handling mode in the program's configuration before startup. The default drops frames to maintain real-time progression; the alternative slows simulation time to display every frame. Missing or invalid settings use the default. (REQ-14–REQ-18)
 
@@ -91,19 +91,23 @@ The viewer observes the event from outside; delayed visibility at the camera is 
 - **REQ-16 — Frame-drop default:** IF `src/config.toml` is missing or its frame-handling setting is invalid, THEN the simulation shall use frame dropping.
 - **REQ-17 — Frame-drop timing:** WHILE frame dropping is selected, the simulation shall advance in real time.
 - **REQ-18 — Slowdown timing:** WHILE simulation slowdown is selected, the simulation shall display every simulation frame, slowing simulation time when necessary.
+- **REQ-19 — Shell lighting:** The simulation shall illuminate each shell with diffuse shading from the scene light to reveal its spherical curvature.
+- **REQ-20 — Orbit lighting:** WHEN the viewer orbits the camera, the simulation shall update shell shading to reflect the changed view of the fixed light.
+- **REQ-21 — Shell highlights:** The simulation shall render shells without specular highlights or artificial rim lighting.
 
 ## Rules, edge cases and failure modes
 | Case | Expected behavior |
 | --- | --- |
 | New shell hidden by the point | The sphere exists and expands from emission even if the point obscures it. |
-| Shell viewed in projection | The visible spherical surface extends across the projected interior; an outline-only ring does not satisfy the requirement. Inner spheres remain visible through the translucent shell. |
+| Shell viewed in projection | The visible spherical surface extends across the projected interior; an outline-only ring does not satisfy the requirement. Inner spheres remain visible through translucent shells, subject to accumulated opacity. |
+| Camera orbits a shell | The scene light stays fixed in world space; the visible shading changes with camera orientation. Shading conveys curvature without glossy highlights, artificial rim light, or cast shadows. |
 | Frame-rate target cannot be sustained | Apply the configured frame-handling mode; frame dropping is the default. |
 | Missing program config or invalid frame-handling setting | Start in frame-dropping mode. |
 | Shell leaves the view | Continue its expansion so it can reappear after zoom changes. |
 
 ## Instrumentation
 
-There are no target OKR bands. Verify the fixed point, screen size, color, shell opacity, emission times and expansion against the requirements. Inspect a visible shell away from both the point and the shell's outline to verify that its surface is visible across the projected interior; with multiple shells, verify that inner spheres remain visible through outer shells. Verify both timing modes under insufficient rendering capacity and the missing or invalid configuration fallback.
+There are no target OKR bands. Verify the fixed point, screen size, color, shell opacity, emission times and expansion against the requirements. Inspect a visible shell away from both the point and the shell's outline to verify that its surface is visible across the projected interior; with multiple shells, verify that inner spheres remain visible through outer shells, subject to accumulated opacity. Inspect a single shell and nested shells for diffuse shading that conveys curvature without a glossy highlight or artificial rim; orbit the camera and verify that the shading changes while the scene light remains fixed. Verify both timing modes under insufficient rendering capacity and the missing or invalid configuration fallback.
 
 ## Seams
 
@@ -120,11 +124,13 @@ Candidate slices, subject to refinement:
 
 1. **Visible fixed point:** Show the turquoise point at the origin and preserve its screen size during zoom.
 2. **Expanding existence:** Emit and display expanding shells, including timing, continued expansion, and frame-handling configuration.
+3. **Visible translucent sphere surfaces:** Correct the outline-only rendering and display translucent, diffusely lit spherical surfaces.
 
 | Requirement or invariant | Owning candidate story |
 | --- | --- |
 | REQ-01–REQ-05; INV-2 | Visible fixed point |
-| REQ-06–REQ-18; INV-3 | Expanding existence |
+| REQ-06–REQ-10, REQ-12–REQ-18; INV-3 | Expanding existence |
+| REQ-11, REQ-19–REQ-21; INV-3 | Visible translucent sphere surfaces |
 
 ## Open questions
 

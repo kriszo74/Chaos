@@ -27,7 +27,7 @@ a{color:var(--accent)}a:focus-visible{outline:2px solid white;outline-offset:3px
 <p>The viewer observes the event externally, without delayed visibility at the camera. The distant-observer example in the brief is an analogy. The fixed first point and distance-as-delay invariants remain binding; the radius represents distance reached over time.</p>
 <div class="grid">
 <div class="card"><div class="metric">6 px</div><h3>Fixed point</h3><p>Solid turquoise sphere at the origin. Screen diameter stays fixed when zoom changes; its size can be revisited after viewing.</p></div>
-<div class="card"><div class="metric">20%</div><h3>Shell opacity</h3><p>Thin shells use the point’s turquoise <code>#40E0D0</code>, allowing inner shells to be seen.</p></div>
+<div class="card"><div class="metric">20%</div><h3>Shell opacity</h3><p>Translucent turquoise shells show their surfaces across the projected interior. Overlapping opacity naturally reduces visibility of inner shells.</p></div>
 <div class="card"><div class="metric">1 / sec</div><h3>Emission</h3><p>One sphere per simulated second illustrates continuous existence. Already emitted spheres continue expanding.</p></div>
 </div>
 </section>
@@ -37,7 +37,7 @@ a{color:var(--accent)}a:focus-visible{outline:2px solid white;outline-offset:3px
 <div class="step"><b>01 · EXPAND</b><p>At 1/60 simulated second, the first sphere extends one pixel in each horizontal direction at initial zoom.</p></div>
 <div class="step"><b>02 · CONTINUE</b><p>Another sphere begins every simulated second. Zoom scales the shells; the point remains 6 screen pixels wide.</p></div>
 </div>
-<p>A sphere exists and expands from emission even if the point obscures it. Off-screen spheres continue expanding and can return into view after zoom changes.</p>
+<p>A sphere exists and expands from emission even if the point obscures it. Off-screen spheres continue expanding and can return into view after zoom changes. Subtle diffuse lighting reveals curvature and changes with camera orbit, without glossy highlights or artificial rim light.</p>
 </section>
 <section id="timing"><div class="eyebrow">Simulation clock</div><h2>Designed for 60 frames per second</h2>
 <p>At initial zoom, each sphere’s horizontal radius grows by 60 pixels per simulated second. The target corresponds to 600 frames across 10 seconds when the target is sustained.</p>
@@ -63,7 +63,7 @@ a{color:var(--accent)}a:focus-visible{outline:2px solid white;outline-offset:3px
 <li><strong>REQ-08 — Initial sphere:</strong> WHEN the simulation emits a sphere, the simulation shall give the sphere zero initial radius.</li>
 <li><strong>REQ-09 — Expansion rate:</strong> At initial zoom, the simulation shall increase each sphere's projected horizontal radius by 60 pixels per simulated second.</li>
 <li><strong>REQ-10 — Zoom scaling:</strong> WHEN the viewer changes zoom, the simulation shall scale the apparent radius of each emitted sphere with the view.</li>
-<li><strong>REQ-11 — Shell appearance:</strong> The simulation shall display each emitted sphere as a thin shell with 20% opacity.</li>
+<li><strong>REQ-11 — Shell appearance:</strong> The simulation shall display each sphere as a thin, 20%-opaque spherical surface across its projected interior, not just its outline.</li>
 <li><strong>REQ-12 — Continuing expansion:</strong> WHILE the application runs, the simulation shall continue expanding emitted spheres.</li>
 <li><strong>REQ-13 — Off-screen spheres:</strong> WHEN an emitted sphere leaves the view, the simulation shall preserve its expansion so it can reappear.</li>
 </ol></details>
@@ -74,15 +74,22 @@ a{color:var(--accent)}a:focus-visible{outline:2px solid white;outline-offset:3px
 <li><strong>REQ-17 — Frame-drop timing:</strong> WHILE frame dropping is selected, the simulation shall advance in real time.</li>
 <li><strong>REQ-18 — Slowdown timing:</strong> WHILE simulation slowdown is selected, the simulation shall display every simulation frame, slowing simulation time when necessary.</li>
 </ol></details>
+<details><summary>Shell lighting · REQ-19–21</summary><ol start="19">
+<li><strong>REQ-19 — Shell lighting:</strong> The simulation shall illuminate each shell with diffuse shading from the scene light to reveal its spherical curvature.</li>
+<li><strong>REQ-20 — Orbit lighting:</strong> WHEN the viewer orbits the camera, the simulation shall update shell shading to reflect the changed view of the fixed light.</li>
+<li><strong>REQ-21 — Shell highlights:</strong> The simulation shall render shells without specular highlights or artificial rim lighting.</li>
+</ol></details>
 </section>
 <section id="edges"><div class="eyebrow">Evidence</div><h2>Rules &amp; verification</h2>
 <div class="table-wrap"><table><thead><tr><th>Case</th><th>Expected behavior</th></tr></thead><tbody>
 <tr><td>Shell hidden by the point</td><td>It exists and expands from emission even when obscured.</td></tr>
+<tr><td>Shell viewed in projection</td><td>The surface extends across the projected interior, not just the outline; inner shells remain visible subject to accumulated opacity.</td></tr>
+<tr><td>Camera orbits a shell</td><td>The scene light remains fixed in world space; shading changes with the view. No glossy highlights, artificial rim light or cast shadows.</td></tr>
 <tr><td>Frame target not sustained</td><td>Use the configured mode; frame drop is the default.</td></tr>
 <tr><td>Missing or invalid configuration</td><td>Start in frame-drop mode.</td></tr>
 <tr><td>Shell leaves view</td><td>Continue expansion so that it can reappear.</td></tr>
 </tbody></table></div>
-<p style="margin-top:18px">No target OKR bands are defined. Verify position, point size, color, shell opacity, emission times and expansion; verify both timing modes under insufficient rendering capacity and the configuration fallback.</p>
+<p style="margin-top:18px">No target OKR bands are defined. Verify position, point size, color, shell opacity, interior visibility, emission times and expansion. Inspect single and nested shells for diffuse curvature shading and its response to camera orbit. Verify both timing modes under insufficient rendering capacity and the configuration fallback.</p>
 </section>
 <section id="seams"><div class="eyebrow">Boundaries</div><h2>What this epic depends on</h2>
 <div class="table-wrap"><table><thead><tr><th>Other side</th><th>Relationship</th></tr></thead><tbody>
@@ -91,9 +98,10 @@ a{color:var(--accent)}a:focus-visible{outline:2px solid white;outline-offset:3px
 </tbody></table></div>
 <p style="margin-top:18px">Multiple points, run controls, pulsation and rotation are outside this epic. The initiative and epic wording were clarified to describe propagation rather than delayed camera visibility; the brief retains the original analogy.</p>
 </section>
-<section id="stories"><div class="eyebrow">Delivery</div><h2>Two candidate story slices</h2>
+<section id="stories"><div class="eyebrow">Delivery</div><h2>Candidate story slices</h2>
 <div class="grid"><div class="card"><div class="eyebrow">01</div><h3>Visible fixed point</h3><p>Show the turquoise point at the origin and preserve its screen size during zoom.</p><span class="small">REQ-01–05 · INV-2</span></div>
-<div class="card"><div class="eyebrow">02</div><h3>Expanding existence</h3><p>Emit and display expanding shells, including timing, continued expansion and frame-handling configuration.</p><span class="small">REQ-06–18 · INV-3</span></div></div>
+<div class="card"><div class="eyebrow">02</div><h3>Expanding existence</h3><p>Emit and display expanding shells, including timing, continued expansion and frame-handling configuration.</p><span class="small">REQ-06–10, REQ-12–18 · INV-3</span></div>
+<div class="card"><div class="eyebrow">03</div><h3>Visible translucent sphere surfaces</h3><p>Correct outline-only rendering with translucent, diffusely lit spherical surfaces.</p><span class="small">REQ-11, REQ-19–21 · INV-3</span></div></div>
 <p style="margin-top:18px">These candidate slices cover all requirements and binding invariants. No open questions were identified; point diameter can be revisited after viewing the result.</p>
 </section>
 <section id="sources"><div class="eyebrow">Traceability</div><h2>Source documents</h2>

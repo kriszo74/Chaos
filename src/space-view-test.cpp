@@ -8,6 +8,7 @@
 #include <QTest>
 #include <QWheelEvent>
 
+#include <algorithm>
 #include <cmath>
 
 using namespace std::chrono_literals;
@@ -88,26 +89,16 @@ void checkProjection(const SpaceView &view)
     }
 }
 
-void checkOutline(const QImage &image, int radius)
+void checkSurfaceEdge(const QImage &image, int radius)
 {
     const QPoint center(qRound(image.width() / 2.0), qRound(image.height() / 2.0));
-    const QColor background(3, 5, 12);
-    const QColor turquoise(64, 224, 208);
-    QCOMPARE(image.pixelColor(center), turquoise);
+    QCOMPARE(image.pixelColor(center), QColor(64, 224, 208));
     for (QPoint direction : {QPoint(1, 0), QPoint(-1, 0), QPoint(0, 1), QPoint(0, -1)}) {
         const QPoint edge = center + direction * radius;
-        const QPoint axis(std::abs(direction.x()), std::abs(direction.y()));
-        QCOMPARE(image.pixelColor(edge - axis * 2), background);
-        QCOMPARE(image.pixelColor(edge + axis), background);
-        // The one-pixel antialiased stroke straddles the integer radius.
-        const auto inside = image.pixelColor(edge - axis);
-        const auto outside = image.pixelColor(edge);
-        for (auto channel : {&QColor::red, &QColor::green, &QColor::blue}) {
-            const int base = (background.*channel)();
-            const double expected = ((turquoise.*channel)() - base) * 0.2;
-            const int actual = (inside.*channel)() + (outside.*channel)() - 2 * base;
-            QVERIFY(std::abs(actual - expected) <= 2);
-        }
+        // Check the step in opacity across the projected radius on all four axes.
+        const QPoint inside = edge + QPoint(std::min(0, -direction.x()), std::min(0, -direction.y()));
+        const int drop = image.pixelColor(inside).green() - image.pixelColor(inside + direction).green();
+        QVERIFY(drop >= 6);
     }
 }
 } // namespace
@@ -243,6 +234,75 @@ private slots:
         }
     }
 
+    void translucentSurfaces()
+    {
+        SpaceView view;
+        view.resize(320, 240);
+        const auto background = view.frame()->background;
+        view.setSimulationFrame(40);
+        const auto inner = view.grab().toImage();
+        const QPoint center(qRound(inner.width() / 2.0), qRound(inner.height() / 2.0));
+        // The surface normal facing the light receives full turquoise at 20% opacity.
+        const auto sample = inner.pixelColor(center + QPoint(14, -22));
+        QVERIFY(std::abs(sample.red() - 15) <= 1);
+        QVERIFY(std::abs(sample.green() - 49) <= 1);
+        QVERIFY(std::abs(sample.blue() - 51) <= 1);
+        QCOMPARE(inner.pixelColor(center + QPoint(42, 0)), background);
+        // Moving away from the light gives a subtle falloff without a bright rim.
+        int previous = sample.green();
+        for (QPoint offset : {QPoint(-4, 6), QPoint(-10, 15), QPoint(-15, 22), QPoint(-21, 31)}) {
+            const int green = inner.pixelColor(center + offset).green();
+            QVERIFY(green < previous);
+            previous = green;
+        }
+        QVERIFY(sample.green() - previous >= 10 && sample.green() - previous <= 24);
+
+        view.setSimulationFrame(50);
+        scroll(view, {0, 960});
+        const auto outer = view.grab().toImage(); // radius 100 alone
+        scroll(view, {0, -960});
+        view.setSimulationFrame(100);
+        const auto both = view.grab().toImage(); // radii 40 and 100
+        for (QPoint offset : {QPoint(-8, 0), QPoint(10, -14), QPoint(-18, 19)}) {
+            const QPoint p = center + offset;
+            const int contribution = both.pixelColor(p).green() - outer.pixelColor(p).green();
+            QVERIFY(contribution > 0);
+            QVERIFY(std::abs(contribution - 0.8 * (inner.pixelColor(p).green() - background.green())) <= 2);
+        }
+        QCOMPARE(both.pixelColor(center + QPoint(60, 0)), outer.pixelColor(center + QPoint(60, 0)));
+    }
+
+    void denseSurfaces()
+    {
+        SpaceView view;
+        view.resize(QSize(960, 640) / view.devicePixelRatioF());
+        scroll(view, {0, -1920});
+        view.setSimulationFrame(2280);
+        const auto nested = view.grab().toImage();
+        const QPoint center(qRound(nested.width() / 2.0), qRound(nested.height() / 2.0));
+        // At quarter zoom, 37 outer surfaces naturally obscure the 15-pixel sphere.
+        const auto nestedColor = nested.pixelColor(center + QPoint(8, 0));
+        QVERIFY(nestedColor.green() >= 200);
+        const int innerEdge = nested.pixelColor(center + QPoint(14, 0)).green()
+                            - nested.pixelColor(center + QPoint(15, 0)).green();
+        QVERIFY(std::abs(innerEdge) <= 2);
+
+        scroll(view, {0, -6720});
+        view.setSimulationFrame(216000); // One hour, 3600 shells at 1/512 zoom.
+        QElapsedTimer time;
+        time.start();
+        const auto dense = view.grab().toImage();
+        qInfo() << "Dense render (ms)" << time.elapsed();
+        QCOMPARE(dense.pixelColor(center), QColor(64, 224, 208));
+        QVERIFY(std::abs(dense.pixelColor(center + QPoint(8, 0)).green() - nestedColor.green()) <= 3);
+        QVERIFY(dense.pixelColor(center + QPoint(420, 0)) != view.frame()->background);
+        QCOMPARE(dense.pixelColor(center + QPoint(423, 0)), view.frame()->background);
+        scroll(view, {0, 8640});
+        const auto restored = view.grab().toImage();
+        view.setSimulationFrame(600);
+        QCOMPARE(restored, view.grab().toImage());
+    }
+
     void projectedShells()
     {
         SpaceView view;
@@ -252,23 +312,26 @@ private slots:
         QCOMPARE(view.grab().toImage(), initial);
         view.setSimulationFrame(75);
         const auto before = view.grab().toImage();
-        checkOutline(before, 15);
-        checkOutline(before, 75);
+        checkSurfaceEdge(before, 15);
+        checkSurfaceEdge(before, 75);
         scroll(view, {0, 960});
         const auto zoomed = view.grab().toImage();
-        checkOutline(zoomed, 30);
-        checkOutline(zoomed, 150);
+        checkSurfaceEdge(zoomed, 30);
+        checkSurfaceEdge(zoomed, 150);
         view.setSimulationFrame(76);
         const auto next = view.grab().toImage();
-        checkOutline(next, 32);
-        checkOutline(next, 152);
+        checkSurfaceEdge(next, 32);
+        checkSurfaceEdge(next, 152);
         QTest::mousePress(&view, Qt::LeftButton, {}, {200, 160});
         QTest::mouseMove(&view, {320, 160});
         QTest::mouseRelease(&view, Qt::LeftButton, {}, {320, 160});
         const auto rotated = view.grab().toImage();
-        QVERIFY(rotated != next);
-        checkOutline(rotated, 32);
-        checkOutline(rotated, 152);
+        // Orbit moves the fixed world light toward the right in view space.
+        const QPoint center(qRound(next.width() / 2.0), qRound(next.height() / 2.0));
+        const QPoint left = center - QPoint(85, 0);
+        QVERIFY(rotated.pixelColor(left).green() < next.pixelColor(left).green() - 5);
+        checkSurfaceEdge(rotated, 32);
+        checkSurfaceEdge(rotated, 152);
     }
 
     void shellsReturnAtCurrentAge()
@@ -285,20 +348,20 @@ private slots:
         QVERIFY(first.pixelColor(corner) != view.frame()->background);
         view.setSimulationFrame(600);
         const auto atTen = view.grab().toImage();
-        checkOutline(atTen, 60);
+        checkSurfaceEdge(atTen, 60);
         view.setSimulationFrame(720);
         QCOMPARE(view.grab().toImage(), atTen);
         scroll(view, {0, -2880});
         const auto zoomedOut = view.grab().toImage();
-        checkOutline(zoomedOut, 90);
-        checkOutline(zoomedOut, 75);
+        checkSurfaceEdge(zoomedOut, 90);
+        checkSurfaceEdge(zoomedOut, 75);
         QCOMPARE(zoomedOut.pixelColor(zoomedOut.width() / 2 + 97, zoomedOut.height() / 2),
                  view.frame()->background);
         scroll(view, {0, 2880});
         view.setSimulationFrame(60LL * 1'000'000'000 + 15);
         const auto muchLater = view.grab().toImage();
-        checkOutline(muchLater, 15);
-        checkOutline(muchLater, 75);
+        checkSurfaceEdge(muchLater, 15);
+        checkSurfaceEdge(muchLater, 75);
     }
 
     void liveInputAndBackground()
