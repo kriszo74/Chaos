@@ -33,6 +33,37 @@ float horizontalScale(const SpaceView &view)
     return view.frame()->projection.map(QVector3D(1, 0, -5)).x() * view.width() / 2;
 }
 
+void checkFixedPoint(SpaceView &view)
+{
+    const auto scene = view.frame();
+    QVERIFY(scene);
+    QCOMPARE(scene->pointPositionWorld, QVector3D(0, 0, 0));
+
+    const QImage image = view.grab().toImage();
+    const QPoint center(qRound(image.width() / 2.0), qRound(image.height() / 2.0));
+    QCOMPARE(image.pixelColor(center), QColor(64, 224, 208));
+
+    // Measure the entire foreground in device pixels, including the antialiased edge.
+    QRect bounds;
+    for (int y = 0; y < image.height(); ++y) {
+        for (int x = 0; x < image.width(); ++x) {
+            if (image.pixel(x, y) != scene->background.rgb())
+                bounds |= QRect(x, y, 1, 1);
+        }
+    }
+    QCOMPARE(bounds, QRect(center - QPoint(3, 3), QSize(6, 6)));
+    for (int y = -3; y < 3; ++y) {
+        for (int x = -3; x < 3; ++x) {
+            const auto color = image.pixelColor(center + QPoint(x, y));
+            // Only the four corner pixels have centers outside the sphere.
+            if (std::hypot(x + 0.5, y + 0.5) > 3)
+                QVERIFY(color.green() < 32);
+            else
+                QVERIFY(color.green() > color.blue() && color.blue() > color.red());
+        }
+    }
+}
+
 void checkProjection(const SpaceView &view)
 {
     const auto scene = view.frame();
@@ -71,13 +102,12 @@ private slots:
         const QColor color = before.pixelColor(0, 0);
         QVERIFY(color.red() < color.blue() && color.green() < color.blue());
         QVERIFY(color.blue() <= 16 && color.alpha() == 255);
-        QImage uniform = before;
-        uniform.fill(color);
-        QCOMPARE(before, uniform);
+        QCOMPARE(color, initial.background);
+        checkFixedPoint(view);
 
-        QTest::mousePress(&view, Qt::LeftButton, {}, {20, 40});
+        QTest::mousePress(&view, Qt::LeftButton, {}, {160, 120});
         int paints = view.paints;
-        QTest::mouseMove(&view, {100, 40});
+        QTest::mouseMove(&view, {240, 120});
         const auto dragged = *view.frame();
         const auto eyeBefore = initial.worldToView.inverted().map(QVector3D());
         const auto eyeAfter = dragged.worldToView.inverted().map(QVector3D());
@@ -86,8 +116,10 @@ private slots:
         QCOMPARE(dragged.lightPositionWorld, initial.lightPositionWorld);
         checkProjection(view);
         QTRY_VERIFY(view.paints > paints);
-        QCOMPARE(view.grab().toImage(), before);
-        QTest::mouseRelease(&view, Qt::LeftButton, {}, {100, 40});
+        checkFixedPoint(view);
+        const auto rotated = view.grab().toImage();
+        QVERIFY(rotated != before);
+        QTest::mouseRelease(&view, Qt::LeftButton, {}, {240, 120});
 
         paints = view.paints;
         scroll(view, {0, 120});
@@ -98,7 +130,19 @@ private slots:
         QVERIFY(!zoomed.shadowsEnabled);
         checkProjection(view);
         QTRY_VERIFY(view.paints > paints);
-        QCOMPARE(view.grab().toImage(), before);
+        QCOMPARE(view.grab().toImage(), rotated);
+    }
+
+    void fixedPointAcrossZoomAndResize()
+    {
+        SpaceView view;
+        view.resize(320, 240);
+        for (int delta : {0, 960, -1920, 1000000, -1000000}) {
+            scroll(view, {0, delta});
+            checkFixedPoint(view);
+        }
+        view.resize(241, 321);
+        checkFixedPoint(view);
     }
 
     void diagonalOrbitIgnoresEventCoalescing()

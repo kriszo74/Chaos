@@ -13,6 +13,7 @@ struct SpaceFrame
 {
     QMatrix4x4 worldToView;
     QMatrix4x4 projection;
+    static constexpr QVector3D pointPositionWorld{0.0f, 0.0f, 0.0f};
     QVector3D lightPositionWorld{4.0f, 6.0f, 8.0f};
     bool shadowsEnabled = false;
     QColor background{3, 5, 12};

@@ -30,9 +30,29 @@ void SpaceView::paintEvent(QPaintEvent *)
     if (!scene)
         return;
 
-    // The empty scene has no surfaces to illuminate.
     QPainter painter(this);
     painter.fillRect(rect(), scene->background);
+
+    // Project the sphere's center, then draw its silhouette in device pixels.
+    const auto position = (scene->projection * scene->worldToView).map(scene->pointPositionWorld);
+    const auto scale = devicePixelRatioF();
+    const QSize viewport = size() * scale;
+    const QPointF center(qRound((1 + position.x()) * viewport.width() / 2.0),
+                         qRound((1 - position.y()) * viewport.height() / 2.0));
+    painter.scale(1 / scale, 1 / scale);
+
+    constexpr qreal radius = 3;
+    const QColor turquoise(64, 224, 208);
+    const auto toLight = scene->lightPositionWorld - scene->pointPositionWorld;
+    const auto light = scene->worldToView.mapVector(toLight).normalized();
+    const QPointF focus = center + QPointF(light.x(), -light.y()) * (0.4 * radius);
+    QRadialGradient surface(center, radius, focus);
+    surface.setColorAt(0.5, turquoise);
+    surface.setColorAt(1, turquoise.darker(165));
+    painter.setRenderHint(QPainter::Antialiasing);
+    painter.setPen(Qt::NoPen);
+    painter.setBrush(surface);
+    painter.drawEllipse(center, radius, radius);
 }
 
 void SpaceView::mousePressEvent(QMouseEvent *event)
