@@ -31,7 +31,7 @@ The brief states success qualitatively - a round of work completes, and the inte
 | ID | Capability / Workstream | Owning Children | OKRs Moved |
 | --- | --- | --- | --- |
 | CAP-1 | Real-time 3D view: a freely flying camera, orthographic projection, no shadows, one light source | epic-space-view | - |
-| CAP-2 | Point appearance: each point emits its existence as expanding spheres, distance reads as delay, and a point can pulsate and rotate | epic-point-emission | - |
+| CAP-2 | Point appearance: each point emits its existence as expanding spheres, radius shows propagation over time, and a point can pulsate and rotate | epic-point-emission | - |
 | CAP-3 | Run control: the viewer starts the simulation and it stops after 10 seconds | epic-run-control | - |
 | CAP-4 | Interaction engine: the research center, where 20+ decisions are still open | parked | - |
 | CAP-5 | User interface around the engine: start/stop, log viewer, settings, control panel | parked | - |
@@ -41,7 +41,7 @@ The brief states success qualitatively - a round of work completes, and the inte
 
 - **INV-1 - View:** The simulation shall render the view with orthographic projection and shadows disabled.
 - **INV-2 - Fixed first point:** The first point shall stay fixed at the origin (0,0,0).
-- **INV-3 - Distance as delay:** The simulation shall treat distance and time as one quantity, so an observer sees a distant source later.
+- **INV-3 - Distance as delay:** The simulation shall represent the distance reached by the point's existence through the sphere's radius as time advances.
 - **INV-4 - Fixed run length:** A started run shall stop after exactly 10 seconds.
 - **INV-5 - Viewer control:** The viewer shall control the camera, zoom, and light source while the simulation runs in real time.
 
@@ -49,7 +49,7 @@ The brief states success qualitatively - a round of work completes, and the inte
 
 - A viewer starts a run and one point fixed at the origin draws expanding spheres for 10 seconds, then the run stops (`INV-2`, `INV-4`).
 - The view stays orthographic with shadows off and one light source while the camera flies freely (`INV-1`, `INV-5`).
-- An observer farther from a source sees it later, because distance and time are one quantity (`INV-3`).
+- The expanding sphere's radius shows how far the point's existence has propagated over time (`INV-3`); the viewer observes the event externally without camera visibility delay.
 - Every ticket in the tree names its source, and the author's git history shows what changed and why.
 
 ## Boundaries

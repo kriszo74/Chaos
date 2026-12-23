@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>A point emits its existence — Epic PRD</title>
+<style>
+:root{color-scheme:dark;--bg:#060b13;--panel:#101b28;--text:#eaf4f5;--muted:#a9bdc6;--accent:#40e0d0;--line:#294452}
+*{box-sizing:border-box}html{scroll-behavior:smooth}body{margin:0;background:radial-gradient(ellipse at 75% 0%,#143442 0,transparent 35%),var(--bg);color:var(--text);font:16px/1.65 system-ui,-apple-system,sans-serif}
+a{color:var(--accent)}a:focus-visible{outline:2px solid white;outline-offset:3px}.wrap{max-width:1120px;margin:auto;padding:0 28px}.hero{padding:72px 0 48px;border-bottom:1px solid var(--line)}.eyebrow{color:var(--accent);font-size:.77rem;letter-spacing:.15em;text-transform:uppercase;font-weight:700}h1{font-size:clamp(2.5rem,6vw,4.7rem);line-height:1.04;letter-spacing:-.04em;margin:.35em 0;max-width:800px}h2{font-size:1.65rem;line-height:1.2;margin:0 0 20px;letter-spacing:-.02em}h3{font-size:1.05rem;margin:0 0 8px}p{margin:0 0 1em;color:var(--muted)}strong{color:var(--text)}.lede{font-size:1.2rem;max-width:740px}.badge{display:inline-block;border:1px solid #347568;color:var(--accent);border-radius:100px;padding:3px 11px;font-size:.8rem;margin-right:8px}.layout{display:grid;grid-template-columns:210px minmax(0,1fr);gap:54px}.nav{position:sticky;top:24px;align-self:start;padding:38px 0}.nav a{display:block;color:var(--muted);text-decoration:none;padding:5px 0;font-size:.89rem}.nav a:hover{color:var(--accent)}main section{padding:38px 0;border-bottom:1px solid var(--line);scroll-margin-top:20px}.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:20px}.card p:last-child{margin-bottom:0}.metric{font-size:1.8rem;line-height:1.2;color:var(--accent);font-weight:750}.small{font-size:.88rem;color:var(--muted)}.flow{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}.step{border-top:2px solid var(--accent);padding:16px 10px 0 0}.step b{color:var(--accent);font-size:.8rem}.step p{margin:8px 0}.table-wrap{overflow-x:auto}table{border-collapse:collapse;width:100%;font-size:.92rem;text-align:left}th,td{border-bottom:1px solid var(--line);padding:12px 10px;vertical-align:top}th{color:var(--accent);font-size:.78rem;text-transform:uppercase;letter-spacing:.06em}td{color:var(--muted)}td:first-child{color:var(--text)}code{color:#b4f7ed;font-size:.93em}details{border-bottom:1px solid var(--line)}summary{cursor:pointer;padding:14px 0;font-weight:650}summary:hover{color:var(--accent)}details ol{padding-left:22px;color:var(--muted)}details li{padding:5px 0}footer{padding:36px 0 60px;color:var(--muted);font-size:.88rem}@media(max-width:760px){.hero{padding-top:45px}.layout{display:block}.nav{position:static;padding:24px 0;border-bottom:1px solid var(--line);display:flex;flex-wrap:wrap;gap:8px 20px}.nav a{padding:0}.grid,.flow{grid-template-columns:1fr}.wrap{padding:0 20px}}
+</style>
+</head>
+<body>
+<header class="hero"><div class="wrap">
+<div class="eyebrow">Chaos simulation / Epic PRD</div>
+<h1>A point emits its existence</h1>
+<p class="lede">A fixed point emits expanding spheres. Their radius shows how far its existence has propagated over time.</p>
+<span class="badge">Final</span><span class="small">23 December 2026 · <a href="prd-epic-point-emission.md">Canonical Markdown</a></span>
+</div></header>
+<div class="wrap layout">
+<nav class="nav" aria-label="Contents">
+<a href="#overview">Overview</a><a href="#journey">Viewer journey</a><a href="#timing">Timing &amp; configuration</a><a href="#requirements">Requirements</a><a href="#edges">Rules &amp; verification</a><a href="#seams">Seams &amp; scope</a><a href="#stories">Story slices</a><a href="#sources">Sources</a>
+</nav>
+<main>
+<section id="overview">
+<div class="eyebrow">The capability</div><h2>One point, expanding existence</h2>
+<p>The viewer observes the event externally, without delayed visibility at the camera. The distant-observer example in the brief is an analogy. The fixed first point and distance-as-delay invariants remain binding; the radius represents distance reached over time.</p>
+<div class="grid">
+<div class="card"><div class="metric">6 px</div><h3>Fixed point</h3><p>Solid turquoise sphere at the origin. Screen diameter stays fixed when zoom changes; its size can be revisited after viewing.</p></div>
+<div class="card"><div class="metric">20%</div><h3>Shell opacity</h3><p>Thin shells use the point’s turquoise <code>#40E0D0</code>, allowing inner shells to be seen.</p></div>
+<div class="card"><div class="metric">1 / sec</div><h3>Emission</h3><p>One sphere per simulated second illustrates continuous existence. Already emitted spheres continue expanding.</p></div>
+</div>
+</section>
+<section id="journey"><div class="eyebrow">Observe</div><h2>From the origin outward</h2>
+<div class="flow">
+<div class="step"><b>00 · START</b><p>The app starts automatically. The point appears at the origin; the first sphere starts with zero radius.</p></div>
+<div class="step"><b>01 · EXPAND</b><p>At 1/60 simulated second, the first sphere extends one pixel in each horizontal direction at initial zoom.</p></div>
+<div class="step"><b>02 · CONTINUE</b><p>Another sphere begins every simulated second. Zoom scales the shells; the point remains 6 screen pixels wide.</p></div>
+</div>
+<p>A sphere exists and expands from emission even if the point obscures it. Off-screen spheres continue expanding and can return into view after zoom changes.</p>
+</section>
+<section id="timing"><div class="eyebrow">Simulation clock</div><h2>Designed for 60 frames per second</h2>
+<p>At initial zoom, each sphere’s horizontal radius grows by 60 pixels per simulated second. The target corresponds to 600 frames across 10 seconds when the target is sustained.</p>
+<div class="grid">
+<div class="card"><h3>Frame drop · default</h3><p>Simulation time keeps pace with real time when the target cannot be sustained.</p></div>
+<div class="card"><h3>Slowdown · optional</h3><p>Every simulation frame is displayed; 10 seconds of simulation can take longer than 10 real seconds.</p></div>
+<div class="card"><h3>Startup configuration</h3><p>The program reads its own <code>src/config.toml</code> at startup. Missing or invalid frame settings use frame drop; changes take effect at next start.</p></div>
+</div>
+<p style="margin-top:18px">This epic runs continuously: during the first 10 seconds, emissions occur at 0–9 seconds, with another at 10 seconds. The later run-control epic owns the 10-second stop.</p>
+</section>
+<section id="requirements"><div class="eyebrow">Contract</div><h2>Requirements</h2>
+<p>Expand a group for the complete requirement clauses from the PRD.</p>
+<details><summary>Point and view · REQ-01–05</summary><ol>
+<li><strong>REQ-01 — Fixed point:</strong> The simulation shall position the point at the origin (0,0,0).</li>
+<li><strong>REQ-02 — Point movement:</strong> The simulation shall prevent the viewer from moving the point.</li>
+<li><strong>REQ-03 — Point appearance:</strong> The simulation shall display the point as a solid sphere.</li>
+<li><strong>REQ-04 — Point size:</strong> The simulation shall display the point at 6 pixels in diameter regardless of zoom.</li>
+<li><strong>REQ-05 — Shared color:</strong> The simulation shall color the point and emitted shells turquoise <code>#40E0D0</code>.</li>
+</ol></details>
+<details><summary>Emission and expansion · REQ-06–13</summary><ol start="6">
+<li><strong>REQ-06 — Automatic start:</strong> WHEN the application starts, the simulation shall begin emitting spheres.</li>
+<li><strong>REQ-07 — Emission interval:</strong> WHILE the simulation advances, the simulation shall emit a sphere every simulated second.</li>
+<li><strong>REQ-08 — Initial sphere:</strong> WHEN the simulation emits a sphere, the simulation shall give the sphere zero initial radius.</li>
+<li><strong>REQ-09 — Expansion rate:</strong> At initial zoom, the simulation shall increase each sphere's projected horizontal radius by 60 pixels per simulated second.</li>
+<li><strong>REQ-10 — Zoom scaling:</strong> WHEN the viewer changes zoom, the simulation shall scale the apparent radius of each emitted sphere with the view.</li>
+<li><strong>REQ-11 — Shell appearance:</strong> The simulation shall display each emitted sphere as a thin shell with 20% opacity.</li>
+<li><strong>REQ-12 — Continuing expansion:</strong> WHILE the application runs, the simulation shall continue expanding emitted spheres.</li>
+<li><strong>REQ-13 — Off-screen spheres:</strong> WHEN an emitted sphere leaves the view, the simulation shall preserve its expansion so it can reappear.</li>
+</ol></details>
+<details><summary>Frame handling · REQ-14–18</summary><ol start="14">
+<li><strong>REQ-14 — Frame-rate target:</strong> The simulation shall target 60 displayed frames per second.</li>
+<li><strong>REQ-15 — Configurable frame handling:</strong> The simulation shall read frame-handling mode from the program's <code>src/config.toml</code> at startup.</li>
+<li><strong>REQ-16 — Frame-drop default:</strong> IF <code>src/config.toml</code> is missing or its frame-handling setting is invalid, THEN the simulation shall use frame dropping.</li>
+<li><strong>REQ-17 — Frame-drop timing:</strong> WHILE frame dropping is selected, the simulation shall advance in real time.</li>
+<li><strong>REQ-18 — Slowdown timing:</strong> WHILE simulation slowdown is selected, the simulation shall display every simulation frame, slowing simulation time when necessary.</li>
+</ol></details>
+</section>
+<section id="edges"><div class="eyebrow">Evidence</div><h2>Rules &amp; verification</h2>
+<div class="table-wrap"><table><thead><tr><th>Case</th><th>Expected behavior</th></tr></thead><tbody>
+<tr><td>Shell hidden by the point</td><td>It exists and expands from emission even when obscured.</td></tr>
+<tr><td>Frame target not sustained</td><td>Use the configured mode; frame drop is the default.</td></tr>
+<tr><td>Missing or invalid configuration</td><td>Start in frame-drop mode.</td></tr>
+<tr><td>Shell leaves view</td><td>Continue expansion so that it can reappear.</td></tr>
+</tbody></table></div>
+<p style="margin-top:18px">No target OKR bands are defined. Verify position, point size, color, shell opacity, emission times and expansion; verify both timing modes under insufficient rendering capacity and the configuration fallback.</p>
+</section>
+<section id="seams"><div class="eyebrow">Boundaries</div><h2>What this epic depends on</h2>
+<div class="table-wrap"><table><thead><tr><th>Other side</th><th>Relationship</th></tr></thead><tbody>
+<tr><td>Space view</td><td>Provides the orthographic view, camera orientation and zoom; the current scene is empty.</td></tr>
+<tr><td>Run control</td><td>Later replaces the temporary automatic uninterrupted run with user-controlled start and a 10-second stop.</td></tr>
+</tbody></table></div>
+<p style="margin-top:18px">Multiple points, run controls, pulsation and rotation are outside this epic. The initiative and epic wording were clarified to describe propagation rather than delayed camera visibility; the brief retains the original analogy.</p>
+</section>
+<section id="stories"><div class="eyebrow">Delivery</div><h2>Two candidate story slices</h2>
+<div class="grid"><div class="card"><div class="eyebrow">01</div><h3>Visible fixed point</h3><p>Show the turquoise point at the origin and preserve its screen size during zoom.</p><span class="small">REQ-01–05 · INV-2</span></div>
+<div class="card"><div class="eyebrow">02</div><h3>Expanding existence</h3><p>Emit and display expanding shells, including timing, continued expansion and frame-handling configuration.</p><span class="small">REQ-06–18 · INV-3</span></div></div>
+<p style="margin-top:18px">These candidate slices cover all requirements and binding invariants. No open questions were identified; point diameter can be revisited after viewing the result.</p>
+</section>
+<section id="sources"><div class="eyebrow">Traceability</div><h2>Source documents</h2>
+<p><a href="prd-epic-point-emission.md">Canonical Epic PRD</a> · <a href="../epic-point-emission.md">Epic ticket</a> · <a href="../../../initiative-chaos-simulation.md">Initiative</a> · <a href="../../../../../../brief-chaos-simulation/brief-chaos-simulation.md">Product brief</a></p>
+</section>
+</main></div>
+<footer><div class="wrap">Chaos Simulation · Epic PRD · Final · Generated by GPT-6.1 Terra (openai/gpt-6.1-terra)</div></footer>
+</body></html>

@@ -6,19 +6,19 @@ parent: "initiative-chaos-simulation"
 covers: ["CAP-2"]
 okrs: []
 invariants: ["INV-2", "INV-3"]
-sources: ["_bmad-output/brief-chaos-simulation/brief-chaos-simulation.md"]
-companions: []
+sources: ["_bmad-output/brief-chaos-simulation/brief-chaos-simulation.md", "_bmad-output/program-chaos-simulation/tickets/initiative-chaos-simulation/tickets/epic-point-emission/prd-epic-point-emission/prd-epic-point-emission.md"]
+companions: ["_bmad-output/program-chaos-simulation/tickets/initiative-chaos-simulation/tickets/epic-point-emission/prd-epic-point-emission/prd-epic-point-emission.md"]
 after: ["epic-space-view"]
-refined: false
+refined: true
 risk: medium
-model: "SubQ Savant 1.4 Free (opencode/subq-savant-1.4-free)"
+model: "GPT-6.1 Terra (openai/gpt-6.1-terra)"
 ---
 
 # A point emits its existence
 
 ## Description
 
-One point fixed at the origin continuously emits its existence as expanding spheres. Distance reads as delay: an observer farther from the point sees it later, the way a light source in deep space is seen only when its light arrives.
+One point fixed at the origin continuously emits its existence as expanding spheres. Each sphere's radius shows how far the point's existence has propagated since emission. The viewer observes the event externally without camera visibility delay.
 
 ## Outcome
 
@@ -27,13 +27,35 @@ The viewer watches a single point's existence expand through the space, and dist
 ## Invariants
 
 - **INV-2 - Fixed first point:** The first point shall stay fixed at the origin (0,0,0).
-- **INV-3 - Distance as delay:** The simulation shall treat distance and time as one quantity, so an observer sees a distant source later.
+- **INV-3 - Distance as delay:** The simulation shall represent the distance reached by the point's existence through the sphere's radius as time advances.
+
+## Requirements
+
+- **REQ-01 — Fixed point:** The simulation shall position the point at the origin (0,0,0).
+- **REQ-02 — Point movement:** The simulation shall prevent the viewer from moving the point.
+- **REQ-03 — Point appearance:** The simulation shall display the point as a solid sphere.
+- **REQ-04 — Point size:** The simulation shall display the point at 6 pixels in diameter regardless of zoom.
+- **REQ-05 — Shared color:** The simulation shall color the point and emitted shells turquoise `#40E0D0`.
+- **REQ-06 — Automatic start:** WHEN the application starts, the simulation shall begin emitting spheres.
+- **REQ-07 — Emission interval:** WHILE the simulation advances, the simulation shall emit a sphere every simulated second.
+- **REQ-08 — Initial sphere:** WHEN the simulation emits a sphere, the simulation shall give the sphere zero initial radius.
+- **REQ-09 — Expansion rate:** At initial zoom, the simulation shall increase each sphere's projected horizontal radius by 60 pixels per simulated second.
+- **REQ-10 — Zoom scaling:** WHEN the viewer changes zoom, the simulation shall scale the apparent radius of each emitted sphere with the view.
+- **REQ-11 — Shell appearance:** The simulation shall display each emitted sphere as a thin shell with 20% opacity.
+- **REQ-12 — Continuing expansion:** WHILE the application runs, the simulation shall continue expanding emitted spheres.
+- **REQ-13 — Off-screen spheres:** WHEN an emitted sphere leaves the view, the simulation shall preserve its expansion so it can reappear.
+- **REQ-14 — Frame-rate target:** The simulation shall target 60 displayed frames per second.
+- **REQ-15 — Configurable frame handling:** The simulation shall read frame-handling mode from the program's `src/config.toml` at startup.
+- **REQ-16 — Frame-drop default:** IF `src/config.toml` is missing or its frame-handling setting is invalid, THEN the simulation shall use frame dropping.
+- **REQ-17 — Frame-drop timing:** WHILE frame dropping is selected, the simulation shall advance in real time.
+- **REQ-18 — Slowdown timing:** WHILE simulation slowdown is selected, the simulation shall display every simulation frame, slowing simulation time when necessary.
 
 ## Done when
 
 - The point stays at the origin and the viewer cannot move it (`INV-2`).
 - The point draws expanding spheres continuously while the simulation advances.
-- An observer farther from the point sees the expansion later (`INV-3`).
+- Each sphere's radius shows how far the point's existence has propagated since emission (`INV-3`).
+- The point, shells, timing modes, and configuration fallback satisfy REQ-01–REQ-18 as verified by the PRD.
 
 ## Boundaries
 
@@ -45,8 +67,10 @@ The viewer watches a single point's existence expand through the space, and dist
 
 - parent - `_bmad-output/program-chaos-simulation/tickets/initiative-chaos-simulation/initiative-chaos-simulation.md`, section Capabilities
 - brief - `_bmad-output/brief-chaos-simulation/brief-chaos-simulation.md`
+- prd — `_bmad-output/program-chaos-simulation/tickets/initiative-chaos-simulation/tickets/epic-point-emission/prd-epic-point-emission/prd-epic-point-emission.md`, sections Requirements and Chunky story slice map
 
 ## Notes
 
 - Parked: pulsation and rotation of the point - CAP-2 names them, but this round is the foundation.
 - Assumption: distance-as-delay is the core mechanic, so it is proven here on one point before points multiply.
+- Decision (2026-12-23): adopt the PRD's two-story slice map in order: Visible fixed point, then Expanding existence.

@@ -1,0 +1,27 @@
+[[entry]]
+id = 1
+type = "story"
+title = "Visible fixed point"
+description = "The viewer sees the fixed turquoise point at the origin, maintaining its screen size during zoom."
+verify = "Observe the point and exercise zoom and pointer controls; check position, diameter, color, and solid appearance."
+covers = ["REQ-01", "REQ-02", "REQ-03", "REQ-04", "REQ-05"]
+invariants = ["INV-2"]
+context = ["_bmad-output/program-chaos-simulation/tickets/initiative-chaos-simulation/tickets/epic-point-emission/prd-epic-point-emission/prd-epic-point-emission.md"]
+after = ["epic-space-view"]
+hitl = false
+risk = "medium"
+refine = true
+
+[[entry]]
+id = 2
+type = "story"
+title = "Expanding existence"
+description = "The viewer watches expanding shells emitted from the point, with configurable timing behavior under load."
+verify = "Check emission and expansion at simulated timestamps, zoom and off-screen behavior, and both timing modes and fallback under load."
+covers = ["REQ-05", "REQ-06", "REQ-07", "REQ-08", "REQ-09", "REQ-10", "REQ-11", "REQ-12", "REQ-13", "REQ-14", "REQ-15", "REQ-16", "REQ-17", "REQ-18"]
+invariants = ["INV-3"]
+context = ["_bmad-output/program-chaos-simulation/tickets/initiative-chaos-simulation/tickets/epic-point-emission/prd-epic-point-emission/prd-epic-point-emission.md"]
+after = [1, "epic-space-view"]
+hitl = false
+risk = "medium"
+refine = true
