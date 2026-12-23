@@ -1,6 +1,13 @@
 # Chaos
 
-Simulation.
+Chaos is a real-time, interactive 3D simulation written in C++. A point fixed
+at the origin continuously emits its existence, drawn as expanding spheres: the
+geometry from which the source is visible, where distance becomes delay, the way
+a light source in deep space is seen only when its light arrives. The camera
+flies freely through the space in an orthographic view without shadows, and a
+run lasts ten seconds. It is meant to grow into a very complex system with
+beautiful animations, several points and an interaction engine that is itself a
+subject of research.
 
 ## Repository layout
 
@@ -47,6 +54,31 @@ This repository is set up with the [BMad Method](https://github.com/bmad-code-or
 
 4. Verify the installation: `.agents/skills/` exists and `bmad status` reports
    the installed modules.
+
+### Install Qt 6.12.1 (Ubuntu 24.04, x86-64)
+
+From the repository root, use `uvx` (included with `uv`) to install Qt Widgets,
+OpenGL and Wayland support locally. Keep `build/toolchain/` when cleaning builds.
+
+```bash
+mkdir -p build/toolchain/runtime
+cd build/toolchain
+uvx --from aqtinstall==3.3.0 aqt install-qt linux desktop 6.12.1 linux_gcc_64 \
+  --base https://ftp.fau.de/qtproject/ --timeout 30 \
+  --archives qtbase icu qtwayland -O "$PWD/Qt"
+apt download libxcb-cursor0
+dpkg-deb -x libxcb-cursor0_*_amd64.deb runtime
+cd ../..
+```
+
+In each new shell, run these commands from the repository root so CMake finds
+Qt and the XCB plugin can load the local cursor library:
+
+```bash
+export CMAKE_PREFIX_PATH="$PWD/build/toolchain/Qt/6.12.1/gcc_64${CMAKE_PREFIX_PATH:+:$CMAKE_PREFIX_PATH}"
+export LD_LIBRARY_PATH="$PWD/build/toolchain/runtime/usr/lib/x86_64-linux-gnu${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+build/toolchain/Qt/6.12.1/gcc_64/bin/qmake -query QT_VERSION  # Expected: 6.12.1
+```
 
 ## Troubleshooting
 
