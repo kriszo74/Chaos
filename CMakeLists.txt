@@ -5,12 +5,15 @@ project(Chaos LANGUAGES CXX)
 find_package(Qt6 6.12.1 REQUIRED COMPONENTS Widgets)
 qt_standard_project_setup()
 
-add_library(space-view STATIC src/space-view.cpp src/space-view.h)
+add_library(space-view STATIC
+    src/emission.cpp src/emission.h
+    src/space-view.cpp src/space-view.h)
 target_compile_features(space-view PUBLIC cxx_std_17)
 target_link_libraries(space-view PUBLIC Qt6::Widgets)
 
 qt_add_executable(chaos src/main.cpp)
 target_link_libraries(chaos PRIVATE space-view)
+target_compile_definitions(chaos PRIVATE CHAOS_CONFIG_PATH="${CMAKE_CURRENT_SOURCE_DIR}/src/config.toml")
 
 include(CTest)
 if(BUILD_TESTING)

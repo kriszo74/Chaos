@@ -21,10 +21,17 @@ struct SpaceFrame
 
 class SpaceView : public QWidget
 {
+    Q_OBJECT
+
 public:
     using QWidget::QWidget;
 
     std::optional<SpaceFrame> frame() const;
+    qint64 simulationFrame() const { return simulationFrame_; }
+    void setSimulationFrame(qint64 frame);
+
+signals:
+    void framePainted();
 
 protected:
     void paintEvent(QPaintEvent *event) override;
@@ -37,4 +44,5 @@ private:
     QQuaternion orientation_;
     std::optional<QPointF> dragPosition_;
     double log2Zoom_ = 0.0;
+    qint64 simulationFrame_ = 0;
 };

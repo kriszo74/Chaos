@@ -41,7 +41,7 @@ The viewer watches a single point's existence expand through the space, and dist
 - **REQ-08 — Initial sphere:** WHEN the simulation emits a sphere, the simulation shall give the sphere zero initial radius.
 - **REQ-09 — Expansion rate:** At initial zoom, the simulation shall increase each sphere's projected horizontal radius by 60 pixels per simulated second.
 - **REQ-10 — Zoom scaling:** WHEN the viewer changes zoom, the simulation shall scale the apparent radius of each emitted sphere with the view.
-- **REQ-11 — Shell appearance:** The simulation shall display each emitted sphere as a thin shell with 20% opacity.
+- **REQ-11 — Shell appearance:** The simulation shall display each sphere as a thin, 20%-opaque spherical surface across its projected interior, not just its outline.
 - **REQ-12 — Continuing expansion:** WHILE the application runs, the simulation shall continue expanding emitted spheres.
 - **REQ-13 — Off-screen spheres:** WHEN an emitted sphere leaves the view, the simulation shall preserve its expansion so it can reappear.
 - **REQ-14 — Frame-rate target:** The simulation shall target 60 displayed frames per second.
@@ -74,3 +74,7 @@ The viewer watches a single point's existence expand through the space, and dist
 - Parked: pulsation and rotation of the point - CAP-2 names them, but this round is the foundation.
 - Assumption: distance-as-delay is the core mechanic, so it is proven here on one point before points multiply.
 - Decision (2026-12-23): adopt the PRD's two-story slice map in order: Visible fixed point, then Expanding existence.
+- Decision (2026-12-23): adopt the PRD's shell-surface clarification; an outline alone does not satisfy shell appearance.
+- Source conflict: the current implementation draws shell outlines only, while REQ-11 requires visible spherical surfaces.
+- Decision (2026-12-23): add a follow-up story after Expanding existence to correct its built outline-only rendering without rewriting its plan.
+- Decision (2026-12-23): the follow-up uses the already-built Expanding existence implementation without waiting for story 2.2 to close; review 2.2 after the correction.

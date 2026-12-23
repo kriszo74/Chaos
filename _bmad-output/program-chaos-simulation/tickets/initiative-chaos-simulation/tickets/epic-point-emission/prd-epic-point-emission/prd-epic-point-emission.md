@@ -15,6 +15,7 @@ sources:
   - "src/space-view.h"
   - "src/space-view.cpp"
   - "src/space-view-test.cpp"
+  - "_bmad-output/program-chaos-simulation/tickets/initiative-chaos-simulation/tickets/epic-point-emission/tickets/story-expanding-existence-plan.md"
 ---
 
 # A point emits its existence
@@ -44,7 +45,7 @@ The initiative has no tiered OKRs. Multiple points, run controls, pulsation, and
 Inherit [fixed first point (INV-2) and distance as delay (INV-3)](../../../initiative-chaos-simulation.md#invariants); no additional local invariant is defined.
 
 ## Journeys and flows
-The point emits one sphere per second to represent continuous existence. The spheres appear as thin shells with 20% opacity in the same turquoise color as the point, so the viewer can see the inner spheres. The program is designed for 60 frames per second, or 600 frames over 10 seconds.
+The point emits one sphere per second to represent continuous existence. The spheres appear as thin shells with 20% opacity in the same turquoise color as the point, so the viewer can see the inner spheres. Each shell's spherical surface is visible across its projected interior, not just as a circular outline; the result must read as a translucent sphere rather than a ring. The program is designed for 60 frames per second, or 600 frames over 10 seconds.
 
 For this epic, emission starts automatically when the application starts and continues beyond 10 seconds. User-controlled start and the stop at 10 seconds belong to the later run-control epic.
 
@@ -82,7 +83,7 @@ The viewer observes the event from outside; delayed visibility at the camera is 
 - **REQ-08 — Initial sphere:** WHEN the simulation emits a sphere, the simulation shall give the sphere zero initial radius.
 - **REQ-09 — Expansion rate:** At initial zoom, the simulation shall increase each sphere's projected horizontal radius by 60 pixels per simulated second.
 - **REQ-10 — Zoom scaling:** WHEN the viewer changes zoom, the simulation shall scale the apparent radius of each emitted sphere with the view.
-- **REQ-11 — Shell appearance:** The simulation shall display each emitted sphere as a thin shell with 20% opacity.
+- **REQ-11 — Shell appearance:** The simulation shall display each sphere as a thin, 20%-opaque spherical surface across its projected interior, not just its outline.
 - **REQ-12 — Continuing expansion:** WHILE the application runs, the simulation shall continue expanding emitted spheres.
 - **REQ-13 — Off-screen spheres:** WHEN an emitted sphere leaves the view, the simulation shall preserve its expansion so it can reappear.
 - **REQ-14 — Frame-rate target:** The simulation shall target 60 displayed frames per second.
@@ -95,13 +96,14 @@ The viewer observes the event from outside; delayed visibility at the camera is 
 | Case | Expected behavior |
 | --- | --- |
 | New shell hidden by the point | The sphere exists and expands from emission even if the point obscures it. |
+| Shell viewed in projection | The visible spherical surface extends across the projected interior; an outline-only ring does not satisfy the requirement. Inner spheres remain visible through the translucent shell. |
 | Frame-rate target cannot be sustained | Apply the configured frame-handling mode; frame dropping is the default. |
 | Missing program config or invalid frame-handling setting | Start in frame-dropping mode. |
 | Shell leaves the view | Continue its expansion so it can reappear after zoom changes. |
 
 ## Instrumentation
 
-There are no target OKR bands. Verify the fixed point, screen size, color, shell opacity, emission times and expansion against the requirements. Verify both timing modes under insufficient rendering capacity and the missing or invalid configuration fallback.
+There are no target OKR bands. Verify the fixed point, screen size, color, shell opacity, emission times and expansion against the requirements. Inspect a visible shell away from both the point and the shell's outline to verify that its surface is visible across the projected interior; with multiple shells, verify that inner spheres remain visible through outer shells. Verify both timing modes under insufficient rendering capacity and the missing or invalid configuration fallback.
 
 ## Seams
 

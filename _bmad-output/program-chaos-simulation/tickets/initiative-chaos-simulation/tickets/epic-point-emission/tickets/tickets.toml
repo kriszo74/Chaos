@@ -25,3 +25,17 @@ after = [1, "epic-space-view"]
 hitl = false
 risk = "medium"
 refine = true
+
+[[entry]]
+id = 3
+type = "story"
+title = "Visible translucent sphere surfaces"
+description = "The viewer sees the expanding shells from Expanding existence as translucent spherical surfaces rather than outlines."
+verify = "Observe a shell's interior and its outline; observe inner spheres through an outer shell while exercising zoom."
+covers = ["REQ-11"]
+invariants = ["INV-3"]
+context = ["_bmad-output/program-chaos-simulation/tickets/initiative-chaos-simulation/tickets/epic-point-emission/prd-epic-point-emission/prd-epic-point-emission.md"]
+after = ["epic-space-view"]
+hitl = false
+risk = "medium"
+refine = true

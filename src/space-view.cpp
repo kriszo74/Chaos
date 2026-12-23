@@ -1,5 +1,6 @@
 // Created by GPT-6.3 Astra.
 #include "space-view.h"
+#include "emission.h"
 
 #include <QMouseEvent>
 #include <QPainter>
@@ -24,6 +25,12 @@ std::optional<SpaceFrame> SpaceView::frame() const
     return scene;
 }
 
+void SpaceView::setSimulationFrame(qint64 frame)
+{
+    simulationFrame_ = frame;
+    update();
+}
+
 void SpaceView::paintEvent(QPaintEvent *)
 {
     const auto scene = frame();
@@ -43,16 +50,35 @@ void SpaceView::paintEvent(QPaintEvent *)
 
     constexpr qreal radius = 3;
     const QColor turquoise(64, 224, 208);
+    painter.setRenderHint(QPainter::Antialiasing);
+
+    // Orthographic silhouettes, newest first. The rounded center makes the
+    // top-left corner the farthest one; allow half a pixel for the stroke.
+    const double limit = std::hypot(center.x(), center.y()) + 0.5;
+    const double zoom = std::exp2(log2Zoom_);
+    QColor outline = turquoise;
+    outline.setAlphaF(0.2);
+    painter.setPen(QPen(outline, 1));
+    const Shells shells{simulationFrame_};
+    for (qint64 emission = shells.count() - 1; emission >= 0; --emission) {
+        const double r = shells.radius(emission, zoom);
+        if (r > limit)
+            break;
+        if (r > 0)
+            painter.drawEllipse(center, r, r);
+    }
+
     const auto toLight = scene->lightPositionWorld - scene->pointPositionWorld;
     const auto light = scene->worldToView.mapVector(toLight).normalized();
     const QPointF focus = center + QPointF(light.x(), -light.y()) * (0.4 * radius);
     QRadialGradient surface(center, radius, focus);
     surface.setColorAt(0.5, turquoise);
     surface.setColorAt(1, turquoise.darker(165));
-    painter.setRenderHint(QPainter::Antialiasing);
     painter.setPen(Qt::NoPen);
     painter.setBrush(surface);
     painter.drawEllipse(center, radius, radius);
+    painter.end();
+    emit framePainted();
 }
 
 void SpaceView::mousePressEvent(QMouseEvent *event)
