@@ -1,0 +1,39 @@
+// Created by GPT-6.3 Astra.
+#pragma once
+
+#include <QColor>
+#include <QMatrix4x4>
+#include <QQuaternion>
+#include <QVector3D>
+#include <QWidget>
+
+#include <optional>
+
+struct SpaceFrame
+{
+    QMatrix4x4 worldToView;
+    QMatrix4x4 projection;
+    QVector3D lightPositionWorld{4.0f, 6.0f, 8.0f};
+    bool shadowsEnabled = false;
+    QColor background{3, 5, 12};
+};
+
+class SpaceView : public QWidget
+{
+public:
+    using QWidget::QWidget;
+
+    std::optional<SpaceFrame> frame() const;
+
+protected:
+    void paintEvent(QPaintEvent *event) override;
+    void mousePressEvent(QMouseEvent *event) override;
+    void mouseMoveEvent(QMouseEvent *event) override;
+    void mouseReleaseEvent(QMouseEvent *event) override;
+    void wheelEvent(QWheelEvent *event) override;
+
+private:
+    QQuaternion orientation_;
+    std::optional<QPointF> dragPosition_;
+    double log2Zoom_ = 0.0;
+};

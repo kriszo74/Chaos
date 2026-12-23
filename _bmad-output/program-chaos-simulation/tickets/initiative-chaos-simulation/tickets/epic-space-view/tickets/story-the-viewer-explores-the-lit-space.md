@@ -50,3 +50,7 @@ Verify: Run the program, drag the mouse - the view circles the origin; scroll - 
 ## Notes
 
 - Decision (2026-12-23): orbit keeps the camera looking at the origin; the author chose it over a free look.
+- Decision (2026-12-23, from the build plan): the window shows only a uniform near-black blue background; no grid, axes, light marker, or other content.
+- Decision (2026-12-23, from the build plan): 960 x 640 window, `#03050c` background, 0.5 degrees per logical pixel of drag, eight wheel steps double the scale, the light at world (4, 6, 8).
+- Decision (2026-12-23, from the build plan): the author approved programmatic checks of orbit, zoom, and the fixed light; visual confirmation waits for the first simulation point.
+- Parked: visual confirmation of orbit, zoom, orthographic shape, shadows, and illumination - once the first simulation point appears.
