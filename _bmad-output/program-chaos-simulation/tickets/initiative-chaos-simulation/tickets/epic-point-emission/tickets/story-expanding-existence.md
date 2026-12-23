@@ -65,3 +65,4 @@ Verify: Start the application, observe recurring expanding shells, zoom out and 
 ## Notes
 
 - Risk: medium; incorrect timing or retained expansion changes the simulation's core meaning.
+- When shells start automatically, run the fixed-point render checks in src/space-view-test.cpp at simulation time zero: checkFixedPoint measures the entire foreground and liveInputAndBackground compares frames across zoom.
