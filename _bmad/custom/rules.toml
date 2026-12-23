@@ -1,0 +1,15 @@
+[[rules]]
+id = "record-model-name"
+match = "bmad-*"
+
+[rules.agent]
+persistent_facts = [
+  "Record the model you run as in everything you produce: add a `model:` field to the frontmatter of every document you write (create it when the template has none), holding your model name and, when known, its provider/model id.",
+  "In source code you create, add one short comment near the top of the file naming the model that wrote it. Skip generated files, lockfiles and vendored code.",
+]
+
+[rules.workflow]
+persistent_facts = [
+  "Record the model you run as in everything you produce: add a `model:` field to the frontmatter of every document you write (create it when the template has none), holding your model name and, when known, its provider/model id.",
+  "In source code you create, add one short comment near the top of the file naming the model that wrote it. Skip generated files, lockfiles and vendored code.",
+]
