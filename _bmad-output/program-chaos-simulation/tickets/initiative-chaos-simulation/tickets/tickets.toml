@@ -24,3 +24,11 @@ title = "The viewer runs the simulation"
 description = "The viewer starts the simulation of that point, it runs for 10 seconds, and it stops."
 covers = ["CAP-3"]
 after = [{ epic = 2, needs = "a point that emits expanding spheres" }]
+
+[[epic]]
+id = 4
+slug = "epic-source-preview"
+title = "Forrás-előnézet"
+description = "The viewer sets AV in a popup opened from the forrás, previews the developing form at t = 0, pauses the run, and sees the moving jelenpont recalculated retroactively at unchanged time."
+covers = ["CAP-7"]
+after = [{ epic = 3, needs = "the bounded run and Play/Stop control bar" }]

@@ -1,0 +1,40 @@
+[[entry]]
+id = 1
+type = "story"
+title = "Set AV and preview the form"
+description = "The viewer sets AV through the forrás popup while stopped and sees the resulting miniature form before the run."
+verify = "At rest, open the popup, adjust AV with the slider and number field, and inspect the preview and invalid-input handling."
+covers = ["REQ-01", "REQ-02", "REQ-03", "REQ-17", "REQ-19", "REQ-20", "REQ-21", "REQ-22", "REQ-23", "REQ-25", "REQ-26", "REQ-27", "REQ-28", "REQ-29", "REQ-30", "REQ-31", "REQ-32", "REQ-33", "REQ-47", "REQ-48", "REQ-49", "REQ-50", "REQ-51", "REQ-52", "REQ-53"]
+context = ["_bmad-output/program-chaos-simulation/tickets/initiative-chaos-simulation/ux-source-preview.md", "_bmad-output/program-chaos-simulation/tickets/initiative-chaos-simulation/ux-source-preview-states.svg", "_bmad-output/program-chaos-simulation/tickets/initiative-chaos-simulation/arch-epic-source-preview/arch-epic-source-preview.md"]
+after = ["epic-run-control"]
+hitl = false
+risk = "medium"
+refine = true
+
+[[entry]]
+id = 2
+type = "story"
+title = "The jelenpont moves with AV"
+description = "The viewer runs the moving jelenpont and observes léthullámok emitted from its successive positions. Stop and the endpoint restore the initial state while retaining AV."
+verify = "Run at AV 0, 0.5, 1 and above 1; observe the forms, then check Stop and the t = 10 reset."
+covers = ["REQ-04", "REQ-05", "REQ-06", "REQ-07", "REQ-08", "REQ-09", "REQ-10", "REQ-11", "REQ-12", "REQ-13", "REQ-14", "REQ-15", "REQ-16", "REQ-24", "REQ-34"]
+invariants = ["INV-2", "INV-3", "INV-4"]
+context = ["_bmad-output/program-chaos-simulation/tickets/initiative-chaos-simulation/ux-source-preview.md", "_bmad-output/program-chaos-simulation/tickets/initiative-chaos-simulation/ux-source-preview-states.svg", "_bmad-output/program-chaos-simulation/tickets/initiative-chaos-simulation/arch-epic-source-preview/arch-epic-source-preview.md"]
+after = [1, "epic-run-control"]
+hitl = false
+risk = "medium"
+refine = true
+
+[[entry]]
+id = 3
+type = "story"
+title = "Pause and recalculate AV"
+description = "The viewer pauses and resumes a run and changes AV while running or paused, seeing the recalculated state at the same simulation time."
+verify = "Pause a run, change AV and inspect the recalculated state at the frozen time; resume and repeat an AV change while running."
+covers = ["REQ-18", "REQ-35", "REQ-36", "REQ-37", "REQ-38", "REQ-39", "REQ-40", "REQ-41", "REQ-42", "REQ-43", "REQ-44", "REQ-45", "REQ-46"]
+invariants = ["INV-4", "INV-5"]
+context = ["_bmad-output/program-chaos-simulation/tickets/initiative-chaos-simulation/ux-source-preview.md", "_bmad-output/program-chaos-simulation/tickets/initiative-chaos-simulation/ux-source-preview-states.svg", "_bmad-output/program-chaos-simulation/tickets/initiative-chaos-simulation/arch-epic-source-preview/arch-epic-source-preview.md"]
+after = [2, "epic-run-control"]
+hitl = false
+risk = "medium"
+refine = true
