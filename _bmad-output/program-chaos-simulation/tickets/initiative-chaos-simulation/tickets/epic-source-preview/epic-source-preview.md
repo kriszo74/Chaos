@@ -57,7 +57,7 @@ No target OKRs are specified.
 - **REQ-18 — Clickable while running or paused:** WHILE the simulation is running or paused, the simulation shall accept a click on the jelenpont.
 - **REQ-19 — Popup opens:** WHEN the viewer clicks the jelenpont, the simulation shall open the source-preview popup near the jelenpont.
 - **REQ-20 — Popup close control:** The source-preview popup shall include a close control.
-- **REQ-21 — Fixed popup position:** WHILE the source-preview popup is open, the simulation shall keep the popup at the screen position where it opened without following the jelenpont.
+- **REQ-21 — Fixed popup position:** WHILE the source-preview popup is open, the simulation shall keep its screen position without following the jelenpont, except for resize clamping and the minimum additional movement needed to keep the source hit target and run controls accessible.
 - **REQ-22 — Popup lifetime:** The simulation shall keep the source-preview popup open until the viewer activates its close control, presses Escape, clicks outside both the popup and the jelenpont, or starts a new run. Stop, pause and resume button clicks close it as outside clicks; the automatic `t = 10` endpoint alone shall not close it.
 - **REQ-23 — Close control action:** WHEN the viewer activates the popup's close control, the simulation shall close the source-preview popup.
 - **REQ-24 — Close on run start:** WHEN the viewer starts a new run, the simulation shall close the source-preview popup.
@@ -83,7 +83,7 @@ No target OKRs are specified.
 - **REQ-44 — Camera while paused:** WHILE the simulation is paused, the simulation shall allow the viewer to control the camera and zoom.
 - **REQ-45 — Resume:** WHEN the viewer activates the Play/Pause toggle while the simulation is paused, the simulation shall resume from the frozen simulation time.
 - **REQ-46 — Start from stopped:** WHEN the viewer activates the Play/Pause toggle while the simulation is stopped, the simulation shall start a new run from the initial simulation state at simulation time 0.
-- **REQ-47 — Repeated source click:** WHEN the viewer clicks the jelenpont while the source-preview popup is open, the simulation shall keep the popup open at its original screen position.
+- **REQ-47 — Repeated source click:** WHEN the viewer clicks the jelenpont while the source-preview popup is open, the simulation shall keep the popup open at its current screen position.
 - **REQ-48 — Configurable preview count:** The simulation shall read the preview circle count from the program's `src/config.toml` at startup.
 - **REQ-49 — Preview count fallback:** IF `src/config.toml` is missing or its preview circle count is not an integer from 3 to 5, THEN the simulation shall use 4 preview circles.
 - **REQ-50 — Preview wave-family arrangement:** The simulation shall draw the preview circles as a miniature wave family: concentric around the jelenpont at AV 0, denser toward the positive x axis as AV increases, tangent at the jelenpont at AV 1, and spread into a cone above AV 1.

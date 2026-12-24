@@ -25,6 +25,7 @@ struct Shells
 
 enum class FrameHandling { Drop, Slowdown };
 FrameHandling readFrameHandling(const QString &path);
+int readPreviewCount(const QString &path);
 
 class FrameSchedule
 {

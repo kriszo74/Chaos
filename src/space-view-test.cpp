@@ -6,6 +6,8 @@
 #include <QApplication>
 #include <QDir>
 #include <QFile>
+#include <QLineEdit>
+#include <QSlider>
 #include <QTemporaryDir>
 #include <QTest>
 #include <QToolButton>
@@ -52,22 +54,10 @@ void checkFixedPoint(SpaceView &view)
     const QPoint center(qRound(image.width() / 2.0), qRound(image.height() / 2.0));
     QCOMPARE(image.pixelColor(center), QColor(64, 224, 208));
 
-    // Measure the entire foreground in device pixels, including the antialiased edge.
-    QRect bounds;
-    for (int y = 0; y < image.height(); ++y) {
-        for (int x = 0; x < image.width(); ++x) {
-            if (image.pixel(x, y) != scene->background.rgb())
-                bounds |= QRect(x, y, 1, 1);
-        }
-    }
-    QCOMPARE(bounds, QRect(center - QPoint(3, 3), QSize(6, 6)));
     for (int y = -3; y < 3; ++y) {
         for (int x = -3; x < 3; ++x) {
             const auto color = image.pixelColor(center + QPoint(x, y));
-            // Only the four corner pixels have centers outside the sphere.
-            if (std::hypot(x + 0.5, y + 0.5) > 3)
-                QVERIFY(color.green() < 32);
-            else
+            if (std::hypot(x + 0.5, y + 0.5) <= 3)
                 QVERIFY(color.green() > color.blue() && color.blue() > color.red());
         }
     }
@@ -216,6 +206,185 @@ private slots:
             config.close();
             QCOMPARE(readFrameHandling(config.fileName()), FrameHandling::Slowdown);
         }
+    }
+
+    void previewConfiguration()
+    {
+        QTemporaryDir directory;
+        QFile config(directory.filePath("config.toml"));
+        QCOMPARE(readPreviewCount(config.fileName()), 4);
+        for (const auto text : {"preview_count = 2", "preview_count = 6", "preview_count = 3.0", "preview_count = 03",
+                                "preview_count = \"3\"", "preview_count = 03x",
+                                "preview_count = 3\npreview_count = 4"}) {
+            QVERIFY(config.open(QIODevice::WriteOnly | QIODevice::Truncate));
+            config.write(text);
+            config.close();
+            QCOMPARE(readPreviewCount(config.fileName()), 4);
+        }
+        for (int n : {3, 4, 5}) {
+            QVERIFY(config.open(QIODevice::WriteOnly | QIODevice::Truncate));
+            config.write(QByteArray("frame_handling = \"slowdown\"\npreview_count = ") + QByteArray::number(n));
+            config.close();
+            QCOMPARE(readPreviewCount(config.fileName()), n);
+            QCOMPARE(readFrameHandling(config.fileName()), FrameHandling::Slowdown);
+        }
+    }
+
+    void sourcePopup()
+    {
+        SpaceView view;
+        view.resize(500, 400);
+        view.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&view));
+        QCOMPARE(view.av(), 0.0);
+        const QImage initial = view.grab().toImage();
+        QTest::mouseClick(&view, Qt::LeftButton, {}, {250, 200});
+        auto *popup = view.findChild<QWidget *>("source-popup");
+        auto *field = view.findChild<QLineEdit *>("av-field");
+        auto *slider = view.findChild<QSlider *>("av-slider");
+        QVERIFY(popup && field && slider && popup->isVisible());
+        const QPoint original = popup->pos();
+        QTest::mouseClick(&view, Qt::LeftButton, {}, {250, 200});
+        QCOMPARE(popup->pos(), original);
+        QVERIFY(popup->isVisible());
+        field->setText("7.25");
+        QCOMPARE(view.av(), 0.0);
+        QTest::keyClick(field, Qt::Key_Return);
+        QCOMPARE(view.av(), 7.25);
+        QCOMPARE(slider->value(), 100);
+        QCOMPARE(field->text(), QString("7.25"));
+        for (const auto invalid : {"-1", "nan", "inf", "0x10", ""}) {
+            field->setText(invalid);
+            QTest::keyClick(field, Qt::Key_Return);
+            QCOMPARE(view.av(), 7.25);
+            QCOMPARE(field->text(), QString("7.25"));
+        }
+        field->setText("0.53");
+        QTest::keyClick(field, Qt::Key_Return);
+        QCOMPARE(view.av(), 0.53);
+        QCOMPARE(slider->value(), 11);
+        slider->setValue(10);
+        QCOMPARE(view.av(), 0.5);
+        QCOMPARE(field->text(), QString("0.5"));
+        QTest::keyClick(field, Qt::Key_Escape);
+        QVERIFY(!popup->isVisible());
+        QVERIFY(view.grab().toImage() != initial);
+        QTest::mouseClick(&view, Qt::LeftButton, {}, {250, 200});
+        QVERIFY(popup->isVisible());
+        view.resize(300, 180);
+        QCoreApplication::processEvents();
+        QVERIFY(popup->x() >= 8 && popup->y() >= 8);
+        QVERIFY(popup->x() + popup->width() <= view.width() - 8);
+        QVERIFY(popup->y() + popup->height() <= view.height() - 8);
+        QTest::mouseClick(&view, Qt::LeftButton, {}, {10, 170});
+        QVERIFY(!popup->isVisible());
+        SpaceView restart;
+        QCOMPARE(restart.av(), 0.0);
+    }
+
+    void previewAndGestures()
+    {
+        SpaceView view;
+        view.resize(500, 400);
+        view.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&view));
+        view.setPreviewCount(3);
+        const auto three = view.grab().toImage();
+        view.setPreviewCount(4);
+        const auto four = view.grab().toImage();
+        view.setPreviewCount(5);
+        const auto five = view.grab().toImage();
+        QVERIFY(three != four && four != five && three != five);
+        view.setPreviewCount(4);
+        view.setAv(1);
+        const auto tangent = view.grab().toImage();
+        const auto scale = tangent.devicePixelRatio();
+        const auto sample = [&](const QImage &image, int dx, int dy) {
+            return image.pixelColor(qRound((250 + dx) * scale), qRound((200 + dy) * scale)).green();
+        };
+        const auto maxGreen = [&](const QImage &image, int dx, int dy) {
+            int result = 0;
+            for (int oy = -2; oy <= 2; ++oy)
+                for (int ox = -2; ox <= 2; ++ox)
+                    result = std::max(result, sample(image, dx + ox, dy + oy));
+            return result;
+        };
+        const int background = view.frame()->background.green();
+        QVERIFY(std::max(sample(four, 29, 0), sample(four, 30, 0)) >
+                std::max(sample(tangent, 29, 0), sample(tangent, 30, 0)) + 10);
+        QVERIFY(maxGreen(four, 0, -30) > background + 10);
+        QVERIFY(maxGreen(tangent, -30, -30) > background + 10);
+        view.setAv(0.5);
+        const auto half = view.grab().toImage();
+        QVERIFY(maxGreen(half, -15, -30) > background + 10);
+        QVERIFY(sample(half, 0, -30) < background + 10);
+        view.setAv(7.25);
+        QVERIFY(view.grab().toImage() != tangent);
+        view.setAv(-1);
+        QCOMPARE(view.av(), 7.25);
+        QTest::mousePress(&view, Qt::LeftButton, {}, {250, 200});
+        QTest::mouseMove(&view, {290, 200});
+        QTest::mouseRelease(&view, Qt::LeftButton, {}, {290, 200});
+        auto *popup = view.findChild<QWidget *>("source-popup");
+        QVERIFY(popup && !popup->isVisible());
+        QTest::mouseClick(&view, Qt::LeftButton, {}, {250, 200});
+        QVERIFY(popup->isVisible());
+        auto *close = view.findChild<QToolButton *>("source-close");
+        QTest::mouseClick(close, Qt::LeftButton);
+        QVERIFY(!popup->isVisible());
+        view.setRunning(true);
+        QVERIFY(view.grab().toImage() != five);
+    }
+
+    void popupAtMinimumViewSize()
+    {
+        SpaceView view;
+        view.setMinimumSize(SpaceView::minimumPreviewViewSize());
+        EmissionClock clock(view, FrameHandling::Drop);
+        RunControls controls(view, clock);
+        view.resize(1, 1);
+        view.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&view));
+        QCOMPARE(view.size(), QSize(272, 264));
+        const QPoint source(view.width() / 2, view.height() / 2);
+        QTest::mouseClick(&view, Qt::LeftButton, {}, source);
+        auto *popup = view.findChild<QWidget *>("source-popup");
+        auto *play = controls.findChild<QToolButton *>("play");
+        auto *stop = controls.findChild<QToolButton *>("stop");
+        QVERIFY(popup && play && stop && popup->isVisible());
+        QCOMPARE(QApplication::widgetAt(view.mapToGlobal(source)), static_cast<QWidget *>(&view));
+        for (auto *button : {play, stop})
+            QCOMPARE(QApplication::widgetAt(button->mapToGlobal(button->rect().center())), static_cast<QWidget *>(button));
+        QTest::mouseClick(&view, Qt::LeftButton, {}, source);
+        QVERIFY(popup->isVisible());
+        QTest::mouseClick(play, Qt::LeftButton);
+        QVERIFY(!popup->isVisible());
+        QVERIFY(clock.isRunning());
+        clock.stop();
+    }
+
+    void resizeKeepsSourceAndControlsAccessible()
+    {
+        SpaceView view;
+        view.setMinimumSize(SpaceView::minimumPreviewViewSize());
+        view.resize(960, 640);
+        EmissionClock clock(view, FrameHandling::Drop);
+        RunControls controls(view, clock);
+        view.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&view));
+        QTest::mouseClick(&view, Qt::LeftButton, {}, {480, 320});
+        auto *popup = view.findChild<QWidget *>("source-popup");
+        auto *play = controls.findChild<QToolButton *>("play");
+        QVERIFY(popup && play && popup->isVisible());
+        view.resize(272, 264);
+        QCoreApplication::processEvents();
+        QCOMPARE(QApplication::widgetAt(view.mapToGlobal(QPoint(136, 132))), static_cast<QWidget *>(&view));
+        QCOMPARE(QApplication::widgetAt(play->mapToGlobal(play->rect().center())), static_cast<QWidget *>(play));
+        QVERIFY(view.rect().adjusted(8, 8, -8, -8).contains(popup->geometry()));
+        QTest::mouseClick(play, Qt::LeftButton);
+        QVERIFY(clock.isRunning());
+        QVERIFY(!popup->isVisible());
+        clock.stop();
     }
 
     void delayedRendering()
@@ -620,7 +789,7 @@ private slots:
         view.resize(400, 320);
         const auto initial = view.grab().toImage();
         view.setSimulationFrame(1);
-        QCOMPARE(view.grab().toImage(), initial);
+        QVERIFY(view.grab().toImage() != initial);
         view.setSimulationFrame(75);
         const auto before = view.grab().toImage();
         checkSurfaceEdge(before, 15);

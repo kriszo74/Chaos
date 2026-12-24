@@ -1,5 +1,4 @@
-<!-- bmad:context -->
-<!-- Verified 2026-12-22 against a1c1ce9. Managed by bmad-project-context; edits inside this block are replaced on refresh. Keep anything you want preserved outside the markers. -->
+<!-- Verified 2026-12-24 against 96eefb7. -->
 
 ## Communication
 
@@ -9,7 +8,7 @@
 
 ## Project
 
-Chaos is a complex C++ program: a simulation. It is greenfield: no application code, build system, tests, or linter yet. Don't invent commands; re-check the repo for new manifests before assuming a stack. Planning artifacts and tickets live in `_bmad-output/`.
+Chaos is a C++17/Qt 6 Widgets simulation built with CMake. Planning artifacts and tickets live in `_bmad-output/`.
 
 ## Policy
 
@@ -45,9 +44,15 @@ These are gitignored and can be regenerated. Don't edit them expecting changes t
 ## Tooling
 
 - Python helpers under `_bmad/scripts/` use inline PEP 723 metadata and expect Python >= 3.11. Run them with `uv run <script>`, not a bare `python`.
-- No build system or tests yet: don't invent build commands; once they exist, use the repo's own presets and scripts rather than a guessed invocation.
 
-<!-- /bmad:context -->
+## Running and verifying
+
+- Configure `build/space-view` and build the app: `./src/compile.sh`.
+- Build all targets, including tests: `cmake --build build/space-view --parallel 3`.
+- Run the automated suite: `ctest --test-dir build/space-view --output-on-failure` (runs the default and DPR 2 offscreen Qt test cases).
+- Run one test function: `./build/space-view/space-view-test <function> -platform offscreen`; prefix `QT_SCALE_FACTOR=2` for DPR 2.
+- Native GUI checks: `DISPLAY=:0 QT_QPA_PLATFORM=xcb ./src/run.sh`; run the app and native GUI tests sequentially on `DISPLAY=:0`, never concurrently (a competing app window made native widget tests fail).
+- Use the repo's own scripts rather than guessed invocations.
 
 ## Running the application
 

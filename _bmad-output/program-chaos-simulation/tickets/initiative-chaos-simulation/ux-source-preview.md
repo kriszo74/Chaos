@@ -107,8 +107,8 @@ The control bar's outline encodes stopped versus active session: outline on Stop
 | State | Simulation time | Forrás and léthullámok | Preview circles | Control bar | Popup | Camera / zoom | Source clickable |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | Stopped at t = 0 (startup, after Stop, after endpoint) | 0 | Forrás at origin; no emitted léthullámok. | Visible; updates with AV. | Toggle: play icon, unoutlined. Stop: outlined. | Closed at startup and on Stop; the automatic endpoint preserves its open/closed state. | Free; preserved across Stop and new run. | Yes, all states. |
-| Running | Advances from current t to `t = 10` simulation units. | Forrás moves along +x at AV × expansion rate; each new léthullám starts at the current forrás position and stays centered there. | Hidden, including at the initial frame. | Toggle: pause icon, outlined. Stop: unoutlined. | Can be opened; stays where it opened until closed. Pause and Stop button clicks close it. | Free. | Yes, all states. |
-| Paused (pillanatállj) | Frozen at current t. | Forrás and all léthullámok frozen. | Hidden. | Toggle: play icon, outlined. Stop: unoutlined. | Can be opened; stays where it opened until closed. Resume and Stop button clicks close it. | Free. | Yes, all states. |
+| Running | Advances from current t to `t = 10` simulation units. | Forrás moves along +x at AV × expansion rate; each new léthullám starts at the current forrás position and stays centered there. | Hidden, including at the initial frame. | Toggle: pause icon, outlined. Stop: unoutlined. | Can be opened; stays at its current screen position except for the resize exception, until closed. Pause and Stop button clicks close it. | Free. | Yes, all states. |
+| Paused (pillanatállj) | Frozen at current t. | Forrás and all léthullámok frozen. | Hidden. | Toggle: play icon, outlined. Stop: unoutlined. | Can be opened; stays at its current screen position except for the resize exception, until closed. Resume and Stop button clicks close it. | Free. | Yes, all states. |
 
 At startup AV is 0, the popup is closed and the preview circles are visible at the origin. AV is session-only and is never restored from a previous run of the application.
 
@@ -118,7 +118,7 @@ At startup AV is 0, the popup is closed and the preview circles are visible at t
 - **Hit target:** invisible 24 × 24 Qt logical-pixel square centered on the point's projected screen center. It moves with the forrás during a run, sits at the origin at t = 0, and is active in stopped, running and paused states, including while the popup is open. It does not scale with zoom.
 - **Cursor:** pointing hand (`Qt::PointingHandCursor`) while hovering anywhere inside the 24 × 24 px target in all three states. Outside it, the viewport keeps the default arrow cursor. Popup controls use the pointing hand over buttons and standard slider/field cursors.
 - **Click versus orbit:** a primary-button press and release inside the target before reaching `QApplication::startDragDistance()` is a click. Movement reaching the Qt system drag threshold in logical coordinates becomes a camera-orbit drag and cancels the click. The point hit target is not a drag handle for the forrás.
-- **Click result:** if the popup is closed, it opens near the point; if the popup is already open, the click leaves it open at its original screen position (REQ-47). It does not re-anchor or move the popup. Right-click does nothing.
+- **Click result:** if the popup is closed, it opens near the point; if the popup is already open, the click leaves it open at its current screen position (REQ-47). A click does not re-anchor or move the popup. Right-click does nothing.
 - The 24 × 24 px target is an invisible interaction area only; do not draw a ring or halo around the point to advertise it.
 
 ## Preview circles at t = 0
@@ -130,16 +130,16 @@ At startup AV is 0, the popup is closed and the preview circles are visible at t
 **Appearance:**
 
 - N unfilled 1 px circles in `#40E0D0` at about 65% opacity, arranged as a miniature wave family around the forrás; drawn beneath the opaque point so it stays crisp.
-- Use a uniform scale to fit the miniature in a compact screen-sized footprint; do not distort the ratio between circle radii and center offsets. The symmetry axis follows the projected +x direction of the current camera view; orbiting while stopped rotates the miniature with the world direction.
+- Use one fixed uniform scale independent of AV for both radii and center offsets; increasing AV never shrinks the circles. The symmetry axis follows the projected +x direction of the current camera view; orbiting while stopped rotates the miniature with the world direction.
 - Static while t = 0; no animation. An applied AV replaces the arrangement immediately (REQ-33).
-- For equal aging steps `tau_i = i/N`, the miniature uses radius proportional to `tau_i` and center offset `-AV * tau_i` along +x. Apply the same fit scale to both; never compress AV or independently rescale offsets. The exact AV is readable in the number field.
+- For equal aging steps `tau_i = i/N`, the miniature uses radius proportional to `tau_i` and shifts each center by `-AV * radius_i` along +x. Apply the same fixed scale to both; never compress AV or independently rescale offsets. The exact AV is readable in the number field.
 
 | AV value | Required arrangement | Read at a glance |
 | --- | --- | --- |
 | 0 | Circles concentric around the forrás, evenly spaced. | Symmetric form, centered on the origin. |
 | 0 < AV < 1 (e.g. 0.5) | Circle centers shift toward −x; forward (+x) edges bunch together and spacing ahead shrinks as AV rises. | Léthullámok denser toward +x; múlttérsűrűség grows. |
 | 1 | All circles are tangent to the forrás on their +x side, nested through the point. | The forrás rides the eseményhorizont. |
-| AV > 1 (e.g. 7.25) | Circles detach behind the point on −x and fan into a cone; higher values tighten the cone while staying compact. | Conical form; exact value shown in the field. |
+| AV > 1 (e.g. 7.25) | Circles detach behind the point on −x and fan into a cone; higher values shift the fixed-size centers farther toward −x. | Conical form; exact value shown in the field. |
 
 The companion state board [ux-source-preview-states.svg](ux-source-preview-states.svg) illustrates the four arrangements and all three run states.
 
@@ -167,8 +167,8 @@ The companion state board [ux-source-preview-states.svg](ux-source-preview-state
 
 **Placement and lifetime:**
 
-- Opens 12 px from the 24 × 24 px hit target, preferring above the point (horizontally centered on the point); if there is not enough room above, place below it. Then clamp the whole panel inside the viewport with an 8 px inset on every side. Keep the view's minimum size at least 272 × 116 px so the fixed panel can always fit with the inset.
-- After opening, the panel keeps its screen position. It never follows the forrás, camera motion or zoom. On viewport resize, keep the position unless the panel would cross the 8 px inset; if so, clamp it minimally inside the view and keep that position. It does not re-anchor to the point.
+- Opens 12 px from the 24 × 24 px hit target, preferring above the point (horizontally centered on the point); if there is not enough room above, place below it. Then clamp the whole panel inside the viewport with an 8 px inset on every side. Keep the view's minimum size at least 272 × 264 px so the fixed panel can fit above the source with the inset at the initial position.
+- After opening, the panel keeps its screen position. It never follows the forrás, camera motion or zoom. On viewport resize, clamp it inside the 8 px inset; if that position covers the source hit target or the run controls, move it the minimum additional distance needed to leave both accessible. It does not otherwise re-anchor to the point.
 - Remains open until: the close control is activated; Escape is pressed; a primary click lands outside both the popup and the 24 × 24 logical-pixel forrás hit target; or a new run starts from the stopped state. Stop, pause and resume button clicks close it as outside clicks. Starting a run also closes it (REQ-24). The automatic `t = 10` reset is not a click and leaves it open if already open. Clicking the forrás while it is open keeps it open and does not move it (REQ-47).
 - A click outside closes the popup and is not swallowed: camera orbit remains usable. Clicking inside the panel never closes it. Escape closes the popup regardless of which popup control has focus, discarding any uncommitted number-field text.
 - Closing discards uncommitted number-field text. Reopening shows the applied AV in the field and the slider at `min(AV, 5)`.
@@ -226,7 +226,7 @@ The control bar remains always visible at the bottom center of the view, 12 px a
 | Stop | Stopped, running or paused | Popup closes; t = 0; forrás at origin; all léthullámok disappear; AV retained; preview reappears with retained AV; camera and zoom preserved; toggle shows play, outline moves to Stop. |
 | `t = 10` simulation units reached | Running | Simulation resets to t = 0, origin, no waves, AV retained, view preserved and preview visible; the popup stays open if open because the endpoint is not a click. Not a final-image hold. |
 | Close × / Escape / click outside popup and forrás | Popup open | Popup closes; any uncommitted field text is discarded; all other state unchanged. |
-| Viewport resize | Any state | Control bar recenters; popup is clamped inside the 8 px inset only if needed and otherwise stays put; preview, hit target and scene reproject. |
+| Viewport resize | Any state | Control bar recenters; popup is clamped inside the 8 px inset and moves only as needed to leave the source hit target and run controls accessible; preview, hit target and scene reproject. |
 
 ## Edge cases and failure modes
 
@@ -234,9 +234,9 @@ The control bar remains always visible at the bottom center of the view, 12 px a
 | --- | --- |
 | Startup or restart | AV 0; popup closed; preview visible; previous session's AV is not restored. |
 | Invalid preview count or missing config | 4 preview circles; independent of frame-handling setting; next start applies changes. |
-| Click forrás while popup is open | Popup stays open at its original position; no move, no toggle. |
-| Popup open near view edge / view resized | Fully inside the view with 8 px inset; it does not re-anchor to the source. |
-| Popup open while forrás moves or camera orbits | Popup stays at its fixed screen position; source may pass behind it; clicking the visible forrás still keeps the popup in place. |
+| Click forrás while popup is open | Popup stays open at its current position; no move, no toggle. |
+| Popup open near view edge / view resized | Fully inside the view with 8 px inset; the source hit target and run controls stay accessible after resizing, with minimum additional movement. |
+| Popup open while forrás moves or camera orbits | Popup stays at its current fixed screen position, except for the resize exception above; source may pass behind it; clicking the visible forrás still keeps the popup in place. |
 | 7.25 entered in number field | Enter applies AV = 7.25; field shows `7.25`; slider sits at 5; preview (at t = 0) shows cone character. |
 | Slider dragged after AV > 5 | New 0–5 value in 0.05 steps applies live; field updates; AV no longer > 5. |
 | Negative, empty or non-numeric field entry + Enter | Current AV unchanged; field restores current AV; 600 ms `#E06C6C` border; no recalculation. |
@@ -273,9 +273,9 @@ The control bar remains always visible at the bottom center of the view, 12 px a
 The following details are UX decisions that fill gaps without changing the settled requirements:
 
 - 24 × 24 logical-pixel hit target and pointing-hand cursor over the forrás; the click/drag threshold is Qt's system setting.
-- Popup fixed 256 × 100 px, placement above/below with 12 px gap and 8 px viewport inset; 8 px minimum view inset and 272 × 116 px minimum fit.
+- Popup fixed 256 × 100 px, placement above/below with 12 px gap and 8 px viewport inset; 8 px minimum view inset and 272 × 264 px minimum view.
 - Control-bar outline rule: outline on the toggle for an active session (running or paused), on Stop only when stopped; pause icon while running, play icon when stopped or paused.
-- Preview styling (1 px, 65% opacity, axis along projected +x), with a uniformly scaled wave-family model that preserves proportions.
+- Preview styling (1 px, 65% opacity, axis along projected +x), with a fixed uniformly scaled wave-family model that preserves proportions independent of AV.
 - Number-field focus/select, blur discards uncommitted edit, and 600 ms invalid border feedback.
 - Accessible names for the two control-bar buttons and the popup close button.
 

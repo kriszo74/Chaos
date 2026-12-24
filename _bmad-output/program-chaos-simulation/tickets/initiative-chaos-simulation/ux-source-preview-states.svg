@@ -71,7 +71,7 @@
     <rect class="ic" x="13" y="13" width="14" height="14" transform="translate(261,347)"/>
   </g>
   <text class="cc" x="56" y="430"><tspan fill="#F2F5FA" font-weight="700">STOPPED · t = 0</tspan> · play icon on toggle (unoutlined) · Stop outlined</text>
-  <text class="cc" x="56" y="450">3–5 preview circles visible · popup stays at its opening position</text>
+  <text class="cc" x="56" y="450">3–5 preview circles visible · popup keeps position except resize</text>
 
   <!-- Card 2: Running -->
   <rect class="card" x="500" y="100" width="440" height="380" rx="12"/>

@@ -26,7 +26,7 @@ At rest, the viewer opens the forrás popup, sets AV, and sees a miniature léth
 - **REQ-03:** The simulation shall reject negative AV values.
 - **REQ-17, REQ-19:** WHEN the viewer clicks the stopped jelenpont, the simulation shall open the popup near it.
 - **REQ-20:** The popup shall provide a close control.
-- **REQ-21:** WHILE the popup is open, the simulation shall retain its screen position except for the required resize clamp.
+- **REQ-21:** WHILE the popup is open, the simulation shall retain its screen position except for the required resize clamp or the minimum movement needed to keep the source and run controls accessible after resizing.
 - **REQ-22, REQ-23:** WHEN the viewer activates the close control, the simulation shall close the popup.
 - **REQ-25:** The popup shall provide a slider from 0 to 5 in steps of 0.05.
 - **REQ-26:** WHEN the viewer moves the slider, the simulation shall apply its AV immediately.
@@ -39,7 +39,7 @@ At rest, the viewer opens the forrás popup, sets AV, and sees a miniature léth
 - **REQ-31:** WHEN the popup opens or AV is applied, the simulation shall set the slider to the applied AV capped at 5, represented at its nearest step.
 - **REQ-32:** WHILE stopped at t = 0, the simulation shall display the configured miniature preview on the jelenpont.
 - **REQ-33:** WHEN AV is applied while stopped at t = 0, the simulation shall update the miniature preview immediately.
-- **REQ-47:** WHEN the viewer clicks the jelenpont with the popup open, the simulation shall retain the popup at its existing position.
+- **REQ-47:** WHEN the viewer clicks the jelenpont with the popup open, the simulation shall retain the popup at its current position.
 - **REQ-48:** WHEN the application starts, the simulation shall read the preview count from its configuration.
 - **REQ-49:** IF the configuration is missing or the preview count is not an integer from 3 to 5, THEN the simulation shall use 4 circles.
 - **REQ-50:** The preview shall arrange circles according to the current AV as specified in the UX companion without distorting their proportions.
@@ -57,7 +57,7 @@ At rest, the viewer opens the forrás popup, sets AV, and sees a miniature léth
 | Case / ID | Input / condition | Expected output | Check method |
 | --- | --- | --- | --- |
 | REQ-01–03 | Start, set AV, restart; try negative and non-numeric input | Default 0, no persistence, invalid entry leaves AV unchanged | Automated UI and restart test |
-| REQ-17, REQ-19–23, REQ-47, REQ-51–53 | Open, move view, repeat source click, resize, close via control, Escape and outside | Popup lifecycle and position match the UX contract | Automated interaction and visual check |
+| REQ-17, REQ-19–23, REQ-47, REQ-51–53 | Open, move view, repeat source click, resize including from a larger view to minimum size, close via control, Escape and outside | Popup lifecycle and position match the UX contract; source and controls remain accessible after resizing | Automated interaction and visual check |
 | REQ-25–31 | Slider steps, Enter 7.25, invalid input and a non-step value | Immediate slider application, Enter-only field application, restored invalid input and synchronized controls | Automated UI test |
 | REQ-32–33, REQ-48–50 | Valid counts 3–5; missing or invalid count; AV 0, 0.5, 1, above 1 | Correct count, fallback 4 and undistorted preview form | Automated configuration and image checks |
 

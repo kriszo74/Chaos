@@ -10,6 +10,8 @@
 
 #include <optional>
 
+class SourcePopup;
+
 struct SpaceFrame
 {
     QMatrix4x4 worldToView;
@@ -25,11 +27,16 @@ class SpaceView : public QWidget
     Q_OBJECT
 
 public:
-    using QWidget::QWidget;
+    explicit SpaceView(QWidget *parent = nullptr);
+    static QSize minimumPreviewViewSize() { return QSize(272, 264); }
 
     std::optional<SpaceFrame> frame() const;
     qint64 simulationFrame() const { return simulationFrame_; }
     void setSimulationFrame(qint64 frame);
+    void setPreviewCount(int count);
+    double av() const { return av_; }
+    void setAv(double value);
+    void setRunning(bool running);
 
 signals:
     void framePainted();
@@ -40,10 +47,21 @@ protected:
     void mouseMoveEvent(QMouseEvent *event) override;
     void mouseReleaseEvent(QMouseEvent *event) override;
     void wheelEvent(QWheelEvent *event) override;
+    void resizeEvent(QResizeEvent *event) override;
+    bool eventFilter(QObject *watched, QEvent *event) override;
 
 private:
+    QPointF sourcePosition() const;
+    bool sourceContains(const QPointF &position) const;
+    void clampPopup();
     QQuaternion orientation_;
     std::optional<QPointF> dragPosition_;
+    QPointF pressPosition_;
+    bool sourceClick_ = false;
+    bool running_ = false;
+    int previewCount_ = 4;
+    double av_ = 0;
+    SourcePopup *popup_;
     double log2Zoom_ = 0.0;
     qint64 simulationFrame_ = 0;
     QVector3D shellLight_;

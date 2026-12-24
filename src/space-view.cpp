@@ -5,9 +5,113 @@
 #include <QMouseEvent>
 #include <QPainter>
 #include <QWheelEvent>
+#include <QApplication>
+#include <QKeyEvent>
+#include <QLabel>
+#include <QLineEdit>
+#include <QLocale>
+#include <QRegularExpression>
+#include <QResizeEvent>
+#include <QSignalBlocker>
+#include <QSlider>
+#include <QStyle>
+#include <QTimer>
+#include <QToolButton>
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
+
+class SourcePopup : public QWidget
+{
+public:
+    explicit SourcePopup(SpaceView *view) : QWidget(view), view_(view)
+    {
+        setObjectName("source-popup");
+        setFixedSize(256, 100);
+        setStyleSheet("#source-popup { background:#171d2d; border:1px solid #38425a; border-radius:8px; }"
+                      "QLabel { color:#f2f5fa; }"
+                      "QLineEdit { background:#0b1120; color:#f2f5fa; border:1px solid #4b5873; border-radius:4px; padding:2px; }"
+                      "QLineEdit:focus { border:1px solid #40e0d0; }"
+                      "QLineEdit[invalid=\"true\"] { border:1px solid #e06c6c; }"
+                      "QSlider::groove:horizontal { height:4px; background:#4b5873; border-radius:2px; }"
+                      "QSlider::sub-page:horizontal { background:#40e0d0; border-radius:2px; }"
+                      "QSlider::handle:horizontal { background:#40e0d0; width:14px; margin:-5px 0; border-radius:7px; }"
+                      "QToolButton { color:white; border:0; border-radius:4px; font-size:18px; }"
+                      "QToolButton:hover { background:rgba(255,255,255,25); }");
+        auto *title = new QLabel(QString::fromUtf8("Forrás"), this);
+        title->setGeometry(12, 12, 150, 24);
+        auto *close = new QToolButton(this);
+        close->setObjectName("source-close");
+        close->setText(QString::fromUtf8("×"));
+        close->setAccessibleName("Close");
+        close->setCursor(Qt::PointingHandCursor);
+        close->setGeometry(220, 12, 24, 24);
+        connect(close, &QToolButton::clicked, this, &QWidget::hide);
+        auto *label = new QLabel("AV", this);
+        label->setGeometry(12, 44, 24, 28);
+        slider_ = new QSlider(Qt::Horizontal, this);
+        slider_->setObjectName("av-slider");
+        slider_->setGeometry(44, 44, 128, 28);
+        slider_->setRange(0, 100);
+        field_ = new QLineEdit(this);
+        field_->setObjectName("av-field");
+        field_->setAlignment(Qt::AlignRight);
+        field_->setGeometry(180, 44, 64, 28);
+        field_->installEventFilter(this);
+        auto *zero = new QLabel("0", this);
+        zero->setGeometry(44, 74, 20, 18);
+        auto *five = new QLabel("5", this);
+        five->setAlignment(Qt::AlignRight);
+        five->setGeometry(152, 74, 20, 18);
+        connect(slider_, &QSlider::valueChanged, this, [this](int value) {
+            view_->setAv(value / 20.0);
+            sync();
+        });
+        connect(field_, &QLineEdit::returnPressed, this, [this] {
+            const QString text = field_->text().trimmed();
+            static const QRegularExpression decimal(QStringLiteral("^[+]?(?:[0-9]+(?:\\.[0-9]*)?|\\.[0-9]+)(?:[eE][+-]?[0-9]+)?$"));
+            bool ok = false;
+            const double value = text.toDouble(&ok);
+            if (ok && decimal.match(text).hasMatch() && std::isfinite(value) && value >= 0)
+                view_->setAv(value);
+            else {
+                field_->setProperty("invalid", true);
+                field_->style()->unpolish(field_);
+                field_->style()->polish(field_);
+                QTimer::singleShot(600, field_, [this] {
+                    field_->setProperty("invalid", false);
+                    field_->style()->unpolish(field_);
+                    field_->style()->polish(field_);
+                });
+            }
+            sync();
+        });
+        hide();
+    }
+
+    void sync()
+    {
+        const QSignalBlocker blocker(slider_);
+        slider_->setValue(qRound(std::min(view_->av(), 5.0) * 20));
+        field_->setText(QLocale::c().toString(view_->av(), 'g', QLocale::FloatingPointShortest));
+    }
+
+protected:
+    bool eventFilter(QObject *watched, QEvent *event) override
+    {
+        if (watched == field_ && event->type() == QEvent::FocusOut)
+            sync();
+        if (watched == field_ && event->type() == QEvent::FocusIn)
+            QTimer::singleShot(0, field_, &QLineEdit::selectAll);
+        return QWidget::eventFilter(watched, event);
+    }
+
+private:
+    SpaceView *view_;
+    QSlider *slider_;
+    QLineEdit *field_;
+};
 
 namespace {
 constexpr int surfaceRadius = 128;
@@ -35,6 +139,109 @@ QImage litHemisphere(const QVector3D &light, const QColor &color)
     return image;
 }
 } // namespace
+
+SpaceView::SpaceView(QWidget *parent) : QWidget(parent), popup_(new SourcePopup(this))
+{
+    setMouseTracking(true);
+    qApp->installEventFilter(this);
+}
+
+void SpaceView::setPreviewCount(int count)
+{
+    previewCount_ = count >= 3 && count <= 5 ? count : 4;
+    update();
+}
+
+void SpaceView::setAv(double value)
+{
+    if (!std::isfinite(value) || value < 0)
+        return;
+    av_ = value;
+    update();
+}
+
+void SpaceView::setRunning(bool running)
+{
+    running_ = running;
+    if (running)
+        popup_->hide();
+    update();
+}
+
+QPointF SpaceView::sourcePosition() const
+{
+    return QPointF(width() / 2.0, height() / 2.0);
+}
+
+bool SpaceView::sourceContains(const QPointF &position) const
+{
+    return QRectF(sourcePosition() - QPointF(12, 12), QSizeF(24, 24)).contains(position);
+}
+
+void SpaceView::clampPopup()
+{
+    const int maxX = std::max(8, width() - popup_->width() - 8);
+    const int maxY = std::max(8, height() - popup_->height() - 8);
+    const QPoint current(std::clamp(popup_->x(), 8, maxX), std::clamp(popup_->y(), 8, maxY));
+    QList<QRect> obstacles{QRect(qRound(sourcePosition().x()) - 12,
+                                qRound(sourcePosition().y()) - 12, 24, 24)};
+    if (const auto *controls = findChild<QWidget *>("run-controls"))
+        obstacles.append(controls->geometry());
+
+    QList<int> xs{current.x(), 8, maxX};
+    QList<int> ys{current.y(), 8, maxY};
+    for (const QRect &obstacle : obstacles) {
+        xs << std::clamp(obstacle.left() - popup_->width(), 8, maxX)
+           << std::clamp(obstacle.right() + 1, 8, maxX);
+        ys << std::clamp(obstacle.top() - popup_->height(), 8, maxY)
+           << std::clamp(obstacle.bottom() + 1, 8, maxY);
+    }
+    QPoint best = current;
+    qint64 bestDistance = std::numeric_limits<qint64>::max();
+    for (int x : xs) {
+        for (int y : ys) {
+            const QRect candidate(QPoint(x, y), popup_->size());
+            if (std::any_of(obstacles.cbegin(), obstacles.cend(),
+                            [&](const QRect &obstacle) { return candidate.intersects(obstacle); }))
+                continue;
+            const qint64 dx = qint64(x) - current.x();
+            const qint64 dy = qint64(y) - current.y();
+            const qint64 distance = dx * dx + dy * dy;
+            if (distance < bestDistance) {
+                best = QPoint(x, y);
+                bestDistance = distance;
+            }
+        }
+    }
+    popup_->move(best);
+}
+
+void SpaceView::resizeEvent(QResizeEvent *event)
+{
+    QWidget::resizeEvent(event);
+    if (popup_->isVisible())
+        clampPopup();
+}
+
+bool SpaceView::eventFilter(QObject *watched, QEvent *event)
+{
+    auto *widget = qobject_cast<QWidget *>(watched);
+    if (!popup_->isVisible() || !widget || (widget != this && !isAncestorOf(widget)))
+        return QWidget::eventFilter(watched, event);
+    if (event->type() == QEvent::KeyPress && static_cast<QKeyEvent *>(event)->key() == Qt::Key_Escape) {
+        popup_->hide();
+        return true;
+    }
+    if (event->type() == QEvent::MouseButtonPress) {
+        const auto *mouse = static_cast<QMouseEvent *>(event);
+        if (mouse->button() == Qt::LeftButton && widget != popup_ && !popup_->isAncestorOf(widget)) {
+            const QPoint position = mapFromGlobal(mouse->globalPosition().toPoint());
+            if (!sourceContains(position))
+                popup_->hide();
+        }
+    }
+    return QWidget::eventFilter(watched, event);
+}
 
 std::optional<SpaceFrame> SpaceView::frame() const
 {
@@ -124,6 +331,20 @@ void SpaceView::paintEvent(QPaintEvent *)
         painter.drawEllipse(center, r, r);
     }
 
+    if (!running_ && simulationFrame_ == 0) {
+        const QVector3D xAxis = scene->worldToView.mapVector(QVector3D(1, 0, 0));
+        // Keep circle sizes fixed; AV only moves their centers toward -x.
+        painter.setBrush(Qt::NoBrush);
+        painter.setPen(QPen(QColor(64, 224, 208, 166), scale));
+        for (int i = 1; i <= previewCount_; ++i) {
+            const double radius = 30.0 * i / previewCount_ * scale;
+            const double offset = av_ * radius;
+            const QPointF circleCenter = center - QPointF(xAxis.x(), -xAxis.y()) * offset;
+            painter.drawEllipse(circleCenter, radius, radius);
+        }
+        painter.setPen(Qt::NoPen);
+    }
+
     const QPointF focus = center + QPointF(light.x(), -light.y()) * (0.4 * radius);
     QRadialGradient surface(center, radius, focus);
     surface.setColorAt(0.5, turquoise);
@@ -136,17 +357,25 @@ void SpaceView::paintEvent(QPaintEvent *)
 
 void SpaceView::mousePressEvent(QMouseEvent *event)
 {
-    if (event->button() == Qt::LeftButton)
+    if (event->button() == Qt::LeftButton) {
         dragPosition_ = event->position();
-    else
+        pressPosition_ = event->position();
+        sourceClick_ = sourceContains(event->position());
+    } else
         QWidget::mousePressEvent(event);
 }
 
 void SpaceView::mouseMoveEvent(QMouseEvent *event)
 {
+    setCursor(sourceContains(event->position()) ? Qt::PointingHandCursor : Qt::ArrowCursor);
     if (!dragPosition_ || !(event->buttons() & Qt::LeftButton))
         return;
 
+    if (sourceClick_) {
+        if ((event->position() - pressPosition_).manhattanLength() < QApplication::startDragDistance())
+            return;
+        sourceClick_ = false;
+    }
     const QPointF delta = event->position() - *dragPosition_;
     dragPosition_ = event->position();
     constexpr float degreesPerPixel = 0.5f;
@@ -158,9 +387,22 @@ void SpaceView::mouseMoveEvent(QMouseEvent *event)
 
 void SpaceView::mouseReleaseEvent(QMouseEvent *event)
 {
-    if (event->button() == Qt::LeftButton)
+    if (event->button() == Qt::LeftButton) {
+        if (sourceClick_ && sourceContains(event->position()) &&
+            (event->position() - pressPosition_).manhattanLength() < QApplication::startDragDistance() &&
+            !popup_->isVisible()) {
+            popup_->sync();
+            const auto center = sourcePosition();
+            const int above = qRound(center.y()) - 24 - popup_->height();
+            popup_->move(qRound(center.x()) - popup_->width() / 2,
+                         above >= 8 ? above : qRound(center.y()) + 24);
+            clampPopup();
+            popup_->show();
+            popup_->raise();
+        }
         dragPosition_.reset();
-    else
+        sourceClick_ = false;
+    } else
         QWidget::mouseReleaseEvent(event);
 }
 

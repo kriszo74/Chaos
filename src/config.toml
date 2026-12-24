@@ -3,3 +3,5 @@
 # or "slowdown" to display every frame even when rendering takes longer.
 # Missing or invalid settings default to "drop".
 frame_handling = "drop"
+# Number of miniature preview circles (3–5; default 4).
+preview_count = 4

@@ -3,6 +3,7 @@
 #include "space-view.h"
 
 #include <QFile>
+#include <QRegularExpression>
 
 #include <algorithm>
 
@@ -15,17 +16,18 @@ FrameHandling readFrameHandling(const QString &path)
     if (!file.open(QIODevice::ReadOnly | QIODevice::Text))
         return FrameHandling::Drop;
 
-    // The configuration consists of one top-level string and optional comments.
     bool found = false;
     while (!file.atEnd()) {
         const auto line = file.readLine().split('#').first().trimmed();
         if (line.isEmpty())
             continue;
         const auto parts = line.split('=');
-        if (found || parts.size() != 2)
-            return FrameHandling::Drop;
+        if (parts.size() != 2)
+            continue;
         const auto key = parts.first().trimmed();
         if (key != "frame_handling" && key != "\"frame_handling\"" && key != "'frame_handling'")
+            continue;
+        if (found)
             return FrameHandling::Drop;
         const auto value = parts.last().trimmed();
         if (value != "\"slowdown\"" && value != "'slowdown'")
@@ -33,6 +35,33 @@ FrameHandling readFrameHandling(const QString &path)
         found = true;
     }
     return found && file.error() == QFile::NoError ? FrameHandling::Slowdown : FrameHandling::Drop;
+}
+
+int readPreviewCount(const QString &path)
+{
+    QFile file(path);
+    if (!file.open(QIODevice::ReadOnly | QIODevice::Text))
+        return 4;
+    bool found = false;
+    int count = 4;
+    while (!file.atEnd()) {
+        const auto parts = file.readLine().split('#').first().trimmed().split('=');
+        if (parts.size() != 2)
+            continue;
+        const auto key = parts.first().trimmed();
+        if (key != "preview_count" && key != "\"preview_count\"" && key != "'preview_count'")
+            continue;
+        if (found)
+            return 4;
+        found = true;
+        const QString value = QString::fromUtf8(parts.last().trimmed());
+        static const QRegularExpression integer(QStringLiteral("^[+-]?(?:0|[1-9][0-9]*)$"));
+        bool ok = false;
+        count = value.toInt(&ok);
+        if (!ok || !integer.match(value).hasMatch() || count < 3 || count > 5)
+            return 4;
+    }
+    return file.error() == QFile::NoError ? count : 4;
 }
 
 nanoseconds FrameSchedule::nextDeadline() const

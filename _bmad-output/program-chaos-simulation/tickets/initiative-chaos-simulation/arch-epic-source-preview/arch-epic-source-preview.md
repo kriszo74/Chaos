@@ -193,7 +193,8 @@ mouse events, so its controls never start an orbit drag.
 At opening, compute the source's logical screen point and clamp the popup
 rectangle fully inside the view. Store that opening position; source motion,
 camera orbit, and zoom never move the popup. A view resize clamps the current
-popup rectangle back inside the view. Repeat source clicks keep the position,
+popup rectangle back inside the view and moves it the minimum additional distance
+needed to keep the source hit target and run controls accessible. Repeat source clicks keep the position,
 and the close control, Escape, a primary click outside both popup and source,
 or `runStarted` close it. Stop, Pause, and Resume button clicks are outside
 clicks and close it; the automatic `t = 10` endpoint alone leaves an open
@@ -255,7 +256,9 @@ authoritative value; it does not own geometry, time, or emission state.
   inconsistently.
 - **Rule:** A source click requires press and release in the source hit target
   without reaching Qt's drag threshold; the popup is a child overlay fixed at
-  its clamped opening position and closes only on its close controls, Escape,
+  its clamped position except for resize clamping and the minimum
+  additional movement needed to keep the source hit target and run controls
+  accessible, and closes only on its close controls, Escape,
   a primary click outside both popup and source, or `runStarted`. Stop, Pause,
   and Resume button clicks close it as outside clicks without swallowing the
   control action; an automatic `t = 10` reset does not itself close it.
@@ -302,7 +305,7 @@ and Pause and Resume clicks in their respective phases, each close it and
 still perform the control action. Verify a new run closes it; an automatic
 `t = 10` reset preserves an open popup. Separately verify the close control,
 Escape, and primary clicks outside both popup and source close it, while a
-repeated source click keeps it open at its fixed position.
+repeated source click keeps it open at its current screen position.
 
 For projection, run repeatable checks at device pixel ratios 1 and 2, at
 initial zoom and at least one zoom level above and below it. At a fixed
