@@ -72,3 +72,6 @@ Testing/
 /_bmad/scripts/
 /_bmad/method/scripts/
 /_bmad/render/
+
+# Local Hungarian translations
+/hu/
