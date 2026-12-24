@@ -3,12 +3,14 @@
 
 #include <QChronoTimer>
 #include <QElapsedTimer>
+#include <QObject>
 
 #include <chrono>
 
 class SpaceView;
 
 constexpr qint64 framesPerSecond = 60;
+constexpr qint64 finalFrame = 10 * framesPerSecond;
 
 struct Shells
 {
@@ -39,14 +41,25 @@ private:
     qint64 nextSlot_ = 1;
 };
 
-class EmissionClock
+class EmissionClock : public QObject
 {
+    Q_OBJECT
+
 public:
     EmissionClock(SpaceView &view, FrameHandling handling);
+    bool isRunning() const { return running_; }
+    void play();
+    void stop();
+
+signals:
+    void runningChanged(bool running);
 
 private:
     void schedule();
 
+    SpaceView &view_;
+    FrameHandling handling_;
+    bool running_ = false;
     QElapsedTimer elapsed_;
     QChronoTimer timer_;
     FrameSchedule frames_;

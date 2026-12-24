@@ -42,43 +42,77 @@ nanoseconds FrameSchedule::nextDeadline() const
 
 void FrameSchedule::advance(nanoseconds elapsed)
 {
+    if (frame_ == finalFrame)
+        return;
     const auto slot = floor<FrameDuration>(elapsed).count();
     if (slot < nextSlot_)
         return;
 
-    frame_ = handling_ == FrameHandling::Drop ? slot : frame_ + 1;
+    frame_ = std::min(finalFrame, handling_ == FrameHandling::Drop ? slot : frame_ + 1);
     // Keep the 60 Hz phase without accumulating a backlog of missed deadlines.
     nextSlot_ = slot + 1;
 }
 
-EmissionClock::EmissionClock(SpaceView &view, FrameHandling handling) : frames_(handling)
+EmissionClock::EmissionClock(SpaceView &view, FrameHandling handling)
+    : view_(view), handling_(handling), frames_(handling)
 {
-    elapsed_.start();
+    timer_.setParent(this);
     timer_.setTimerType(Qt::PreciseTimer);
     timer_.setSingleShot(true);
-    timer_.callOnTimeout(&view, [this, &view, handling] {
+    timer_.callOnTimeout(this, [this] {
+        if (!running_)
+            return;
         frames_.advance(elapsed_.durationElapsed());
-        view.setSimulationFrame(frames_.frame());
-        if (handling == FrameHandling::Drop) {
-            view.repaint();
+        view_.setSimulationFrame(frames_.frame());
+        if (frames_.frame() == finalFrame) {
+            running_ = false;
+            emit runningChanged(false);
+        }
+        if (handling_ == FrameHandling::Drop) {
+            view_.repaint();
             schedule();
         }
     });
 
     if (handling == FrameHandling::Slowdown) {
         // Wait for frame zero too. Extra paints while waiting cannot restart the timer.
-        QObject::connect(&view, &SpaceView::framePainted, &timer_, [this] {
-            if (!timer_.isActive())
+        QObject::connect(&view, &SpaceView::framePainted, this, [this] {
+            if (running_ && !timer_.isActive())
                 schedule();
         });
-    } else {
-        schedule();
     }
     view.setSimulationFrame(0);
 }
 
+void EmissionClock::play()
+{
+    if (running_)
+        return;
+    timer_.stop();
+    frames_ = FrameSchedule(handling_);
+    elapsed_.restart();
+    running_ = true;
+    view_.setSimulationFrame(0);
+    emit runningChanged(true);
+    if (handling_ == FrameHandling::Drop)
+        schedule();
+}
+
+void EmissionClock::stop()
+{
+    timer_.stop();
+    const bool wasRunning = running_;
+    running_ = false;
+    frames_ = FrameSchedule(handling_);
+    view_.setSimulationFrame(0);
+    if (wasRunning)
+        emit runningChanged(false);
+}
+
 void EmissionClock::schedule()
 {
+    if (!running_)
+        return;
     timer_.setInterval(std::max(0ns, frames_.nextDeadline() - elapsed_.durationElapsed()));
     timer_.start();
 }

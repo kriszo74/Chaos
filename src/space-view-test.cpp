@@ -1,11 +1,14 @@
 // Created by GPT-6.3 Astra.
 #include "emission.h"
+#include "run-controls.h"
 #include "space-view.h"
 
 #include <QApplication>
+#include <QDir>
 #include <QFile>
 #include <QTemporaryDir>
 #include <QTest>
+#include <QToolButton>
 #include <QWheelEvent>
 
 #include <algorithm>
@@ -101,6 +104,44 @@ void checkSurfaceEdge(const QImage &image, int radius)
         QVERIFY(drop >= 6);
     }
 }
+
+QImage buttonImage(QToolButton &button)
+{
+    const QImage bar = button.parentWidget()->grab().toImage();
+    const auto scale = bar.devicePixelRatio();
+    return bar.copy(QRect(qRound(button.x() * scale), qRound(button.y() * scale),
+                          qRound(button.width() * scale), qRound(button.height() * scale)));
+}
+
+void checkIndicator(QToolButton &button, bool selected)
+{
+    const QImage image = buttonImage(button);
+    const qreal scale = image.devicePixelRatio();
+    int whiteBorderPixels = 0;
+    for (int y = 0; y < image.height(); ++y) {
+        for (int x = 0; x < image.width(); ++x) {
+            const auto color = image.pixelColor(x, y);
+            if ((x < 4 * scale || y < 4 * scale ||
+                 x >= image.width() - 4 * scale || y >= image.height() - 4 * scale) &&
+                color.red() > 245 && color.green() > 245 && color.blue() > 245)
+                ++whiteBorderPixels;
+        }
+    }
+    if (selected)
+        QVERIFY(whiteBorderPixels > 40 * scale);
+    else
+        QCOMPARE(whiteBorderPixels, 0);
+    QCOMPARE(image.pixelColor(qRound(7 * scale), qRound(7 * scale)), QColor("#171d2d"));
+}
+
+void checkUnfilled(const QImage &a, const QImage &b)
+{
+    QCOMPARE(a.size(), b.size());
+    const int margin = qCeil(4 * a.devicePixelRatio());
+    for (int y = margin; y < a.height() - margin; ++y)
+        for (int x = margin; x < a.width() - margin; ++x)
+            QCOMPARE(a.pixel(x, y), b.pixel(x, y));
+}
 } // namespace
 
 class SpaceViewTest : public QObject
@@ -139,10 +180,17 @@ private slots:
                 QCOMPARE(schedule.frame(), frame);
             }
             schedule.advance(12500ms);
-            QCOMPARE(schedule.frame(), mode == FrameHandling::Drop ? 750 : 601);
-            QCOMPARE(schedule.nextDeadline(), 12500ms + 16'666'667ns);
+            QCOMPARE(schedule.frame(), 600);
             schedule.advance(12501ms);
-            QCOMPARE(schedule.frame(), mode == FrameHandling::Drop ? 750 : 601);
+            QCOMPARE(schedule.frame(), 600);
+        }
+        FrameSchedule dropped(FrameHandling::Drop);
+        dropped.advance(12500ms);
+        QCOMPARE(dropped.frame(), 600);
+        FrameSchedule slow(FrameHandling::Slowdown);
+        for (qint64 frame = 1; frame <= 600; ++frame) {
+            slow.advance(std::chrono::seconds(frame));
+            QCOMPARE(slow.frame(), frame);
         }
     }
 
@@ -187,7 +235,6 @@ private slots:
             SpaceView view;
             view.resize(320, 240);
             const auto handling = readFrameHandling(config.fileName());
-            elapsed.start();
             EmissionClock clock(view, handling);
             if (mode == FrameHandling::Slowdown) {
                 // This edit only takes effect when the next clock starts.
@@ -204,6 +251,8 @@ private slots:
                 expected.append(wallFrame());
                 QTest::qSleep(55);
             });
+            elapsed.start();
+            clock.play();
             view.show();
             QTRY_COMPARE(painted.size(), 4);
             if (mode == FrameHandling::Slowdown) {
@@ -231,6 +280,227 @@ private slots:
             view.repaint();
             view.repaint();
             QCOMPARE(view.simulationFrame(), frame);
+        }
+    }
+
+    void controlsAtMinimumSize()
+    {
+        for (const QSize previousMinimum : {QSize(0, 0), QSize(180, 120)}) {
+            SpaceView view;
+            view.setMinimumSize(previousMinimum);
+            EmissionClock clock(view, FrameHandling::Drop);
+            RunControls controls(view, clock);
+            const QSize minimum = previousMinimum.expandedTo(QSize(controls.width(), controls.height() + 12));
+            QCOMPARE(view.minimumSize(), minimum);
+            view.show();
+            QVERIFY(QTest::qWaitForWindowExposed(&view));
+            view.resize(1, 1);
+            QCoreApplication::processEvents();
+            QCOMPARE(view.size(), minimum);
+            QVERIFY(controls.isVisible());
+            QVERIFY(view.rect().contains(controls.geometry()));
+            QCOMPARE(controls.x(), (view.width() - controls.width()) / 2);
+            QCOMPARE(controls.y() + controls.height(), view.height() - 12);
+            for (auto *button : controls.findChildren<QToolButton *>()) {
+                QVERIFY(button->isVisible());
+                QVERIFY(controls.rect().contains(button->geometry()));
+                QCOMPARE(QApplication::widgetAt(button->mapToGlobal(button->rect().center())),
+                         static_cast<QWidget *>(button));
+            }
+        }
+    }
+
+    void runControls()
+    {
+        for (auto mode : {FrameHandling::Drop, FrameHandling::Slowdown}) {
+            SpaceView view;
+            view.resize(320, 240);
+            EmissionClock clock(view, mode);
+            RunControls controls(view, clock);
+            const auto capture = [&](const char *state) {
+                const auto directory = qEnvironmentVariable("CHAOS_CAPTURE_DIR");
+                if (!directory.isEmpty()) {
+                    const auto name = QString("%1-%2.png")
+                        .arg(mode == FrameHandling::Drop ? "drop" : "slowdown", state);
+                    QVERIFY(view.grab().save(QDir(directory).filePath(name)));
+                }
+            };
+            auto *play = controls.findChild<QToolButton *>("play");
+            auto *stop = controls.findChild<QToolButton *>("stop");
+            QVERIFY(play && stop);
+            QCOMPARE(controls.findChildren<QToolButton *>().size(), 2);
+            view.show();
+            QVERIFY(QTest::qWaitForWindowExposed(&view));
+            QCOMPARE(controls.x(), (view.width() - controls.width()) / 2);
+            QVERIFY(controls.y() + controls.height() <= view.height());
+            const auto stopped = controls.grab().toImage();
+            checkIndicator(*play, false);
+            checkIndicator(*stop, true);
+            const auto playStopped = buttonImage(*play);
+            const auto stopStopped = buttonImage(*stop);
+            capture("startup");
+            QTest::qWait(80);
+            QCOMPARE(view.simulationFrame(), 0);
+            controls.hide();
+            checkFixedPoint(view);
+            controls.show();
+
+            const auto initialView = *view.frame();
+            QTest::mousePress(&view, Qt::LeftButton, {}, {20, 20});
+            QTest::mouseMove(&view, {80, 40});
+            QTest::mouseRelease(&view, Qt::LeftButton, {}, {80, 40});
+            QVERIFY(view.frame()->worldToView != initialView.worldToView);
+            const auto beforeZoom = *view.frame();
+            scroll(view, {0, 120});
+            QVERIFY(view.frame()->projection != beforeZoom.projection);
+            const auto adjusted = *view.frame();
+            QCOMPARE(QApplication::widgetAt(play->mapToGlobal(play->rect().center())),
+                     static_cast<QWidget *>(play));
+            QTest::mouseClick(play, Qt::LeftButton);
+            QVERIFY(clock.isRunning());
+            QCOMPARE(view.frame()->worldToView, adjusted.worldToView);
+            QCOMPARE(view.frame()->projection, adjusted.projection);
+            checkIndicator(*play, true);
+            checkIndicator(*stop, false);
+            checkUnfilled(playStopped, buttonImage(*play));
+            checkUnfilled(stopStopped, buttonImage(*stop));
+            for (auto *button : {play, stop}) {
+                button->setFocusPolicy(Qt::StrongFocus);
+                button->setFocus(Qt::TabFocusReason);
+                QTRY_VERIFY(button->hasFocus());
+                checkIndicator(*play, true);
+                checkIndicator(*stop, false);
+                checkUnfilled(playStopped, buttonImage(*play));
+                checkUnfilled(stopStopped, buttonImage(*stop));
+            }
+            play->setFocusPolicy(Qt::NoFocus);
+            stop->setFocusPolicy(Qt::NoFocus);
+            QVERIFY(controls.grab().toImage() != stopped);
+            QCOMPARE(view.frame()->worldToView, adjusted.worldToView);
+            QTRY_VERIFY(view.simulationFrame() >= 30);
+            capture("running");
+            const auto beforeDuplicate = view.simulationFrame();
+            const auto beforeDuplicateView = *view.frame();
+            QTest::mouseClick(play, Qt::LeftButton);
+            QVERIFY(clock.isRunning());
+            QVERIFY(view.simulationFrame() >= beforeDuplicate);
+            QCOMPARE(view.frame()->worldToView, beforeDuplicateView.worldToView);
+            QCOMPARE(view.frame()->projection, beforeDuplicateView.projection);
+            auto *timer = clock.findChild<QChronoTimer *>();
+            QVERIFY(timer && timer->isActive());
+            const auto timerId = timer->id();
+            const auto interval = timer->interval();
+            const auto remaining = timer->remainingTime();
+            view.repaint();
+            const auto runningBeforeZoom = *view.frame();
+            scroll(view, {0, 120});
+            QVERIFY(view.frame()->projection != runningBeforeZoom.projection);
+            const auto runningBeforeDrag = *view.frame();
+            QTest::mousePress(&view, Qt::LeftButton, {}, {30, 30});
+            QTest::mouseMove(&view, {70, 50});
+            QTest::mouseRelease(&view, Qt::LeftButton, {}, {70, 50});
+            QVERIFY(view.frame()->worldToView != runningBeforeDrag.worldToView);
+            view.repaint();
+            QCOMPARE(timer->id(), timerId);
+            QCOMPARE(timer->interval(), interval);
+            QVERIFY(timer->remainingTime() <= remaining);
+            const auto runningView = *view.frame();
+            QCOMPARE(runningView.lightPositionWorld, adjusted.lightPositionWorld);
+            QCOMPARE(QApplication::widgetAt(stop->mapToGlobal(stop->rect().center())),
+                     static_cast<QWidget *>(stop));
+            QTest::mouseClick(stop, Qt::LeftButton);
+            QVERIFY(!clock.isRunning());
+            QCOMPARE(view.simulationFrame(), 0);
+            QCOMPARE(view.frame()->worldToView, runningView.worldToView);
+            QCOMPARE(view.frame()->projection, runningView.projection);
+            capture("early-stop");
+            QTest::qWait(80);
+            QCOMPARE(view.simulationFrame(), 0);
+            QTest::mouseClick(stop, Qt::LeftButton);
+            QCOMPARE(view.frame()->worldToView, runningView.worldToView);
+            checkIndicator(*play, false);
+            checkIndicator(*stop, true);
+            for (auto *button : {play, stop}) {
+                button->setFocusPolicy(Qt::StrongFocus);
+                button->setFocus(Qt::TabFocusReason);
+                QTRY_VERIFY(button->hasFocus());
+                checkIndicator(*play, false);
+                checkIndicator(*stop, true);
+                checkUnfilled(playStopped, buttonImage(*play));
+                checkUnfilled(stopStopped, buttonImage(*stop));
+            }
+            play->setFocusPolicy(Qt::NoFocus);
+            stop->setFocusPolicy(Qt::NoFocus);
+            const auto resetView = *view.frame();
+            QTest::mousePress(&view, Qt::LeftButton, {}, {20, 20});
+            QTest::mouseMove(&view, {60, 35});
+            QTest::mouseRelease(&view, Qt::LeftButton, {}, {60, 35});
+            QVERIFY(view.frame()->worldToView != resetView.worldToView);
+            const auto resetDragged = *view.frame();
+            scroll(view, {0, 120});
+            QVERIFY(view.frame()->projection != resetDragged.projection);
+
+            view.resize(400, 300);
+            QCoreApplication::processEvents();
+            QCOMPARE(controls.x(), (view.width() - controls.width()) / 2);
+            QCOMPARE(controls.y() + controls.height(), view.height() - 12);
+            QList<qint64> paintedFrames;
+            bool injectedDelay = false;
+            const auto paintedConnection = connect(&view, &SpaceView::framePainted, &view, [&] {
+                const auto frame = view.simulationFrame();
+                if (paintedFrames.isEmpty() || paintedFrames.last() != frame) {
+                    paintedFrames.append(frame);
+                    if (mode == FrameHandling::Slowdown && frame > 0 && frame % 100 == 0 && frame < 600) {
+                        injectedDelay = true;
+                        QTest::qSleep(35);
+                    }
+                }
+            });
+            const auto beforeStartClick = *view.frame();
+            QTest::mouseClick(play, Qt::LeftButton);
+            QCOMPARE(view.frame()->worldToView, beforeStartClick.worldToView);
+            QCOMPARE(view.frame()->projection, beforeStartClick.projection);
+            view.repaint();
+            QTRY_VERIFY_WITH_TIMEOUT(!clock.isRunning(), 20000);
+            QTRY_VERIFY_WITH_TIMEOUT(!paintedFrames.isEmpty() && paintedFrames.last() == 600, 2000);
+            disconnect(paintedConnection);
+            if (mode == FrameHandling::Slowdown) {
+                QVERIFY(injectedDelay);
+                QCOMPARE(paintedFrames.size(), 601);
+                for (int frame = 0; frame <= 600; ++frame)
+                    QCOMPARE(paintedFrames[frame], frame);
+            }
+            QCOMPARE(view.simulationFrame(), 600);
+            QCOMPARE(controls.grab().toImage(), stopped);
+            checkIndicator(*play, false);
+            checkIndicator(*stop, true);
+            const auto completed = view.grab().toImage();
+            capture("completed");
+            view.setSimulationFrame(599);
+            QVERIFY(view.grab().toImage() != completed);
+            view.setSimulationFrame(600);
+            QCOMPARE(view.grab().toImage(), completed);
+            const auto completedBeforeDrag = *view.frame();
+            QTest::mousePress(&view, Qt::LeftButton, {}, {20, 20});
+            QTest::mouseMove(&view, {60, 40});
+            QTest::mouseRelease(&view, Qt::LeftButton, {}, {60, 40});
+            QVERIFY(view.frame()->worldToView != completedBeforeDrag.worldToView);
+            const auto completedBeforeZoom = *view.frame();
+            scroll(view, {0, -120});
+            QVERIFY(view.frame()->projection != completedBeforeZoom.projection);
+            view.repaint();
+            QCOMPARE(view.simulationFrame(), 600);
+            QCOMPARE(view.frame()->lightPositionWorld, adjusted.lightPositionWorld);
+            const auto completedView = *view.frame();
+            QTest::mouseClick(play, Qt::LeftButton);
+            QVERIFY(clock.isRunning());
+            QCOMPARE(view.simulationFrame(), 0);
+            QCOMPARE(view.frame()->worldToView, completedView.worldToView);
+            QCOMPARE(view.frame()->projection, completedView.projection);
+            capture("replay");
+            QTest::mouseClick(stop, Qt::LeftButton);
+            QVERIFY(!clock.isRunning());
+            QCOMPARE(view.simulationFrame(), 0);
         }
     }
 

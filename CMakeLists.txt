@@ -7,6 +7,7 @@ qt_standard_project_setup()
 
 add_library(space-view STATIC
     src/emission.cpp src/emission.h
+    src/run-controls.cpp src/run-controls.h
     src/space-view.cpp src/space-view.h)
 target_compile_features(space-view PUBLIC cxx_std_17)
 target_link_libraries(space-view PUBLIC Qt6::Widgets)

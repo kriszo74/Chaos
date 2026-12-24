@@ -1,6 +1,7 @@
 ---
 tracker_id: ""
 type: epic
+status: done
 title: "The viewer runs the simulation"
 parent: "initiative-chaos-simulation"
 covers: ["CAP-3"]
@@ -80,3 +81,4 @@ No target OKRs are specified.
 - Decision (2026-12-24): adopt the PRD's single end-to-end story after point emission, covering both run/replay and stop/explore journeys.
 - Decision (2026-12-24): the updated epic PRD defers viewer light control and retains the existing fixed light, resolving the earlier conflict with the space-view deliverable.
 - Decision (2026-12-24): the initiative's `INV-5` now covers camera and zoom control; viewer light control is parked, and the current light remains fixed. The PRD reflects the resolution.
+- Decision (2026-12-24): the user accepted closure with the open items in `epic-run-control-retrospective.md`. The integrated drop-mode overshoot and direct Stop-after-completion tests, accessibility scope, and remaining verification and process follow-ups are deferred, not resolved. The retrospective records the supporting implementation evidence and its limits.
