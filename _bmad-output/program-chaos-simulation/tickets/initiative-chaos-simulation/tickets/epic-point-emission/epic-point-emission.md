@@ -87,3 +87,4 @@ The viewer watches a single point's existence expand through the space, and dist
 - Decision (2026-12-23): adopt the approved PRD's shell-lighting requirements in story 2.3; retain the built plans and review story 2.2 with its correction.
 - Decision (2026-12-23): adopt the PRD's viewport-surface requirement in story 2.3; the follow-up removes the viewport cutoff without rewriting the built plans.
 - Decision (2026-12-24): close the epic with the user's approval after all three stories were accepted, the requirement trace passed, and the current test suite passed. The user inspected the running program, zoom, and orbit; free camera movement remains outside this slice.
+- Subsequent change (2026-12-24): [The viewer runs the simulation](../epic-run-control/epic-run-control.md) replaces automatic startup emission with viewer-initiated Play; this completed epic remains a historical record.

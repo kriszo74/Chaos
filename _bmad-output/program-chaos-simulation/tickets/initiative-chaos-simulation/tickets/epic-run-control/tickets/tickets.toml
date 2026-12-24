@@ -1,0 +1,14 @@
+[[entry]]
+id = 1
+type = "story"
+title = "The viewer runs the simulation"
+description = "The viewer runs, stops, and replays the point-emission simulation through the Play/Stop bar while retaining view settings."
+verify = "Start the application, run to completion, replay, and stop early; check the endpoint, indicators, and preserved view in both frame-handling modes."
+covers = ["REQ-01", "REQ-02", "REQ-03", "REQ-04", "REQ-05", "REQ-06", "REQ-07", "REQ-08", "REQ-09", "REQ-10", "REQ-11", "REQ-12", "REQ-13", "REQ-14", "REQ-15", "REQ-16", "REQ-17"]
+invariants = ["INV-4", "INV-5"]
+context = ["_bmad-output/program-chaos-simulation/tickets/initiative-chaos-simulation/tickets/epic-run-control/prd-epic-run-control/prd-epic-run-control.md", "_bmad-output/program-chaos-simulation/tickets/initiative-chaos-simulation/tickets/epic-run-control/toolbar-example.jpg"]
+references = ["prd — _bmad-output/program-chaos-simulation/tickets/initiative-chaos-simulation/tickets/epic-run-control/prd-epic-run-control/prd-epic-run-control.md, sections Journeys and flows, Rules, edge cases and failure modes, and Seams", "visual reference — _bmad-output/program-chaos-simulation/tickets/initiative-chaos-simulation/tickets/epic-run-control/toolbar-example.jpg, Play/Stop toolbar example"]
+after = ["epic-point-emission"]
+hitl = false
+risk = "medium"
+refine = true
