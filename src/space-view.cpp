@@ -92,21 +92,20 @@ void SpaceView::paintEvent(QPaintEvent *)
     }
     QBrush shellBrush(shellSurface_);
 
-    const double limit = std::hypot(center.x(), center.y());
+    const double farthestCorner = std::hypot(center.x(), center.y());
     const double zoom = std::exp2(log2Zoom_);
     const Shells shells{simulationFrame_};
-    // Find the oldest shell whose rim is in view, even after a long run or a zoom change.
-    const auto maxAge = static_cast<qint64>(limit / zoom);
-    const auto firstVisibleFrame = std::max<qint64>(0, simulationFrame_ - maxAge);
-    const auto oldest = (firstVisibleFrame + framesPerSecond - 1) / framesPerSecond;
 
     // Concentric shells fully cover smaller ones. After 28 outer layers the entire
     // remaining contribution is at most 255 * 0.8^28 < 0.5 per 8-bit channel.
-    // Keep an extra pixel diagonal of rims for partially covered antialiased pixels.
-    const auto rimLayers = static_cast<int>(std::ceil(std::sqrt(2.0) / (framesPerSecond * zoom)));
-    const auto visibleLayers = 28 + rimLayers;
-    const auto innermost = std::min(shells.count() - 1, oldest + visibleLayers - 1);
-    for (qint64 emission = innermost; emission >= oldest; --emission) {
+    constexpr qint64 coveringLayers = 28;
+    auto layers = std::min(shells.count(), coveringLayers);
+    if (shells.count() > coveringLayers && shells.radius(coveringLayers - 1, zoom) < farthestCorner) {
+        // Only visible rims need an extra pixel diagonal for partially covered antialiased pixels.
+        const auto rimLayers = static_cast<qint64>(std::ceil(std::sqrt(2.0) / (framesPerSecond * zoom)));
+        layers = std::min(shells.count(), coveringLayers + rimLayers);
+    }
+    for (qint64 emission = layers - 1; emission >= 0; --emission) {
         const double r = shells.radius(emission, zoom);
         if (r <= 0)
             continue;
@@ -115,6 +114,12 @@ void SpaceView::paintEvent(QPaintEvent *)
         placement.scale(r / surfaceRadius, r / surfaceRadius);
         placement.translate(-shellSurface_.width() / 2, -shellSurface_.height() / 2);
         shellBrush.setTransform(placement);
+        // The surface still covers the view when the rim is outside it. Avoid
+        // sending unbounded ellipse coordinates to the raster paint engine.
+        if (r >= farthestCorner) {
+            painter.fillRect(QRect(QPoint(), viewport), shellBrush);
+            continue;
+        }
         painter.setBrush(shellBrush);
         painter.drawEllipse(center, r, r);
     }

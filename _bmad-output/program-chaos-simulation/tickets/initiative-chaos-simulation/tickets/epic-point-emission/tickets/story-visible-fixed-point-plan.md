@@ -3,7 +3,7 @@ title: 'Visible fixed point'
 type: feature
 ticket: 1
 created: '2026-12-23'
-status: built
+status: done
 model: 'GPT-6.3 Astra (openai/gpt-6.3-astra)'
 baseline_revision: '18c6eff1e8ca3ac31cb140ca2841c08e305634a9'
 route: oneshot

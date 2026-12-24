@@ -299,8 +299,49 @@ private slots:
         QCOMPARE(dense.pixelColor(center + QPoint(423, 0)), view.frame()->background);
         scroll(view, {0, 8640});
         const auto restored = view.grab().toImage();
-        view.setSimulationFrame(600);
-        QCOMPARE(restored, view.grab().toImage());
+        QVERIFY(restored.pixelColor(0, 0).green() >= 200);
+        scroll(view, {0, -8640});
+        QCOMPARE(view.grab().toImage(), dense);
+        scroll(view, {0, -2880});
+        view.setSimulationFrame(3'000'000); // Even at 1/4096 zoom the outer layers cover the view.
+        time.restart();
+        const auto covered = view.grab().toImage();
+        qInfo() << "Full coverage at minimum zoom (ms)" << time.elapsed();
+        QVERIFY(covered.pixelColor(0, 0) != view.frame()->background);
+        QVERIFY(covered.pixelColor(center + QPoint(8, 0)).green() >= 200);
+    }
+
+    void surfaceAcrossViewportBoundary()
+    {
+        SpaceView view;
+        view.resize(QSize(320, 240) / view.devicePixelRatioF());
+        scroll(view, {0, 2880}); // 8x zoom: the first rim crosses the last corner near frame 25.
+        const auto sample = [&view](qint64 frame) {
+            view.setSimulationFrame(frame);
+            const auto image = view.grab().toImage();
+            return image.pixelColor(qRound(image.width() / 2.0) + 32, qRound(image.height() / 2.0)).green();
+        };
+        const int before = sample(24);
+        QVERIFY(before > 35 && before < 50);
+        QVERIFY(std::abs(sample(26) - before) <= 2);
+
+        const int single = sample(40); // radius 320, beyond the entire viewport
+        const int nested = sample(100); // radii 320 and 800
+        QVERIFY(nested > single + 20);
+        view.resize(QSize(640, 480) / view.devicePixelRatioF());
+        QVERIFY(std::abs(sample(40) - single) <= 1);
+        QVERIFY(std::abs(sample(100) - nested) <= 1);
+
+        view.resize(QSize(320, 240) / view.devicePixelRatioF());
+        view.setSimulationFrame(40);
+        const auto lit = view.grab().toImage();
+        const QPoint center(qRound(lit.width() / 2.0), qRound(lit.height() / 2.0));
+        const QPoint left = center - QPoint(120, 0);
+        QVERIFY(lit.pixelColor(center + QPoint(120, 0)).green() > lit.pixelColor(left).green() + 2);
+        QTest::mousePress(&view, Qt::LeftButton, {}, {10, 10});
+        QTest::mouseMove(&view, {130, 10});
+        QTest::mouseRelease(&view, Qt::LeftButton, {}, {130, 10});
+        QVERIFY(view.grab().toImage().pixelColor(left).green() < lit.pixelColor(left).green() - 5);
     }
 
     void projectedShells()
@@ -347,10 +388,9 @@ private slots:
                             qRound(first.height() / 2.0) - radius * 3 / 5);
         QVERIFY(first.pixelColor(corner) != view.frame()->background);
         view.setSimulationFrame(600);
-        const auto atTen = view.grab().toImage();
-        checkSurfaceEdge(atTen, 60);
+        const int atTen = view.grab().toImage().pixelColor(0, 0).green();
         view.setSimulationFrame(720);
-        QCOMPARE(view.grab().toImage(), atTen);
+        QVERIFY(view.grab().toImage().pixelColor(0, 0).green() > atTen);
         scroll(view, {0, -2880});
         const auto zoomedOut = view.grab().toImage();
         checkSurfaceEdge(zoomedOut, 90);
@@ -360,8 +400,9 @@ private slots:
         scroll(view, {0, 2880});
         view.setSimulationFrame(60LL * 1'000'000'000 + 15);
         const auto muchLater = view.grab().toImage();
-        checkSurfaceEdge(muchLater, 15);
-        checkSurfaceEdge(muchLater, 75);
+        QCOMPARE(muchLater.pixelColor(qRound(muchLater.width() / 2.0), qRound(muchLater.height() / 2.0)),
+                 QColor(64, 224, 208));
+        QVERIFY(muchLater.pixelColor(0, 0).green() >= 200);
     }
 
     void liveInputAndBackground()

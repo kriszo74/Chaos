@@ -3,7 +3,7 @@ title: 'Visible translucent sphere surfaces'
 type: bugfix
 ticket: 3
 created: '2026-12-23'
-status: built
+status: done
 model: 'GPT-6.3 Astra (openai/gpt-6.3-astra)'
 baseline_revision: '8d8f1aa753f5163b60afbd9c867946a58b823f33'
 route: oneshot
@@ -39,6 +39,7 @@ The existing Qt painter and offscreen tests cover this correction in `src/space-
 - Final verification: all 16 cases passed at all five scales. The build, offscreen launch and whitespace check succeeded. Visual checks used captured frames without a desktop session.
 - Follow-up to the user's visual reference: the final renderer uses a uniform turquoise brush at 20% opacity. Only overlaps change the interior color. Removed the shell highlight, dark band and bright rim; retained lighting on the fixed point. The tests now check uniformity throughout the interior and unchanged shell colors during orbit. All 16 cases passed at 1× and 2×, and a Qt minimal capture showed five uniform bands.
 - Subsequent user refinement: introduce subtle diffuse lighting to show curvature without a glossy highlight or rim. `src/space-view.cpp` reconstructs front hemisphere normals from the orthographic projection and uses the world light's direction at the common origin. `src/space-view.h` caches the shading across radii until orbit changes the light direction in view space. Opacity stays at 20%. `src/space-view-test.cpp` verifies gradual falloff and a change of illumination during orbit. Both checks failed on the uniform version; all 16 cases passed with diffuse lighting at 1×, 1.5× and 2×. Inspected single and nested surfaces in Qt minimal captures.
+- Trace reconciliation (2026-12-24): the approved [story](story-visible-translucent-sphere-surfaces.md#requirements) also covers REQ-19 (diffuse shell lighting), REQ-20 (lighting during orbit), and REQ-21 (no specular or artificial rim lighting). The lighting refinement and its verification are recorded above. REQ-22 (surface beyond the viewport) was added later; its implementation and verification are recorded in the [follow-up plan](../../../plan-remove-shell-visibility-cutoff.md). The earlier viewport-culling note describes the original build, not the current behavior.
 
 ## Plan Change Log
 

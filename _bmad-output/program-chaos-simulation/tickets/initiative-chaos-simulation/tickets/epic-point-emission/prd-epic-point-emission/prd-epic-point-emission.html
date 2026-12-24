@@ -37,7 +37,7 @@ a{color:var(--accent)}a:focus-visible{outline:2px solid white;outline-offset:3px
 <div class="step"><b>01 · EXPAND</b><p>At 1/60 simulated second, the first sphere extends one pixel in each horizontal direction at initial zoom.</p></div>
 <div class="step"><b>02 · CONTINUE</b><p>Another sphere begins every simulated second. Zoom scales the shells; the point remains 6 screen pixels wide.</p></div>
 </div>
-<p>A sphere exists and expands from emission even if the point obscures it. Off-screen spheres continue expanding and can return into view after zoom changes. Subtle diffuse lighting reveals curvature and changes with camera orbit, without glossy highlights or artificial rim light.</p>
+<p>A sphere exists and expands from emission even if the point obscures it. Its projected surface continues to contribute when its outline leaves the viewport, subject to accumulated opacity. Zoom can bring the outline back at its current radius. Subtle diffuse lighting reveals curvature and changes with camera orbit, without glossy highlights or artificial rim light.</p>
 </section>
 <section id="timing"><div class="eyebrow">Simulation clock</div><h2>Designed for 60 frames per second</h2>
 <p>At initial zoom, each sphere’s horizontal radius grows by 60 pixels per simulated second. The target corresponds to 600 frames across 10 seconds when the target is sustained.</p>
@@ -79,6 +79,9 @@ a{color:var(--accent)}a:focus-visible{outline:2px solid white;outline-offset:3px
 <li><strong>REQ-20 — Orbit lighting:</strong> WHEN the viewer orbits the camera, the simulation shall update shell shading to reflect the changed view of the fixed light.</li>
 <li><strong>REQ-21 — Shell highlights:</strong> The simulation shall render shells without specular highlights or artificial rim lighting.</li>
 </ol></details>
+<details><summary>Surface visibility · REQ-22</summary><ol start="22">
+<li><strong>REQ-22 — Surface beyond the viewport:</strong> WHEN a shell's outline leaves the viewport, the simulation shall continue rendering its projected surface within the viewport.</li>
+</ol></details>
 </section>
 <section id="edges"><div class="eyebrow">Evidence</div><h2>Rules &amp; verification</h2>
 <div class="table-wrap"><table><thead><tr><th>Case</th><th>Expected behavior</th></tr></thead><tbody>
@@ -87,9 +90,9 @@ a{color:var(--accent)}a:focus-visible{outline:2px solid white;outline-offset:3px
 <tr><td>Camera orbits a shell</td><td>The scene light remains fixed in world space; shading changes with the view. No glossy highlights, artificial rim light or cast shadows.</td></tr>
 <tr><td>Frame target not sustained</td><td>Use the configured mode; frame drop is the default.</td></tr>
 <tr><td>Missing or invalid configuration</td><td>Start in frame-drop mode.</td></tr>
-<tr><td>Shell leaves view</td><td>Continue expansion so that it can reappear.</td></tr>
+<tr><td>Shell outline leaves the viewport</td><td>Continue rendering the projected surface, subject to accumulated opacity. Continue expansion so zoom can reveal the outline at its current radius.</td></tr>
 </tbody></table></div>
-<p style="margin-top:18px">No target OKR bands are defined. Verify position, point size, color, shell opacity, interior visibility, emission times and expansion. Inspect single and nested shells for diffuse curvature shading and its response to camera orbit. Verify both timing modes under insufficient rendering capacity and the configuration fallback.</p>
+<p style="margin-top:18px">No target OKR bands are defined. Verify position, point size, color, shell opacity, interior visibility, emission times and expansion. Check that the surface still contributes after its outline crosses the viewport boundary, including after zoom and resize. Inspect single and nested shells for diffuse curvature shading and its response to camera orbit. Verify both timing modes under insufficient rendering capacity and the configuration fallback.</p>
 </section>
 <section id="seams"><div class="eyebrow">Boundaries</div><h2>What this epic depends on</h2>
 <div class="table-wrap"><table><thead><tr><th>Other side</th><th>Relationship</th></tr></thead><tbody>
@@ -101,7 +104,7 @@ a{color:var(--accent)}a:focus-visible{outline:2px solid white;outline-offset:3px
 <section id="stories"><div class="eyebrow">Delivery</div><h2>Candidate story slices</h2>
 <div class="grid"><div class="card"><div class="eyebrow">01</div><h3>Visible fixed point</h3><p>Show the turquoise point at the origin and preserve its screen size during zoom.</p><span class="small">REQ-01–05 · INV-2</span></div>
 <div class="card"><div class="eyebrow">02</div><h3>Expanding existence</h3><p>Emit and display expanding shells, including timing, continued expansion and frame-handling configuration.</p><span class="small">REQ-06–10, REQ-12–18 · INV-3</span></div>
-<div class="card"><div class="eyebrow">03</div><h3>Visible translucent sphere surfaces</h3><p>Correct outline-only rendering with translucent, diffusely lit spherical surfaces.</p><span class="small">REQ-11, REQ-19–21 · INV-3</span></div></div>
+<div class="card"><div class="eyebrow">03</div><h3>Visible translucent sphere surfaces</h3><p>Correct outline-only rendering with translucent, diffusely lit spherical surfaces.</p><span class="small">REQ-11, REQ-19–22 · INV-3</span></div></div>
 <p style="margin-top:18px">These candidate slices cover all requirements and binding invariants. No open questions were identified; point diameter can be revisited after viewing the result.</p>
 </section>
 <section id="sources"><div class="eyebrow">Traceability</div><h2>Source documents</h2>

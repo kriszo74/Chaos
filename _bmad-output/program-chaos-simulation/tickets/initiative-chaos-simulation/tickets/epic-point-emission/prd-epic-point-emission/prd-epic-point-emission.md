@@ -49,7 +49,7 @@ The point emits one sphere per second to represent continuous existence. The sph
 
 For this epic, emission starts automatically when the application starts and continues beyond 10 seconds. User-controlled start and the stop at 10 seconds belong to the later run-control epic.
 
-Emitted spheres continue expanding for as long as the application runs. Leaving the view does not end a sphere's existence; a zoom change can bring it back into view.
+Emitted spheres continue expanding for as long as the application runs. A shell's outline can leave the viewport while its projected surface still covers the view. The surface remains visible, subject to accumulated opacity. Zoom can bring the outline back into view at its current radius.
 
 When the machine cannot sustain the target frame rate, a setting in the program's own `src/config.toml` chooses between dropping frames and slowing the simulation. The program reads it at startup; changes take effect at the next start. The default is frame dropping, so the 10-second simulation keeps pace with real time. In slowdown mode, every simulation frame is displayed, so 10 seconds of simulation can take longer than 10 seconds of real time.
 
@@ -67,7 +67,7 @@ The viewer observes the event from outside; delayed visibility at the camera is 
 
 **UJ-1 — View the fixed point:** The viewer starts the application and sees the turquoise point at the origin. The viewer changes zoom; the point stays 6 pixels across and cannot be moved. (REQ-01–REQ-05)
 
-**UJ-2 — Watch existence propagate:** The viewer starts the application; the first sphere begins with radius zero. At 1/60 simulated second its horizontal radius is 1 pixel at initial zoom. A new sphere starts each simulated second; existing spheres keep expanding, including outside the view. Zoom changes the apparent size of the shells. Their diffuse shading reveals their curvature and changes as the viewer orbits. (REQ-06–REQ-13, REQ-19–REQ-21)
+**UJ-2 — Watch existence propagate:** The viewer starts the application; the first sphere begins with radius zero. At 1/60 simulated second its horizontal radius is 1 pixel at initial zoom. A new sphere starts each simulated second; existing spheres keep expanding, including outside the view. A shell's surface remains visible when its outline leaves the viewport, subject to accumulated opacity. Zoom changes the apparent size of the shells. Their diffuse shading reveals their curvature and changes as the viewer orbits. (REQ-06–REQ-13, REQ-19–REQ-22)
 
 **UJ-3 — Choose timing under load:** The viewer selects a frame-handling mode in the program's configuration before startup. The default drops frames to maintain real-time progression; the alternative slows simulation time to display every frame. Missing or invalid settings use the default. (REQ-14–REQ-18)
 
@@ -94,6 +94,7 @@ The viewer observes the event from outside; delayed visibility at the camera is 
 - **REQ-19 — Shell lighting:** The simulation shall illuminate each shell with diffuse shading from the scene light to reveal its spherical curvature.
 - **REQ-20 — Orbit lighting:** WHEN the viewer orbits the camera, the simulation shall update shell shading to reflect the changed view of the fixed light.
 - **REQ-21 — Shell highlights:** The simulation shall render shells without specular highlights or artificial rim lighting.
+- **REQ-22 — Surface beyond the viewport:** WHEN a shell's outline leaves the viewport, the simulation shall continue rendering its projected surface within the viewport.
 
 ## Rules, edge cases and failure modes
 | Case | Expected behavior |
@@ -103,11 +104,11 @@ The viewer observes the event from outside; delayed visibility at the camera is 
 | Camera orbits a shell | The scene light stays fixed in world space; the visible shading changes with camera orientation. Shading conveys curvature without glossy highlights, artificial rim light, or cast shadows. |
 | Frame-rate target cannot be sustained | Apply the configured frame-handling mode; frame dropping is the default. |
 | Missing program config or invalid frame-handling setting | Start in frame-dropping mode. |
-| Shell leaves the view | Continue its expansion so it can reappear after zoom changes. |
+| Shell outline leaves the viewport | Continue rendering the projected surface within the viewport, subject to accumulated opacity. Continue expansion so zoom can reveal the outline at its current radius. |
 
 ## Instrumentation
 
-There are no target OKR bands. Verify the fixed point, screen size, color, shell opacity, emission times and expansion against the requirements. Inspect a visible shell away from both the point and the shell's outline to verify that its surface is visible across the projected interior; with multiple shells, verify that inner spheres remain visible through outer shells, subject to accumulated opacity. Inspect a single shell and nested shells for diffuse shading that conveys curvature without a glossy highlight or artificial rim; orbit the camera and verify that the shading changes while the scene light remains fixed. Verify both timing modes under insufficient rendering capacity and the missing or invalid configuration fallback.
+There are no target OKR bands. Verify the fixed point, screen size, color, shell opacity, emission times and expansion against the requirements. Inspect a visible shell away from both the point and the shell's outline to verify that its surface is visible across the projected interior; with multiple shells, verify that inner spheres remain visible through outer shells, subject to accumulated opacity. Verify that a surface still contributes after its outline crosses the viewport boundary, including after zoom and resize. Inspect a single shell and nested shells for diffuse shading that conveys curvature without a glossy highlight or artificial rim; orbit the camera and verify that the shading changes while the scene light remains fixed. Verify both timing modes under insufficient rendering capacity and the missing or invalid configuration fallback.
 
 ## Seams
 
@@ -130,7 +131,7 @@ Candidate slices, subject to refinement:
 | --- | --- |
 | REQ-01–REQ-05; INV-2 | Visible fixed point |
 | REQ-06–REQ-10, REQ-12–REQ-18; INV-3 | Expanding existence |
-| REQ-11, REQ-19–REQ-21; INV-3 | Visible translucent sphere surfaces |
+| REQ-11, REQ-19–REQ-22; INV-3 | Visible translucent sphere surfaces |
 
 ## Open questions
 

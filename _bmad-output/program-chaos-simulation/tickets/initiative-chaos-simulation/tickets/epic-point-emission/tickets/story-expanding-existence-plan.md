@@ -3,7 +3,7 @@ title: 'Expanding existence'
 type: feature
 ticket: 2
 created: '2026-12-23'
-status: built
+status: done
 model: 'GPT-6.3 Astra (openai/gpt-6.3-astra)'
 baseline_revision: '3c2918fa19a565e4b44475fb3e2c6813efa2d599'
 route: full

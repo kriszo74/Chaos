@@ -10,6 +10,7 @@ sources: ["_bmad-output/brief-chaos-simulation/brief-chaos-simulation.md", "_bma
 companions: ["_bmad-output/program-chaos-simulation/tickets/initiative-chaos-simulation/tickets/epic-point-emission/prd-epic-point-emission/prd-epic-point-emission.md"]
 after: ["epic-space-view"]
 refined: true
+status: done
 risk: medium
 model: "GPT-6.1 Terra (openai/gpt-6.1-terra)"
 ---
@@ -52,13 +53,14 @@ The viewer watches a single point's existence expand through the space, and dist
 - **REQ-19 — Shell lighting:** The simulation shall illuminate each shell with diffuse shading from the scene light to reveal its spherical curvature.
 - **REQ-20 — Orbit lighting:** WHEN the viewer orbits the camera, the simulation shall update shell shading to reflect the changed view of the fixed light.
 - **REQ-21 — Shell highlights:** The simulation shall render shells without specular highlights or artificial rim lighting.
+- **REQ-22 — Surface beyond the viewport:** WHEN a shell's outline leaves the viewport, the simulation shall continue rendering its projected surface within the viewport.
 
 ## Done when
 
 - The point stays at the origin and the viewer cannot move it (`INV-2`).
 - The point draws expanding spheres continuously while the simulation advances.
 - Each sphere's radius shows how far the point's existence has propagated since emission (`INV-3`).
-- The point, shells, timing modes, configuration fallback, and shell lighting satisfy REQ-01–REQ-21 as verified by the PRD.
+- The point, shells, timing modes, configuration fallback, and shell lighting satisfy REQ-01–REQ-22 as verified by the PRD.
 
 ## Boundaries
 
@@ -79,6 +81,9 @@ The viewer watches a single point's existence expand through the space, and dist
 - Decision (2026-12-23): adopt the PRD's two-story slice map in order: Visible fixed point, then Expanding existence.
 - Decision (2026-12-23): adopt the PRD's shell-surface clarification; an outline alone does not satisfy shell appearance.
 - Source conflict: the current implementation draws shell outlines only, while REQ-11 requires visible spherical surfaces.
+- Decision (2026-12-23): the previous outline-only conflict was corrected by the translucent surface story; preserve the earlier note as historical context.
 - Decision (2026-12-23): add a follow-up story after Expanding existence to correct its built outline-only rendering without rewriting its plan.
 - Decision (2026-12-23): the follow-up uses the already-built Expanding existence implementation without waiting for story 2.2 to close; review 2.2 after the correction.
 - Decision (2026-12-23): adopt the approved PRD's shell-lighting requirements in story 2.3; retain the built plans and review story 2.2 with its correction.
+- Decision (2026-12-23): adopt the PRD's viewport-surface requirement in story 2.3; the follow-up removes the viewport cutoff without rewriting the built plans.
+- Decision (2026-12-24): close the epic with the user's approval after all three stories were accepted, the requirement trace passed, and the current test suite passed. The user inspected the running program, zoom, and orbit; free camera movement remains outside this slice.
