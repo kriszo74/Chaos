@@ -48,3 +48,7 @@ These are gitignored and can be regenerated. Don't edit them expecting changes t
 - No build system or tests yet: don't invent build commands; once they exist, use the repo's own presets and scripts rather than a guessed invocation.
 
 <!-- /bmad:context -->
+
+## Running the application
+
+- Use `./src/run.sh` to launch Chaos locally or over SSH.

@@ -25,10 +25,10 @@ fi
 if [[ -z ${DISPLAY:-} && ( $platform == xcb || ( -z $platform && -z ${WAYLAND_DISPLAY:-} ) ) ]]; then
     if [[ -n ${SSH_CONNECTION:-} ]]; then
         echo "No X11 display in this SSH session. Start an X server on your local machine and reconnect with ssh -X user@host." >&2
+        exit 1
     else
-        echo "No display available. Run Chaos from a graphical desktop session." >&2
+        export DISPLAY=:0
     fi
-    exit 1
 fi
 
 exec ./build/space-view/chaos "$@"
