@@ -2,7 +2,7 @@
 title: "Forrás-előnézet — technical architecture"
 template: arch-epic
 label: "Epic Technical Design"
-version: 1.1.1
+version: 1.1.2
 model: "DeepSeek V4.1 Flash 1214 (opencode-go/deepseek-v4.1-flash)"
 status: final
 created: "2026-12-24"
@@ -277,7 +277,9 @@ does not re-anchor. The hit target continues to follow the source's recomputed
 popup stays at its stored position. A view resize clamps the current popup
 rectangle back inside the view and moves it the minimum additional distance
 needed to keep the source hit target and run controls accessible, including at
-the held endpoint. Repeat source clicks keep the position. The close control,
+the held endpoint. If both cannot stay clear at the minimum view size, keep the
+run controls unobstructed and allow the source hit target to pass behind the
+popup so the controls remain clickable. Repeat source clicks keep the position. The close control,
 Escape, a primary click outside both popup and source, and `runStarted` close
 it. Stop, Pause, and Resume button clicks are outside clicks and close it;
 Play from `Stopped` or `Held` starts a new run and closes it through
@@ -352,7 +354,10 @@ value; it does not own geometry, time, or emission state.
   source's projected position in every phase, including after AV recomputation
   at `Held`. The popup is a child overlay fixed at its clamped position except
   for resize clamping and the minimum additional movement needed to keep the
-  source hit target and run controls accessible, and closes only on its close
+  source hit target and run controls accessible; when both cannot stay clear at
+  the minimum view size, keep the run controls unobstructed and allow the
+  source hit target to pass behind the popup so the controls remain clickable,
+  and it closes only on its close
   controls, Escape, a primary click outside both popup and source, or
   `runStarted`. Stop, Pause, and Resume button clicks close it as outside clicks
   without swallowing the control action; a new run from `Stopped` or `Held`
@@ -438,7 +443,9 @@ movement, AV recomputation, orbit, zoom, and the automatic `Running -> Held`
 transition. On resize, including to the minimum 272 × 264 view and at `Held`,
 verify the popup stays fully inside the inset and moves only the minimum
 additional distance needed to keep the source hit target and run controls
-accessible. With the popup open, verify Stop control clicks in stopped,
+accessible; when both cannot stay clear at the minimum size, verify the run
+controls remain unobstructed and clickable and the source may pass behind the
+popup. With the popup open, verify Stop control clicks in stopped,
 running, paused, and held phases, Pause control clicks while running, and
 Resume control clicks while paused each close it and still perform the action.
 Verify a new run from stopped or held closes it; an automatic `Running -> Held`

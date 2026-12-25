@@ -1,7 +1,7 @@
 ---
 title: "Set AV and preview the form"
 ticket: 1
-status: built
+status: done
 baseline_revision: "96eefb778a54bd99f9d7f5383c4a697775f50003"
 model: "GPT-6.1 Terra (openai/gpt-6.1-terra)"
 review: medium
@@ -25,7 +25,9 @@ interactive: true
 - `QT_SCALE_FACTOR=2 ./build/space-view/space-view-test previewAndGestures -platform offscreen`: 3 passed, 0 failed.
 - Preview geometry correction: circle radii now stay fixed across AV; only their centers move left by `AV × radius`. `previewAndGestures` checks fixed-size ring positions at AV 0, 0.5 and 1 at both DPR 1 and 2.
 - Native UI: opened the popup at 960 × 640, resized to 272 × 264, and clicked Play; the popup moved clear of the source and controls, closed on Play, and the run started.
-- NOT VERIFIED: an automated restart of the actual application process and exhaustive visual measurements for every specified AV/count combination. Tests construct a fresh view and compare representative rendered images.
+- Follow-up (2026-12-25): `./build/space-view/space-view-test restartDoesNotPersistAv -platform offscreen` passed 3/3 in 104 ms; `ctest --test-dir build/space-view --output-on-failure` passed 2/2 (`space-view` 74.02 s; `space-view-dpr2` 83.70 s), including the restart test at default and DPR 2 scales.
+- Follow-up (2026-12-25): `./build/space-view/space-view-test previewCircleGeometry -platform offscreen` passed 3/3 in 41 ms; `ctest --test-dir build/space-view --output-on-failure` passed 2/2 (`space-view` 73.98 s; `space-view-dpr2` 82.49 s). Exact geometry assertions cover counts 3–5, AV 0, 0.25, 0.5, 1, 1.5 and 7.25, orbit and zoom.
+- NOT VERIFIED: exhaustive visual measurements for every specified AV/count combination. Exact preview geometry is asserted directly in `previewCircleGeometry`; image checks compare representative rendered combinations.
 
 ## Verification & AC Proof
 
@@ -34,7 +36,7 @@ The named tests below ran in the `ctest` target; the preview and interaction tes
 | ID | Implementation | Evidence |
 | --- | --- | --- |
 | REQ-01 | `src/space-view.h` | `sourcePopup`: new view AV is 0. |
-| REQ-02 | `src/space-view.h` | `sourcePopup`: a fresh view starts at 0; process restart NOT VERIFIED. |
+| REQ-02 | `src/space-view.h`, `src/main.cpp`, `CMakeLists.txt` | `restartDoesNotPersistAv` (`src/space-view-test.cpp:450`): two separate `chaos-session-probe` processes using the `main.cpp` startup path print `av=7.25` after setting AV and `av=0` in the fresh process; `sourcePopup` also shows a fresh `SpaceView` starts at 0. |
 | REQ-03 | `src/space-view.cpp:155` | `sourcePopup`, `previewAndGestures`: invalid and negative values rejected. |
 | REQ-17 | `src/space-view.cpp:389` | `sourcePopup` and native source click. |
 | REQ-19 | `src/space-view.cpp:389` | `sourcePopup` and native source click. |
@@ -54,7 +56,7 @@ The named tests below ran in the `ctest` target; the preview and interaction tes
 | REQ-47 | `src/space-view.cpp:389` | `sourcePopup`: repeated click retains position. |
 | REQ-48 | `src/main.cpp` and `src/emission.cpp` | `previewConfiguration`: valid counts 3–5. |
 | REQ-49 | `src/emission.cpp` | `previewConfiguration`: missing, fractional, malformed and out-of-range values default to 4. |
-| REQ-50 | `src/space-view.cpp:334` | `previewAndGestures`: concentric, shifted-center fixed-radius, tangent and above-1 images; exhaustive geometry NOT VERIFIED. |
+| REQ-50 | `src/space-view.cpp:305`, `src/space-view.cpp:389`, `src/space-view.h:43` | `previewCircleGeometry` (`src/space-view-test.cpp:2081`): exact radius and center assertions for counts 3–5, AV 0, 0.25, 0.5, 1, 1.5 and 7.25, after orbit and zoom, and empty outside stopped frame 0; `previewAndGestures`: representative rendered images at count 3–5 and AV 0, 0.5, 1, 7.25. |
 | REQ-51 | `src/space-view.cpp:181` | `resizeKeepsSourceAndControlsAccessible`, native resize. |
 | REQ-52 | `src/space-view.cpp:229` | `sourcePopup`: Escape closes. |
 | REQ-53 | `src/space-view.cpp:234` | `sourcePopup`: outside click closes. |

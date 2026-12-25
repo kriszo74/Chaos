@@ -108,10 +108,11 @@ void RunControls::updateState(RunPhase phase)
 {
     auto *toggle = static_cast<IconButton *>(play_);
     const bool running = phase == RunPhase::Running;
+    const bool activeSession = running || phase == RunPhase::Paused;
     toggle->setIcon(running ? IconKind::Pause : IconKind::Play);
-    toggle->setSelected(phase != RunPhase::Stopped);
-    toggle->setAccessibleName(phase == RunPhase::Running ? "Pause"
+    toggle->setSelected(activeSession);
+    toggle->setAccessibleName(running ? "Pause"
                              : phase == RunPhase::Paused ? "Resume"
                                                          : "Play");
-    static_cast<IconButton *>(stop_)->setSelected(phase == RunPhase::Stopped);
+    static_cast<IconButton *>(stop_)->setSelected(!activeSession);
 }

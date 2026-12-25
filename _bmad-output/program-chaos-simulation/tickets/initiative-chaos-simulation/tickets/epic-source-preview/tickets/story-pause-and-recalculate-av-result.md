@@ -1,7 +1,7 @@
 ---
 title: "Pause and recalculate AV"
 ticket: 3
-status: built
+status: done
 interactive: true
 review: medium
 model: "DeepSeek V4.1 Flash 1214 (opencode-go/deepseek-v4.1-flash)"

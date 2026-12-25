@@ -109,18 +109,18 @@ EmissionClock::EmissionClock(SpaceView &view, FrameHandling handling)
         if (phase_ != RunPhase::Running)
             return;
         frames_.advance(elapsedSinceStart());
+        view_.setSimulationFrame(frames_.frame());
         if (frames_.frame() == finalFrame) {
-            reset();
-            if (handling_ == FrameHandling::Drop)
-                view_.repaint();
+            hold();
+            view_.repaint();
             return;
         }
-        view_.setSimulationFrame(frames_.frame());
         if (handling_ == FrameHandling::Drop) {
             view_.repaint();
             schedule();
         }
     });
+    QObject::connect(this, &EmissionClock::runStarted, &view, [&view] { view.closeSourcePopup(); });
 
     if (handling == FrameHandling::Slowdown) {
         // Wait for frame zero too. Extra paints while waiting cannot restart the timer.
@@ -149,6 +149,9 @@ void EmissionClock::toggle()
     case RunPhase::Paused:
         resume();
         break;
+    case RunPhase::Held:
+        start();
+        break;
     }
 }
 
@@ -160,6 +163,7 @@ void EmissionClock::start()
     elapsed_.restart();
     phase_ = RunPhase::Running;
     view_.setSimulationFrame(0);
+    emit runStarted();
     emit phaseChanged(phase_);
     if (handling_ == FrameHandling::Drop)
         schedule();
@@ -184,6 +188,16 @@ void EmissionClock::resume()
     emit phaseChanged(phase_);
     if (handling_ == FrameHandling::Drop)
         schedule();
+}
+
+void EmissionClock::hold()
+{
+    if (phase_ != RunPhase::Running)
+        return;
+    timer_.stop();
+    elapsed_.invalidate();
+    phase_ = RunPhase::Held;
+    emit phaseChanged(phase_);
 }
 
 void EmissionClock::stop()

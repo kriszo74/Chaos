@@ -29,7 +29,7 @@ struct SimulationGeometry
 SimulationGeometry simulationGeometry(qint64 frame, double av);
 
 enum class FrameHandling { Drop, Slowdown };
-enum class RunPhase { Stopped, Running, Paused };
+enum class RunPhase { Stopped, Running, Paused, Held };
 FrameHandling readFrameHandling(const QString &path);
 int readPreviewCount(const QString &path);
 
@@ -57,16 +57,19 @@ public:
     RunPhase phase() const { return phase_; }
     bool isRunning() const { return phase_ == RunPhase::Running; }
     bool isPaused() const { return phase_ == RunPhase::Paused; }
+    bool isHeld() const { return phase_ == RunPhase::Held; }
     void toggle();
     void stop();
 
 signals:
+    void runStarted();
     void phaseChanged(RunPhase phase);
 
 private:
     void start();
     void pause();
     void resume();
+    void hold();
     void reset();
     void schedule();
     std::chrono::nanoseconds elapsedSinceStart() const;

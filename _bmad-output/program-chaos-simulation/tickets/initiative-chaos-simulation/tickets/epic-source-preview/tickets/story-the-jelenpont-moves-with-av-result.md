@@ -1,7 +1,7 @@
 ---
 title: "The jelenpont moves with AV"
 ticket: 2
-status: built
+status: done
 model: "DeepSeek V4.1 Flash 1214 (opencode-go/deepseek-v4.1-flash)"
 interactive: true
 review: medium

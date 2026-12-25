@@ -25,6 +25,12 @@ struct SpaceFrame
     QColor background{3, 5, 12};
 };
 
+struct PreviewCircle
+{
+    QPointF center;
+    double radius = 0.0;
+};
+
 class SpaceView : public QWidget
 {
     Q_OBJECT
@@ -34,12 +40,14 @@ public:
     static QSize minimumPreviewViewSize() { return QSize(272, 264); }
 
     std::optional<SpaceFrame> frame() const;
+    QList<PreviewCircle> previewCircles() const;
     qint64 simulationFrame() const { return simulationFrame_; }
     void setSimulationFrame(qint64 frame);
     void setPreviewCount(int count);
     double av() const { return av_; }
     void setAv(double value);
     void setPhase(RunPhase phase);
+    void closeSourcePopup();
 
 signals:
     void framePainted();

@@ -2,7 +2,7 @@
 title: "Forrás-előnézet — UX companion"
 type: ux-companion
 status: final
-version: 1.1.1
+version: 1.1.3
 created: "2026-12-24"
 updated: "2026-12-25"
 model: "DeepSeek V4.1 Flash 1214 (opencode-go/deepseek-v4.1-flash)"
@@ -78,7 +78,7 @@ The source-preview PRD already records the following conflicts and their replace
 
 The existing emission interval, expansion rate, shell appearance and lighting, viewport surface behavior, frame-handling modes, camera/zoom controls and fixed light remain applicable. `INV-4` fixes the endpoint at `t = 10` simulation time units and holds it there until Stop or a new run; `INV-5` (camera and zoom controllable) continues and applies to the held endpoint.
 
-**Popup lifetime alignment:** The later decision in the [epic Notes](tickets/epic-source-preview/epic-source-preview.md#notes) supersedes the older wording that keeps the popup open on Stop, pause and resume. The revised PRD v1.2 now records the same lifetime rule: Stop, pause and resume control clicks close the popup as outside clicks, while the automatic `t = 10` endpoint hold alone does not close it. The accepted architecture still needs alignment; this UX companion does not modify it.
+**Popup lifetime alignment:** The later decision in the [epic Notes](tickets/epic-source-preview/epic-source-preview.md#notes) supersedes the older wording that keeps the popup open on Stop, pause and resume. The revised PRD v1.2, epic ticket and accepted architecture v1.1.2 now record the same lifetime rule: Stop, pause and resume control clicks close the popup as outside clicks, while the automatic `t = 10` endpoint hold alone does not close it. This UX companion does not modify those sources.
 
 ## Visual basis and tokens
 
@@ -169,7 +169,7 @@ The companion state board [ux-source-preview-states.svg](ux-source-preview-state
 **Placement and lifetime:**
 
 - Opens 12 px from the 24 × 24 px hit target, preferring above the point (horizontally centered on the point); if there is not enough room above, place below it. Then clamp the whole panel inside the viewport with an 8 px inset on every side. Keep the view's minimum size at least 272 × 264 px so the fixed panel can fit above the source with the inset at the initial position. At the held endpoint, a first open uses the frozen `t = 10` point position; an already-open panel does not re-anchor to it.
-- After opening, the panel keeps its screen position. It never follows the forrás, camera motion or zoom, including when AV recalculation moves the forrás at the held endpoint. On viewport resize, clamp it inside the 8 px inset; if that position covers the source hit target or the run controls, move it the minimum additional distance needed to leave both accessible. It does not otherwise re-anchor to the point.
+- After opening, the panel keeps its screen position. It never follows the forrás, camera motion or zoom, including when AV recalculation moves the forrás at the held endpoint. On viewport resize, clamp it inside the 8 px inset; if that position covers the source hit target or the run controls, move it the minimum additional distance needed to leave both accessible. If no position can leave both clear at the minimum view size, keep the run controls unobstructed and allow the source hit target to pass behind the popup so the controls stay clickable. It does not otherwise re-anchor to the point.
 - Remains open until: the close control is activated; Escape is pressed; a primary click lands outside both the popup and the 24 × 24 logical-pixel forrás hit target; or a new run starts from the stopped state or held endpoint. Stop, pause and resume button clicks close it as outside clicks. Starting a run also closes it (REQ-24). The automatic `t = 10` endpoint hold is not a click and leaves it open if already open, at its current screen position (REQ-22). Clicking the forrás while it is open keeps it open and does not move it (REQ-47).
 - A click outside closes the popup and is not swallowed: camera orbit remains usable. Clicking inside the panel never closes it. Escape closes the popup regardless of which popup control has focus, discarding any uncommitted number-field text.
 - Closing discards uncommitted number-field text. Reopening shows the applied AV in the field and the slider at `min(AV, 5)`.
@@ -230,7 +230,7 @@ The control bar remains always visible at the bottom center of the view, 12 px a
 | Stop | Stopped, running, paused or held | Popup closes; t = 0; forrás at origin; all léthullámok disappear; AV retained; preview reappears with retained AV; camera and zoom preserved; toggle shows play, outline moves to/remains on Stop (REQ-12, REQ-14, REQ-16). |
 | `t = 10` simulation units reached | Running | Simulation stops and holds at t = 10: forrás and every emitted léthullám freeze at their `t = 10` positions, centers and radii; AV, camera and zoom retained; popup stays open at its current fixed screen position if open (the hold is not a click and does not re-anchor); preview stays hidden; toggle shows play icon, accessible name "Play", unoutlined; Stop outlined; source remains clickable and camera/zoom usable (REQ-13, REQ-15, REQ-16, REQ-22, REQ-32, REQ-34). |
 | Close × / Escape / click outside popup and forrás | Popup open | Popup closes; any uncommitted field text is discarded; all other state unchanged, including a held endpoint. |
-| Viewport resize | Any state | Control bar recenters; popup is clamped inside the 8 px inset and moves only as needed to leave the source hit target and run controls accessible; preview, hit target and scene reproject, including the frozen held scene. |
+| Viewport resize | Any state | Control bar recenters; popup is clamped inside the 8 px inset and moves only as needed to leave the source hit target and run controls accessible; if both cannot stay clear at the minimum size, the run controls stay unobstructed and the source may pass behind the popup; preview, hit target and scene reproject, including the frozen held scene. |
 
 ## Edge cases and failure modes
 
@@ -239,7 +239,7 @@ The control bar remains always visible at the bottom center of the view, 12 px a
 | Startup or restart | AV 0; popup closed; preview visible; previous session's AV is not restored. |
 | Invalid preview count or missing config | 4 preview circles; independent of frame-handling setting; next start applies changes. |
 | Click forrás while popup is open | Popup stays open at its current position; no move, no toggle, in every state including the held endpoint. |
-| Popup open near view edge / view resized | Fully inside the view with 8 px inset; the source hit target and run controls stay accessible after resizing, with minimum additional movement. |
+| Popup open near view edge / view resized | Fully inside the view with 8 px inset; the source hit target and run controls stay accessible after resizing, with minimum additional movement. If both cannot stay clear at the minimum view size, keep the run controls unobstructed and allow the source to pass behind the popup. |
 | Popup open while forrás moves, camera orbits, or held at endpoint | Popup stays at its current fixed screen position, except for the resize exception above; source may pass behind it; at the held endpoint it does not re-anchor to the frozen forrás or follow an AV recalculation; clicking the visible forrás still keeps the popup in place. |
 | 7.25 entered in number field | Enter applies AV = 7.25; field shows `7.25`; slider sits at 5; preview (at t = 0) shows cone character. |
 | Slider dragged after AV > 5 | New 0–5 value in 0.05 steps applies live; field updates; AV no longer > 5. |
@@ -287,6 +287,7 @@ The following details are UX decisions that fill gaps without changing the settl
 - Control-bar outline rule: outline on the toggle for an active session (running or paused), on Stop when no active session is in progress (stopped at t = 0 or held at t = 10); pause icon while running, play icon when stopped, paused or held.
 - Held-endpoint control rule: toggle shows the play icon but is unoutlined with accessible name "Play"; activating it starts a new run from t = 0 rather than resuming. Stop is outlined and resets to t = 0. This keeps the held endpoint visually distinct from paused (play icon on outlined toggle, "Resume"). Resolved by OQ-3 on 2026-12-25.
 - Held-endpoint AV rule: slider and number field remain active and recalculate the display at unchanged t = 10 while the state stays held; preview stays hidden and the popup keeps its position. Resolved by OQ-4 on 2026-12-25.
+- Minimum-size clamp fallback: when the source hit target and run controls cannot both stay clear of the fixed popup at the 272 × 264 minimum view size, keep the run controls unobstructed and let the source pass behind the popup; controls must stay clickable. If the product prefers the source over the controls, flip this priority. Resolved by the 4.2 clamp ruling on 2026-12-25.
 - Preview styling (1 px, 65% opacity, axis along projected +x), with a fixed uniformly scaled wave-family model that preserves proportions independent of AV.
 - Number-field focus/select, blur discards uncommitted edit, and 600 ms invalid border feedback.
 - Accessible names for the two control-bar buttons and the popup close button.
@@ -302,7 +303,7 @@ Sources referenced in this companion:
 - [Point-emission epic](tickets/epic-point-emission/epic-point-emission.md) and [PRD](tickets/epic-point-emission/prd-epic-point-emission/prd-epic-point-emission.md)
 - [Run-control epic](tickets/epic-run-control/epic-run-control.md), [PRD](tickets/epic-run-control/prd-epic-run-control/prd-epic-run-control.md) and [toolbar reference](tickets/epic-run-control/toolbar-example.jpg)
 
-**Remaining handoff to Sofia and architecture:** The initiative, source-preview epic ticket, stories and accepted architecture still describe the superseded endpoint reset to `t = 0`; align them with the revised PRD v1.2 held `t = 10` endpoint and this UX companion.
+**Alignment status (2026-12-25):** The initiative, source-preview epic ticket, PRD v1.2.1, accepted architecture v1.1.2 and follow-up story 4.4 all record the revised held `t = 10` endpoint and agree with this UX companion. Stories 4.2 and 4.3 remain built historical records under the epic's 2026-12-25 decision and are not realigned.
 
 **Resolved held-endpoint decisions:** The PRD resolved OQ-3 and OQ-4 on 2026-12-25, confirming this companion's held-endpoint behavior: the Play/Pause toggle starts a new run from `t = 0` with the retained AV and view (closing the popup and hiding the preview), and AV changes are accepted and recompute the forrás and waves at unchanged `t = 10` without resuming time while the preview stays hidden.
 

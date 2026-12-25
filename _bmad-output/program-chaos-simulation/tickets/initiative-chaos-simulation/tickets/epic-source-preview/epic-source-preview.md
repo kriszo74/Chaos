@@ -10,6 +10,7 @@ sources: ["_bmad-output/brief-chaos-simulation/brief-chaos-simulation.md", "_bma
 companions: ["_bmad-output/program-chaos-simulation/tickets/initiative-chaos-simulation/prd-epic-source-preview/prd-epic-source-preview.md", "_bmad-output/program-chaos-simulation/tickets/initiative-chaos-simulation/ux-source-preview.md", "_bmad-output/program-chaos-simulation/tickets/initiative-chaos-simulation/arch-epic-source-preview/arch-epic-source-preview.md"]
 after: ["epic-run-control"]
 refined: true
+status: done
 risk: medium
 model: "GPT-6.1 Terra (openai/gpt-6.1-terra)"
 ---
@@ -146,3 +147,4 @@ No target OKRs are specified.
 - Decision (2026-12-25): OQ-3 resolved: activating the toggle at the held `t = 10` endpoint starts a new run from `t = 0` with retained AV and view, closes the popup, and hides the preview immediately.
 - Decision (2026-12-25): OQ-4 resolved: AV changes while held at `t = 10` are accepted and recompute the jelenpont and all emitted léthullámok at unchanged `t = 10` without resuming time; the held state and time stay unchanged and the preview stays hidden.
 - Decision (2026-12-25): the PRD v1.2 three-story slice map cannot be adopted for stories 2 and 3 because they are built historical records; this dated Decision records the re-slice conflict: stories 2 and 3 keep their original endpoint-reset text and plans unchanged as superseded history, and follow-up story 4 is the current contract for the held `t = 10` endpoint and the source-preview PRD's held-endpoint criteria.
+- Decision (2026-12-25): the user accepted closure with the open items in `epic-source-preview-retrospective.md` (`accepted-with-open-items`); all four stories and the epic are marked done. The deferred exact light/background assertions and keyboard-accessibility scope remain open, and the uncommitted story 4.4 receipt/changes still require the user's commit.

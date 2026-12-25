@@ -7,6 +7,8 @@
 #include <QDir>
 #include <QFile>
 #include <QLineEdit>
+#include <QProcess>
+#include <QSignalSpy>
 #include <QSlider>
 #include <QTemporaryDir>
 #include <QTest>
@@ -214,6 +216,18 @@ QImage referenceScene(const QSize &size, qint64 frame, double av, double scale)
     reference.setSimulationFrame(frame);
     reference.setAv(av);
     return sceneRegion(reference.grab().toImage(), scale, 80);
+}
+
+void checkHeldGeometry(double av)
+{
+    const auto state = simulationGeometry(600, av);
+    QVERIFY(near(state.sourceX, av * 10.0));
+    QCOMPARE(state.waves.size(), std::size_t(10));
+    for (std::size_t i = 0; i < state.waves.size(); ++i) {
+        QCOMPARE(state.waves[i].emission, qint64(i));
+        QVERIFY(near(state.waves[i].centerX, av * double(i)));
+        QVERIFY(near(state.waves[i].radius, 10.0 - double(i)));
+    }
 }
 } // namespace
 
@@ -431,6 +445,35 @@ private slots:
         QVERIFY(!popup->isVisible());
         SpaceView restart;
         QCOMPARE(restart.av(), 0.0);
+    }
+
+    void restartDoesNotPersistAv()
+    {
+        const QString probe = QCoreApplication::applicationDirPath() + "/chaos-session-probe";
+        QVERIFY2(QFile::exists(probe), qPrintable(probe));
+        const auto runProbe = [&](const QStringList &extra, QString &output) {
+            QProcess process;
+            QStringList arguments{"-platform", "offscreen", "--session-probe"};
+            arguments += extra;
+            process.start(probe, arguments);
+            if (!process.waitForStarted(5000))
+                return false;
+            if (!process.waitForFinished(15000)) {
+                process.kill();
+                process.waitForFinished();
+                return false;
+            }
+            if (process.exitStatus() != QProcess::NormalExit || process.exitCode() != 0)
+                return false;
+            output = QString::fromUtf8(process.readAllStandardOutput()).trimmed();
+            return true;
+        };
+        QString first;
+        QString second;
+        QVERIFY(runProbe({"--session-probe-set-av=7.25"}, first));
+        QCOMPARE(first, QStringLiteral("av=7.25"));
+        QVERIFY(runProbe({}, second));
+        QCOMPARE(second, QStringLiteral("av=0"));
     }
 
     void previewAndGestures()
@@ -920,6 +963,8 @@ private slots:
             QCOMPARE(controls.x(), (view.width() - controls.width()) / 2);
             QVERIFY(controls.y() + controls.height() <= view.height());
             const auto stopped = controls.grab().toImage();
+            const QColor background = view.frame()->background;
+            const double dpr = view.devicePixelRatioF();
             checkIndicator(*play, false);
             checkIndicator(*stop, true);
             const auto playStopped = buttonImage(*play);
@@ -1026,9 +1071,9 @@ private slots:
             QCOMPARE(controls.x(), (view.width() - controls.width()) / 2);
             QCOMPARE(controls.y() + controls.height(), view.height() - 12);
             view.setAv(0.5);
-            const auto stoppedImage = view.grab().toImage();
             QList<qint64> paintedFrames;
             bool injectedDelay = false;
+            bool injectedOvershoot = false;
             const auto paintedConnection = connect(&view, &SpaceView::framePainted, &view, [&] {
                 const auto frame = view.simulationFrame();
                 if (paintedFrames.isEmpty() || paintedFrames.last() != frame) {
@@ -1036,6 +1081,10 @@ private slots:
                     if (mode == FrameHandling::Slowdown && frame > 0 && frame % 100 == 0 && frame < 600) {
                         injectedDelay = true;
                         QTest::qSleep(35);
+                    }
+                    if (mode == FrameHandling::Drop && !injectedOvershoot && frame >= 540 && frame < 600) {
+                        injectedOvershoot = true;
+                        QTest::qSleep(1500);
                     }
                 }
             });
@@ -1047,55 +1096,325 @@ private slots:
             const QPointF source = projectLogical(view, view.frame()->pointPositionWorld);
             QTest::mouseClick(&view, Qt::LeftButton, {}, source.toPoint());
             auto *popup = view.findChild<QWidget *>("source-popup");
-            QVERIFY(popup && popup->isVisible());
+            auto *field = view.findChild<QLineEdit *>("av-field");
+            auto *slider = view.findChild<QSlider *>("av-slider");
+            QVERIFY(popup && field && slider && popup->isVisible());
             const QPoint popupPosition = popup->pos();
             view.repaint();
-            QTRY_VERIFY_WITH_TIMEOUT(!clock.isRunning(), 20000);
-            QTRY_VERIFY_WITH_TIMEOUT(!paintedFrames.isEmpty() && paintedFrames.last() == 0, 2000);
+            QTRY_VERIFY_WITH_TIMEOUT(clock.phase() == RunPhase::Held, 20000);
+            QTRY_VERIFY_WITH_TIMEOUT(!paintedFrames.isEmpty() && paintedFrames.last() == 600, 2000);
             disconnect(paintedConnection);
+            QVERIFY(!clock.isRunning());
+            QCOMPARE(clock.phase(), RunPhase::Held);
+            QCOMPARE(view.simulationFrame(), 600);
             if (mode == FrameHandling::Slowdown) {
                 QVERIFY(injectedDelay);
                 QCOMPARE(paintedFrames.size(), 601);
-                for (int frame = 0; frame < 600; ++frame)
+                for (int frame = 0; frame <= 600; ++frame)
                     QCOMPARE(paintedFrames[frame], frame);
-                QVERIFY(!paintedFrames.contains(600));
+            } else {
+                QVERIFY(injectedOvershoot);
+                QVERIFY(paintedFrames.last() == 600);
+                QVERIFY(!paintedFrames.contains(550));
+                QVERIFY(paintedFrames.size() < 601);
             }
-            QCOMPARE(view.simulationFrame(), 0);
             QCOMPARE(view.av(), 0.5);
-            QCOMPARE(view.frame()->pointPositionWorld, QVector3D(0, 0, 0));
+            const auto heldGeometry = simulationGeometry(600, 0.5);
+            QVERIFY(near(heldGeometry.sourceX, 5.0));
+            QCOMPARE(heldGeometry.waves.size(), std::size_t(10));
+            for (std::size_t i = 0; i < heldGeometry.waves.size(); ++i) {
+                QCOMPARE(heldGeometry.waves[i].emission, qint64(i));
+                QVERIFY(near(heldGeometry.waves[i].centerX, 0.5 * double(i)));
+                QVERIFY(near(heldGeometry.waves[i].radius, 10.0 - double(i)));
+            }
+            QVERIFY(near(view.frame()->pointPositionWorld.x(), 5.0f, 1e-4f));
             QCOMPARE(view.frame()->worldToView, beforeStartClick.worldToView);
             QCOMPARE(view.frame()->projection, beforeStartClick.projection);
             QCOMPARE(view.frame()->lightPositionWorld, adjusted.lightPositionWorld);
-            QCOMPARE(controls.grab().toImage(), stopped);
+            QCOMPARE(play->accessibleName(), QStringLiteral("Play"));
             checkIndicator(*play, false);
             checkIndicator(*stop, true);
+            QCOMPARE(controls.grab().toImage(), stopped);
             QVERIFY(popup->isVisible());
             QCOMPARE(popup->pos(), popupPosition);
-            capture("endpoint-reset");
+            QVERIFY(timer && !timer->isActive());
+            const QImage heldImage = view.grab().toImage();
+            QTest::qWait(120);
+            view.repaint();
+            QCOMPARE(view.simulationFrame(), 600);
+            QCOMPARE(clock.phase(), RunPhase::Held);
+            QCOMPARE(view.av(), 0.5);
+            QCOMPARE(view.grab().toImage(), heldImage);
+
+            // AV changes while held recompute the frozen t = 10 state immediately.
+            field->setText("1.5");
+            QTest::keyClick(field, Qt::Key_Return);
+            QCOMPARE(view.av(), 1.5);
+            QCOMPARE(field->text(), QStringLiteral("1.5"));
+            QCOMPARE(slider->value(), 30);
+            QCOMPARE(clock.phase(), RunPhase::Held);
+            QCOMPARE(view.simulationFrame(), 600);
+            QVERIFY(!timer->isActive());
+            QVERIFY(popup->isVisible());
+            QCOMPARE(popup->pos(), popupPosition);
+            QVERIFY(near(view.frame()->pointPositionWorld.x(), 15.0f, 1e-4f));
+            const auto heldFifteen = simulationGeometry(600, 1.5);
+            QCOMPARE(heldFifteen.waves.size(), std::size_t(10));
+            QVERIFY(near(heldFifteen.waves.front().radius, 10.0));
+            QVERIFY(near(heldFifteen.waves.front().centerX, 0.0));
+            QVERIFY(near(heldFifteen.waves.back().radius, 1.0));
+            QVERIFY(near(heldFifteen.waves.back().centerX, 13.5));
+            QVERIFY(view.grab().toImage() != heldImage);
+
+            // Rapid slider and field changes apply in order at unchanged t = 10.
+            slider->setValue(10);
+            QCOMPARE(view.av(), 0.5);
+            QCOMPARE(field->text(), QStringLiteral("0.5"));
+            field->setText("2");
+            QTest::keyClick(field, Qt::Key_Return);
+            QCOMPARE(view.av(), 2.0);
+            QCOMPARE(field->text(), QStringLiteral("2"));
+            QCOMPARE(slider->value(), 40);
+            QCOMPARE(clock.phase(), RunPhase::Held);
+            QCOMPARE(view.simulationFrame(), 600);
+            QVERIFY(!timer->isActive());
+            QVERIFY(popup->isVisible());
+            QCOMPARE(popup->pos(), popupPosition);
+            QVERIFY(near(view.frame()->pointPositionWorld.x(), 20.0f, 1e-4f));
+
             QTest::keyClick(popup, Qt::Key_Escape);
             QVERIFY(!popup->isVisible());
-            QCOMPARE(view.grab().toImage(), stoppedImage);
-            const auto resetBeforeDrag = *view.frame();
+            QCOMPARE(view.simulationFrame(), 600);
+            const double retainedAv = view.av();
+
+            // Camera orbit and wheel zoom reproject the frozen scene without advancing time.
+            const auto heldView = *view.frame();
             QTest::mousePress(&view, Qt::LeftButton, {}, {20, 20});
-            QTest::mouseMove(&view, {60, 40});
-            QTest::mouseRelease(&view, Qt::LeftButton, {}, {60, 40});
-            QVERIFY(view.frame()->worldToView != resetBeforeDrag.worldToView);
-            const auto resetBeforeZoom = *view.frame();
-            scroll(view, {0, -120});
-            QVERIFY(view.frame()->projection != resetBeforeZoom.projection);
-            view.repaint();
+            QTest::mouseMove(&view, {90, 55});
+            QTest::mouseRelease(&view, Qt::LeftButton, {}, {90, 55});
+            QVERIFY(view.frame()->worldToView != heldView.worldToView);
+            QCOMPARE(view.simulationFrame(), 600);
+            QCOMPARE(clock.phase(), RunPhase::Held);
+            QCOMPARE(view.frame()->pointPositionWorld, heldView.pointPositionWorld);
+            const auto afterOrbit = *view.frame();
+            scroll(view, {0, 120});
+            QVERIFY(view.frame()->projection != heldView.projection);
+            QCOMPARE(view.simulationFrame(), 600);
+            QCOMPARE(view.frame()->worldToView, afterOrbit.worldToView);
+            QCOMPARE(view.frame()->pointPositionWorld, heldView.pointPositionWorld);
+            QVERIFY(!timer->isActive());
+
+            // The frozen source stays clickable and opens the fixed popup near its t = 10 projection.
+            const QPointF frozenSource = projectLogical(view, view.frame()->pointPositionWorld);
+            QTest::mouseClick(&view, Qt::LeftButton, {}, frozenSource.toPoint());
+            QVERIFY(popup->isVisible());
+            const QPoint heldPopupPosition = popup->pos();
+            QTest::mouseClick(&view, Qt::LeftButton, {}, frozenSource.toPoint());
+            QVERIFY(popup->isVisible());
+            QCOMPARE(popup->pos(), heldPopupPosition);
+
+            // Stop from held returns to the initial t = 0 state with retained AV and view.
+            const auto beforeHeldStop = *view.frame();
+            QTest::mouseClick(stop, Qt::LeftButton);
+            QCOMPARE(clock.phase(), RunPhase::Stopped);
             QCOMPARE(view.simulationFrame(), 0);
-            const auto replayView = *view.frame();
-            QTest::mouseClick(play, Qt::LeftButton);
-            QVERIFY(clock.isRunning());
+            QCOMPARE(view.av(), retainedAv);
+            QVERIFY(!popup->isVisible());
+            QCOMPARE(view.frame()->pointPositionWorld, QVector3D(0, 0, 0));
+            QVERIFY(simulationGeometry(0, retainedAv).waves.empty());
+            QCOMPARE(view.frame()->worldToView, beforeHeldStop.worldToView);
+            QCOMPARE(view.frame()->projection, beforeHeldStop.projection);
+            QCOMPARE(play->accessibleName(), QStringLiteral("Play"));
+            checkIndicator(*play, false);
+            checkIndicator(*stop, true);
+            QVERIFY(maxGreenNear(view.grab().toImage(), previewTopPoint(view, retainedAv), dpr) >
+                    background.green() + 10);
+        }
+    }
+
+    void heldEndpointSceneAndPopup()
+    {
+        SpaceView view;
+        view.resize(640, 480);
+        view.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&view));
+        const double dpr = view.devicePixelRatioF();
+        view.setSimulationFrame(600);
+        view.setPhase(RunPhase::Held);
+        for (double av : {0.0, 0.5, 1.0, 2.0, 7.25}) {
+            view.setAv(av);
+            checkHeldGeometry(av);
+            QCOMPARE(view.simulationFrame(), 600);
+            QVERIFY(near(view.frame()->pointPositionWorld.x(), float(av * 10.0), 1e-4f));
+            QCOMPARE(sceneRegion(view.grab().toImage(), dpr, 80),
+                     referenceScene(view.size(), 600, av, dpr));
+        }
+
+        view.setAv(0.0);
+        const QPointF originPoint = projectLogical(view, QVector3D());
+        QTest::mouseClick(&view, Qt::LeftButton, {}, originPoint.toPoint());
+        auto *popup = view.findChild<QWidget *>("source-popup");
+        auto *field = view.findChild<QLineEdit *>("av-field");
+        auto *slider = view.findChild<QSlider *>("av-slider");
+        QVERIFY(popup && field && slider && popup->isVisible());
+        const QPoint opened = popup->pos();
+
+        field->setText("0.5");
+        QTest::keyClick(field, Qt::Key_Return);
+        QCOMPARE(view.av(), 0.5);
+        QCOMPARE(view.simulationFrame(), 600);
+        QVERIFY(popup->isVisible());
+        QCOMPARE(popup->pos(), opened);
+        checkHeldGeometry(0.5);
+        const QPointF frozenHalf = projectLogical(view, view.frame()->pointPositionWorld);
+        QVERIFY(frozenHalf != originPoint);
+
+        field->setText("1.5");
+        QTest::keyClick(field, Qt::Key_Return);
+        QCOMPARE(view.av(), 1.5);
+        QCOMPARE(view.simulationFrame(), 600);
+        QVERIFY(popup->isVisible());
+        QCOMPARE(popup->pos(), opened);
+        checkHeldGeometry(1.5);
+
+        slider->setValue(10);
+        QCOMPARE(view.av(), 0.5);
+        QCOMPARE(field->text(), QStringLiteral("0.5"));
+        QCOMPARE(view.simulationFrame(), 600);
+        QCOMPARE(popup->pos(), opened);
+
+        field->setText("7.25");
+        QTest::keyClick(field, Qt::Key_Return);
+        QCOMPARE(view.av(), 7.25);
+        QCOMPARE(field->text(), QStringLiteral("7.25"));
+        QCOMPARE(slider->value(), 100);
+        QCOMPARE(view.simulationFrame(), 600);
+        QVERIFY(popup->isVisible());
+        QCOMPARE(popup->pos(), opened);
+        QTest::keyClick(popup, Qt::Key_Escape);
+        QVERIFY(!popup->isVisible());
+        QCOMPARE(view.simulationFrame(), 600);
+        QCOMPARE(sceneRegion(view.grab().toImage(), dpr, 80),
+                 referenceScene(view.size(), 600, 7.25, dpr));
+
+        view.setAv(0.5);
+        const QPointF frozenSource = projectLogical(view, view.frame()->pointPositionWorld);
+        QVERIFY(frozenSource != originPoint);
+        QTest::mouseClick(&view, Qt::LeftButton, {}, frozenSource.toPoint());
+        QVERIFY(popup->isVisible());
+        const QPoint reopened = popup->pos();
+        QVERIFY(view.rect().adjusted(8, 8, -8, -8).contains(popup->geometry()));
+        QTest::mouseClick(&view, Qt::LeftButton, {}, frozenSource.toPoint());
+        QVERIFY(popup->isVisible());
+        QCOMPARE(popup->pos(), reopened);
+        QCOMPARE(view.simulationFrame(), 600);
+
+        QTest::mouseClick(&view, Qt::LeftButton, {}, originPoint.toPoint());
+        QVERIFY(!popup->isVisible());
+        QCOMPARE(view.simulationFrame(), 600);
+
+        view.setAv(1.0);
+        QCOMPARE(view.simulationFrame(), 600);
+        checkHeldGeometry(1.0);
+        QCOMPARE(sceneRegion(view.grab().toImage(), dpr, 80),
+                 referenceScene(view.size(), 600, 1.0, dpr));
+    }
+
+    void newRunFromHeld()
+    {
+        for (auto mode : {FrameHandling::Drop, FrameHandling::Slowdown}) {
+            SpaceView view;
+            view.resize(640, 480);
+            EmissionClock clock(view, mode);
+            QObject::connect(&clock, &EmissionClock::phaseChanged, &view, &SpaceView::setPhase);
+            RunControls controls(view, clock);
+            view.show();
+            QVERIFY(QTest::qWaitForWindowExposed(&view));
+            auto *toggle = controls.findChild<QToolButton *>("play");
+            auto *stop = controls.findChild<QToolButton *>("stop");
+            auto *popup = view.findChild<QWidget *>("source-popup");
+            QVERIFY(toggle && stop && popup);
+            const double dpr = view.devicePixelRatioF();
+            const QColor background = view.frame()->background;
+            QSignalSpy runStarted(&clock, &EmissionClock::runStarted);
+
+            view.setAv(0.5);
+            QTest::mousePress(&view, Qt::LeftButton, {}, {20, 20});
+            QTest::mouseMove(&view, {80, 40});
+            QTest::mouseRelease(&view, Qt::LeftButton, {}, {80, 40});
+            scroll(view, {0, 120});
+
+            QTest::mouseClick(toggle, Qt::LeftButton);
+            QCOMPARE(clock.phase(), RunPhase::Running);
+            QCOMPARE(runStarted.count(), 1);
+            QTRY_VERIFY_WITH_TIMEOUT(clock.phase() == RunPhase::Held, 20000);
+            QCOMPARE(view.simulationFrame(), 600);
+            QCOMPARE(runStarted.count(), 1);
+            QCOMPARE(view.av(), 0.5);
+            QVERIFY(!popup->isVisible());
+            QCOMPARE(toggle->accessibleName(), QStringLiteral("Play"));
+            checkIndicator(*toggle, false);
+            checkIndicator(*stop, true);
+            checkHeldGeometry(0.5);
+
+            const QPointF frozenSource = projectLogical(view, view.frame()->pointPositionWorld);
+            QTest::mouseClick(&view, Qt::LeftButton, {}, frozenSource.toPoint());
+            QVERIFY(popup->isVisible());
+            const QPoint heldPopupPosition = popup->pos();
+
+            // Wheel zoom reprojects the frozen scene while the open popup stays fixed.
+            const auto heldBeforeZoom = *view.frame();
+            scroll(view, {0, -120});
+            QVERIFY(view.frame()->projection != heldBeforeZoom.projection);
+            QCOMPARE(view.frame()->worldToView, heldBeforeZoom.worldToView);
+            QCOMPARE(view.frame()->pointPositionWorld, heldBeforeZoom.pointPositionWorld);
+            QCOMPARE(view.simulationFrame(), 600);
+            QCOMPARE(clock.phase(), RunPhase::Held);
+            QVERIFY(popup->isVisible());
+            QCOMPARE(popup->pos(), heldPopupPosition);
+
+            // A drag outside the popup orbits at the held endpoint and closes the popup as an outside click.
+            const auto heldBeforeOrbit = *view.frame();
+            QTest::mousePress(&view, Qt::LeftButton, {}, {20, 20});
+            QVERIFY(!popup->isVisible());
+            QTest::mouseMove(&view, {90, 55});
+            QTest::mouseRelease(&view, Qt::LeftButton, {}, {90, 55});
+            QVERIFY(view.frame()->worldToView != heldBeforeOrbit.worldToView);
+            QCOMPARE(view.frame()->pointPositionWorld, heldBeforeOrbit.pointPositionWorld);
+            QCOMPARE(view.simulationFrame(), 600);
+            QCOMPARE(clock.phase(), RunPhase::Held);
+
+            const QPointF orbitedSource = projectLogical(view, view.frame()->pointPositionWorld);
+            QTest::mouseClick(&view, Qt::LeftButton, {}, orbitedSource.toPoint());
+            QVERIFY(popup->isVisible());
+
+            const auto heldView = *view.frame();
+            QTest::mouseClick(toggle, Qt::LeftButton);
+            QCOMPARE(clock.phase(), RunPhase::Running);
+            QCOMPARE(runStarted.count(), 2);
+            QCOMPARE(view.simulationFrame(), 0);
+            QVERIFY(!popup->isVisible());
+            QCOMPARE(view.av(), 0.5);
+            QCOMPARE(view.frame()->worldToView, heldView.worldToView);
+            QCOMPARE(view.frame()->projection, heldView.projection);
+            QCOMPARE(view.frame()->pointPositionWorld, QVector3D(0, 0, 0));
+            QCOMPARE(toggle->accessibleName(), QStringLiteral("Pause"));
+            checkIndicator(*toggle, true);
+            checkIndicator(*stop, false);
+            QVERIFY(maxGreenNear(view.grab().toImage(), previewTopPoint(view, 0.5), dpr) <=
+                    background.green() + 2);
+
+            QTRY_VERIFY(view.simulationFrame() >= 5);
+            QVERIFY(view.frame()->pointPositionWorld.x() > 0.0f);
+            QVERIFY(near(view.frame()->pointPositionWorld.x(),
+                         float(0.5 * view.simulationFrame() / double(framesPerSecond)), 1e-3f));
+
+            QTest::mouseClick(stop, Qt::LeftButton);
+            QCOMPARE(clock.phase(), RunPhase::Stopped);
             QCOMPARE(view.simulationFrame(), 0);
             QCOMPARE(view.av(), 0.5);
-            QCOMPARE(view.frame()->worldToView, replayView.worldToView);
-            QCOMPARE(view.frame()->projection, replayView.projection);
-            capture("replay");
-            QTest::mouseClick(stop, Qt::LeftButton);
-            QVERIFY(!clock.isRunning());
-            QCOMPARE(view.simulationFrame(), 0);
+            QVERIFY(maxGreenNear(view.grab().toImage(), previewTopPoint(view, 0.5), dpr) >
+                    background.green() + 10);
         }
     }
 
@@ -1228,6 +1547,69 @@ private slots:
             checkIndicator(*toggle, false);
             checkIndicator(*stop, true);
             QVERIFY(maxGreenNear(view.grab().toImage(), previewTopPoint(view, 0.5), dpr) > background.green() + 10);
+        }
+    }
+
+    void pauseNearEndpointResumeHeld()
+    {
+        for (auto mode : {FrameHandling::Drop, FrameHandling::Slowdown}) {
+            SpaceView view;
+            view.resize(640, 480);
+            EmissionClock clock(view, mode);
+            QObject::connect(&clock, &EmissionClock::phaseChanged, &view, &SpaceView::setPhase);
+            RunControls controls(view, clock);
+            view.show();
+            QVERIFY(QTest::qWaitForWindowExposed(&view));
+            auto *toggle = controls.findChild<QToolButton *>("play");
+            auto *stop = controls.findChild<QToolButton *>("stop");
+            auto *popup = view.findChild<QWidget *>("source-popup");
+            QVERIFY(toggle && stop && popup);
+            const double dpr = view.devicePixelRatioF();
+            view.setAv(0.5);
+
+            QTest::mouseClick(toggle, Qt::LeftButton);
+            QCOMPARE(clock.phase(), RunPhase::Running);
+            QTRY_VERIFY_WITH_TIMEOUT(view.simulationFrame() >= 540, 15000);
+            QTest::mouseClick(toggle, Qt::LeftButton);
+            QCOMPARE(clock.phase(), RunPhase::Paused);
+            const qint64 pausedFrame = view.simulationFrame();
+            QVERIFY(pausedFrame >= 540 && pausedFrame < 600);
+            const auto pausedImage = view.grab().toImage();
+            const auto pausedWorld = view.frame()->pointPositionWorld;
+            QTest::qWait(120);
+            view.repaint();
+            QCOMPARE(clock.phase(), RunPhase::Paused);
+            QCOMPARE(view.simulationFrame(), pausedFrame);
+            QCOMPARE(view.frame()->pointPositionWorld, pausedWorld);
+            QCOMPARE(view.grab().toImage(), pausedImage);
+
+            const QPointF frozenSource = projectLogical(view, pausedWorld);
+            QTest::mouseClick(&view, Qt::LeftButton, {}, frozenSource.toPoint());
+            QVERIFY(popup->isVisible());
+            QTest::mouseClick(toggle, Qt::LeftButton);
+            QCOMPARE(clock.phase(), RunPhase::Running);
+            QVERIFY(!popup->isVisible());
+            QTRY_VERIFY_WITH_TIMEOUT(clock.phase() == RunPhase::Held, 5000);
+            QCOMPARE(view.simulationFrame(), 600);
+            QVERIFY(!clock.isRunning());
+            QCOMPARE(view.av(), 0.5);
+            QVERIFY(near(view.frame()->pointPositionWorld.x(), 5.0, 1e-4));
+            auto *timer = clock.findChild<QChronoTimer *>();
+            QVERIFY(timer && !timer->isActive());
+            QCOMPARE(toggle->accessibleName(), QStringLiteral("Play"));
+            checkIndicator(*toggle, false);
+            checkIndicator(*stop, true);
+            QCOMPARE(sceneRegion(view.grab().toImage(), dpr, 80),
+                     referenceScene(view.size(), 600, 0.5, dpr));
+            checkHeldGeometry(0.5);
+
+            const auto heldImage = view.grab().toImage();
+            QTest::qWait(120);
+            view.repaint();
+            QCOMPARE(clock.phase(), RunPhase::Held);
+            QCOMPARE(view.simulationFrame(), 600);
+            QVERIFY(!timer->isActive());
+            QCOMPARE(view.grab().toImage(), heldImage);
         }
     }
 
@@ -1694,6 +2076,67 @@ private slots:
         view.resize(300, 700);
         checkProjection(view);
         QCOMPARE(horizontalScale(view), scale);
+    }
+
+    void previewCircleGeometry()
+    {
+        SpaceView view;
+        view.resize(500, 400);
+        view.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&view));
+
+        const auto verify = [&](int count, double av) {
+            view.setPreviewCount(count);
+            view.setAv(av);
+            const auto scene = view.frame();
+            QVERIFY(scene);
+            const QPointF origin = projectLogical(view, QVector3D());
+            const QVector3D xAxis = scene->worldToView.mapVector(QVector3D(1, 0, 0));
+            const QPointF axis(xAxis.x(), -xAxis.y());
+            const auto circles = view.previewCircles();
+            QCOMPARE(circles.size(), count);
+            for (int i = 0; i < count; ++i) {
+                const double radius = 30.0 * (i + 1) / count;
+                QVERIFY(std::abs(circles[i].radius - radius) < 1e-9);
+                const QPointF expected = origin - axis * (av * radius);
+                QVERIFY(std::abs(circles[i].center.x() - expected.x()) < 1e-6);
+                QVERIFY(std::abs(circles[i].center.y() - expected.y()) < 1e-6);
+                if (av == 0.0) {
+                    QVERIFY(std::abs(circles[i].center.x() - origin.x()) < 1e-6);
+                    QVERIFY(std::abs(circles[i].center.y() - origin.y()) < 1e-6);
+                }
+                if (av == 1.0) {
+                    const QPointF forward = circles[i].center + axis * radius;
+                    QVERIFY(std::abs(forward.x() - origin.x()) < 1e-6);
+                    QVERIFY(std::abs(forward.y() - origin.y()) < 1e-6);
+                }
+            }
+        };
+
+        for (int count : {3, 4, 5}) {
+            for (double av : {0.0, 0.25, 0.5, 1.0, 1.5, 7.25})
+                verify(count, av);
+        }
+        verify(4, 0.5);
+        QTest::mousePress(&view, Qt::LeftButton, {}, {20, 20});
+        QTest::mouseMove(&view, {100, 60});
+        QTest::mouseRelease(&view, Qt::LeftButton, {}, {100, 60});
+        verify(4, 0.5);
+        scroll(view, {0, 120});
+        verify(4, 0.5);
+
+        view.setPhase(RunPhase::Running);
+        QVERIFY(view.previewCircles().isEmpty());
+        view.setPhase(RunPhase::Paused);
+        QVERIFY(view.previewCircles().isEmpty());
+        view.setPhase(RunPhase::Held);
+        QVERIFY(view.previewCircles().isEmpty());
+        view.setPhase(RunPhase::Stopped);
+        QCOMPARE(view.previewCircles().size(), 4);
+        view.setSimulationFrame(1);
+        QVERIFY(view.previewCircles().isEmpty());
+        view.setSimulationFrame(0);
+        QCOMPARE(view.previewCircles().size(), 4);
     }
 };
 

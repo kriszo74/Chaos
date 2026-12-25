@@ -21,6 +21,11 @@ if(BUILD_TESTING)
     find_package(Qt6 REQUIRED COMPONENTS Test)
     qt_add_executable(space-view-test src/space-view-test.cpp)
     target_link_libraries(space-view-test PRIVATE space-view Qt6::Test)
+    qt_add_executable(chaos-session-probe src/main.cpp)
+    target_link_libraries(chaos-session-probe PRIVATE space-view)
+    target_compile_definitions(chaos-session-probe PRIVATE
+        CHAOS_CONFIG_PATH="${CMAKE_CURRENT_SOURCE_DIR}/src/config.toml"
+        CHAOS_SESSION_PROBE=1)
     add_test(NAME space-view COMMAND space-view-test -platform offscreen)
     add_test(NAME space-view-dpr2 COMMAND space-view-test -platform offscreen)
     set_tests_properties(space-view-dpr2 PROPERTIES ENVIRONMENT "QT_SCALE_FACTOR=2")

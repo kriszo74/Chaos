@@ -165,9 +165,14 @@ void SpaceView::setPhase(RunPhase phase)
     if (phase_ == phase)
         return;
     phase_ = phase;
-    if (phase != RunPhase::Stopped)
-        popup_->hide();
+    if (phase != RunPhase::Held)
+        closeSourcePopup();
     update();
+}
+
+void SpaceView::closeSourcePopup()
+{
+    popup_->hide();
 }
 
 QPointF SpaceView::projectedPoint(const SpaceFrame &scene, const QVector3D &world) const
@@ -297,6 +302,25 @@ void SpaceView::setSimulationFrame(qint64 frame)
     update();
 }
 
+QList<PreviewCircle> SpaceView::previewCircles() const
+{
+    QList<PreviewCircle> circles;
+    if (phase_ != RunPhase::Stopped || simulationFrame_ != 0)
+        return circles;
+    const auto scene = frame();
+    if (!scene)
+        return circles;
+    const QVector3D xAxis = scene->worldToView.mapVector(QVector3D(1, 0, 0));
+    const QPointF origin = projectedPoint(*scene, QVector3D(0, 0, 0));
+    for (int i = 1; i <= previewCount_; ++i) {
+        const double radius = 30.0 * i / previewCount_;
+        const double offset = av_ * radius;
+        const QPointF center = origin - QPointF(xAxis.x(), -xAxis.y()) * offset;
+        circles.append({center, radius});
+    }
+    return circles;
+}
+
 void SpaceView::paintEvent(QPaintEvent *)
 {
     const auto scene = frame();
@@ -360,16 +384,10 @@ void SpaceView::paintEvent(QPaintEvent *)
     }
 
     if (phase_ == RunPhase::Stopped && simulationFrame_ == 0) {
-        const QVector3D xAxis = scene->worldToView.mapVector(QVector3D(1, 0, 0));
-        const QPointF origin = projectedPoint(*scene, QVector3D(0, 0, 0));
         painter.setBrush(Qt::NoBrush);
         painter.setPen(QPen(QColor(64, 224, 208, 166), 1.0));
-        for (int i = 1; i <= previewCount_; ++i) {
-            const double radius = 30.0 * i / previewCount_;
-            const double offset = av_ * radius;
-            const QPointF circleCenter = origin - QPointF(xAxis.x(), -xAxis.y()) * offset;
-            painter.drawEllipse(circleCenter, radius, radius);
-        }
+        for (const auto &circle : previewCircles())
+            painter.drawEllipse(circle.center, circle.radius, circle.radius);
         painter.setPen(Qt::NoPen);
     }
 
