@@ -53,6 +53,7 @@ public:
     bool complementaryDisplayEnabled() const { return complementaryDisplayEnabled_; }
     void setComplementaryDisplayEnabled(bool enabled);
     int chosenColorIndex() const { return chosenColorIndex_; }
+    RunPhase phase() const { return phase_; }
     int complementaryColorIndex() const;
     QColor chosenColor() const;
     QColor complementaryColor() const;
