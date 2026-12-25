@@ -38,3 +38,17 @@ after = [2, "epic-run-control"]
 hitl = false
 risk = "medium"
 refine = true
+
+[[entry]]
+id = 4
+type = "story"
+title = "Hold the t = 10 endpoint"
+description = "Reaching t = 10 stops the run and holds the frozen jelenpont and léthullámok at t = 10 instead of resetting to t = 0, adapting the built run-movement and pause stories. The viewer inspects the held state, changes AV there, and leaves it by Stop or a new run."
+verify = "Run to t = 10 in both timing modes; verify the frozen frame, camera and zoom, AV recalculation at unchanged t = 10, Stop reset and a new run from the held endpoint."
+covers = ["REQ-12", "REQ-13", "REQ-15", "REQ-16", "REQ-17", "REQ-22", "REQ-24", "REQ-32", "REQ-34", "REQ-35", "REQ-36", "REQ-37", "REQ-38", "REQ-41", "REQ-44", "REQ-46"]
+invariants = ["INV-4", "INV-5"]
+context = ["_bmad-output/program-chaos-simulation/tickets/initiative-chaos-simulation/ux-source-preview.md", "_bmad-output/program-chaos-simulation/tickets/initiative-chaos-simulation/ux-source-preview-states.svg", "_bmad-output/program-chaos-simulation/tickets/initiative-chaos-simulation/arch-epic-source-preview/arch-epic-source-preview.md"]
+after = [3, "epic-run-control"]
+hitl = false
+risk = "medium"
+refine = true

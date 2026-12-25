@@ -29,6 +29,7 @@ struct SimulationGeometry
 SimulationGeometry simulationGeometry(qint64 frame, double av);
 
 enum class FrameHandling { Drop, Slowdown };
+enum class RunPhase { Stopped, Running, Paused };
 FrameHandling readFrameHandling(const QString &path);
 int readPreviewCount(const QString &path);
 
@@ -53,21 +54,28 @@ class EmissionClock : public QObject
 
 public:
     EmissionClock(SpaceView &view, FrameHandling handling);
-    bool isRunning() const { return running_; }
-    void play();
+    RunPhase phase() const { return phase_; }
+    bool isRunning() const { return phase_ == RunPhase::Running; }
+    bool isPaused() const { return phase_ == RunPhase::Paused; }
+    void toggle();
     void stop();
 
 signals:
-    void runningChanged(bool running);
+    void phaseChanged(RunPhase phase);
 
 private:
+    void start();
+    void pause();
+    void resume();
     void reset();
     void schedule();
+    std::chrono::nanoseconds elapsedSinceStart() const;
 
     SpaceView &view_;
     FrameHandling handling_;
-    bool running_ = false;
+    RunPhase phase_ = RunPhase::Stopped;
     QElapsedTimer elapsed_;
+    std::chrono::nanoseconds accumulated_{0};
     QChronoTimer timer_;
     FrameSchedule frames_;
 };

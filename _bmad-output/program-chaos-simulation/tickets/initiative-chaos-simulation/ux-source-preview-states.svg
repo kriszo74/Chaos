@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<!-- Model: GPT-6.1 Terra (openai/gpt-6.1-terra). -->
+<!-- Model: DeepSeek V4.1 Flash 1214 (opencode-go/deepseek-v4.1-flash). -->
 <svg xmlns="http://www.w3.org/2000/svg" width="1440" height="870" viewBox="0 0 1440 870" font-family="system-ui, -apple-system, 'Segoe UI', Arial, sans-serif">
   <style>
     .card { fill: #111827; stroke: #26324A; stroke-width: 1; }
@@ -23,9 +23,10 @@
     .num { fill: #F2F5FA; font-size: 11px; text-anchor: end; }
   </style>
   <defs>
-    <clipPath id="vp1"><rect x="56" y="154" width="408" height="250" rx="8"/></clipPath>
-    <clipPath id="vp2"><rect x="516" y="154" width="408" height="250" rx="8"/></clipPath>
-    <clipPath id="vp3"><rect x="976" y="154" width="408" height="250" rx="8"/></clipPath>
+    <clipPath id="vp1"><rect x="56" y="154" width="298" height="250" rx="8"/></clipPath>
+    <clipPath id="vp2"><rect x="406" y="154" width="298" height="250" rx="8"/></clipPath>
+    <clipPath id="vp3"><rect x="756" y="154" width="298" height="250" rx="8"/></clipPath>
+    <clipPath id="vp4"><rect x="1106" y="154" width="298" height="250" rx="8"/></clipPath>
     <g id="popupBase">
       <rect class="pn" width="256" height="100" rx="8"/>
       <text class="p11" x="12" y="19" font-weight="600">Forrás</text>
@@ -46,81 +47,108 @@
 
   <rect width="1440" height="870" fill="#0B1020"/>
   <text class="h1" x="40" y="48">Forrás-előnézet — UX state board</text>
-  <text class="sub" x="40" y="72">Companion to ux-source-preview.md · bar language from toolbar-example.jpg · model: GPT-6.1 Terra</text>
+  <text class="sub" x="40" y="72">Companion to ux-source-preview.md · bar language from toolbar-example.jpg · model: DeepSeek V4.1 Flash 1214</text>
 
   <!-- Card 1: Stopped -->
-  <rect class="card" x="40" y="100" width="440" height="380" rx="12"/>
+  <rect class="card" x="40" y="100" width="330" height="380" rx="12"/>
   <text class="ct" x="56" y="128">Stopped · t = 0</text>
-  <rect class="vp" x="56" y="154" width="408" height="250" rx="8"/>
+  <rect class="vp" x="56" y="154" width="298" height="250" rx="8"/>
   <g clip-path="url(#vp1)">
     <text class="vl" x="68" y="174">preview visible · popup fixed above source</text>
     <!-- preview circles (enlarged in this board) -->
-    <circle class="ring" cx="166" cy="304" r="4.5" stroke-opacity=".75"/>
-    <circle class="ring" cx="166" cy="304" r="8" stroke-opacity=".7"/>
-    <circle class="ring" cx="166" cy="304" r="11.5" stroke-opacity=".65"/>
-    <circle class="ring" cx="166" cy="304" r="14.5" stroke-opacity=".6"/>
-    <circle class="pt" cx="166" cy="304" r="3"/>
+    <circle class="ring" cx="205" cy="304" r="4.5" stroke-opacity=".75"/>
+    <circle class="ring" cx="205" cy="304" r="8" stroke-opacity=".7"/>
+    <circle class="ring" cx="205" cy="304" r="11.5" stroke-opacity=".65"/>
+    <circle class="ring" cx="205" cy="304" r="14.5" stroke-opacity=".6"/>
+    <circle class="pt" cx="205" cy="304" r="3"/>
     <!-- popup -->
-    <use href="#popupBase" x="64" y="180"/>
-    <circle cx="108" cy="238" r="7" fill="#40E0D0"/>
-    <text class="num" x="238" y="62" transform="translate(64,180)">0.00</text>
+    <use href="#popupBase" x="77" y="180"/>
+    <circle cx="121" cy="238" r="7" fill="#40E0D0"/>
+    <text class="num" x="238" y="62" transform="translate(77,180)">0.00</text>
     <!-- control bar -->
-    <use href="#barBase" x="214" y="342"/>
-    <polygon class="ic" points="233,359 247,367 233,375"/>
-    <rect class="ic" x="1" y="1" width="38" height="38" rx="4" transform="translate(261,347)"/>
-    <rect class="ic" x="13" y="13" width="14" height="14" transform="translate(261,347)"/>
+    <use href="#barBase" x="159" y="342"/>
+    <polygon class="ic" points="178,359 192,367 178,375"/>
+    <rect class="ic" x="1" y="1" width="38" height="38" rx="4" transform="translate(206,347)"/>
+    <rect class="ic" x="13" y="13" width="14" height="14" transform="translate(206,347)"/>
   </g>
-  <text class="cc" x="56" y="430"><tspan fill="#F2F5FA" font-weight="700">STOPPED · t = 0</tspan> · play icon on toggle (unoutlined) · Stop outlined</text>
-  <text class="cc" x="56" y="450">3–5 preview circles visible · popup keeps position except resize</text>
+  <text class="cc" x="56" y="430"><tspan fill="#F2F5FA" font-weight="700">STOPPED · t = 0</tspan> · play icon · Stop outlined</text>
+  <text class="cc" x="56" y="448">preview circles visible · popup fixed except resize</text>
 
   <!-- Card 2: Running -->
-  <rect class="card" x="500" y="100" width="440" height="380" rx="12"/>
-  <text class="ct" x="516" y="128">Running</text>
-  <rect class="vp" x="516" y="154" width="408" height="250" rx="8"/>
+  <rect class="card" x="390" y="100" width="330" height="380" rx="12"/>
+  <text class="ct" x="406" y="128">Running</text>
+  <rect class="vp" x="406" y="154" width="298" height="250" rx="8"/>
   <g clip-path="url(#vp2)">
-    <text class="vl" x="528" y="174">source moves +x · preview hidden · popup fixed where opened</text>
-    <circle class="shell" cx="761" cy="304" r="10"/>
-    <circle class="shell" cx="755" cy="304" r="22"/>
-    <circle class="shell" cx="747" cy="304" r="38"/>
-    <circle class="shell" cx="738" cy="304" r="56"/>
-    <circle class="pt" cx="766" cy="304" r="3"/>
-    <use href="#popupBase" x="524" y="180"/>
-    <line class="fill" x1="44" y1="58" x2="57" y2="58" transform="translate(524,180)"/>
-    <circle cx="581" cy="238" r="7" fill="#40E0D0"/>
-    <rect x="705" y="225" width="62" height="26" fill="#0B1120"/>
-    <text class="num" x="762" y="242">0.50</text>
-    <use href="#barBase" x="674" y="342"/>
-    <rect class="ic" x="1" y="1" width="38" height="38" rx="4" transform="translate(679,347)"/>
-    <rect class="ic" x="13" y="12" width="4" height="16" transform="translate(679,347)"/>
-    <rect class="ic" x="21" y="12" width="4" height="16" transform="translate(679,347)"/>
-    <rect class="ic" x="13" y="13" width="14" height="14" transform="translate(721,347)"/>
+    <text class="vl" x="418" y="174">source moves +x · preview hidden · popup fixed</text>
+    <circle class="shell" cx="625" cy="304" r="10"/>
+    <circle class="shell" cx="619" cy="304" r="22"/>
+    <circle class="shell" cx="611" cy="304" r="38"/>
+    <circle class="shell" cx="602" cy="304" r="56"/>
+    <circle class="pt" cx="630" cy="304" r="3"/>
+    <use href="#popupBase" x="427" y="180"/>
+    <line class="fill" x1="44" y1="58" x2="57" y2="58" transform="translate(427,180)"/>
+    <circle cx="484" cy="238" r="7" fill="#40E0D0"/>
+    <rect x="608" y="225" width="62" height="26" fill="#0B1120"/>
+    <text class="num" x="665" y="242">0.50</text>
+    <use href="#barBase" x="509" y="342"/>
+    <rect class="ic" x="1" y="1" width="38" height="38" rx="4" transform="translate(514,347)"/>
+    <rect class="ic" x="13" y="12" width="4" height="16" transform="translate(514,347)"/>
+    <rect class="ic" x="21" y="12" width="4" height="16" transform="translate(514,347)"/>
+    <rect class="ic" x="13" y="13" width="14" height="14" transform="translate(556,347)"/>
   </g>
-  <text class="cc" x="516" y="430"><tspan fill="#F2F5FA" font-weight="700">RUNNING</tspan> · pause icon on outlined toggle · Stop unoutlined</text>
-  <text class="cc" x="516" y="450">preview hidden · AV change recalculates at unchanged t</text>
+  <text class="cc" x="406" y="428"><tspan fill="#F2F5FA" font-weight="700">RUNNING</tspan> · pause icon on outlined toggle</text>
+  <text class="cc" x="406" y="446">Stop unoutlined · preview hidden</text>
+  <text class="cc" x="406" y="464">AV change recalculates at unchanged t</text>
 
   <!-- Card 3: Paused -->
-  <rect class="card" x="960" y="100" width="440" height="380" rx="12"/>
-  <text class="ct" x="976" y="128">Paused (pillanatállj)</text>
-  <rect class="vp" x="976" y="154" width="408" height="250" rx="8"/>
+  <rect class="card" x="740" y="100" width="330" height="380" rx="12"/>
+  <text class="ct" x="756" y="128">Paused (pillanatállj)</text>
+  <rect class="vp" x="756" y="154" width="298" height="250" rx="8"/>
   <g clip-path="url(#vp3)">
-    <text class="vl" x="988" y="174">t, source and waves frozen · camera free · preview hidden</text>
-    <circle class="shell" cx="1201" cy="304" r="10"/>
-    <circle class="shell" cx="1195" cy="304" r="22"/>
-    <circle class="shell" cx="1187" cy="304" r="38"/>
-    <circle class="shell" cx="1178" cy="304" r="56"/>
-    <circle class="pt" cx="1206" cy="304" r="3"/>
-    <use href="#popupBase" x="984" y="180"/>
-    <line class="fill" x1="44" y1="58" x2="57" y2="58" transform="translate(984,180)"/>
-    <circle cx="1041" cy="238" r="7" fill="#40E0D0"/>
-    <rect x="1165" y="225" width="62" height="26" fill="#0B1120"/>
-    <text class="num" x="1222" y="242">0.50</text>
-    <use href="#barBase" x="1134" y="342"/>
-    <rect class="ic" x="1" y="1" width="38" height="38" rx="4" transform="translate(1139,347)"/>
-    <polygon class="ic" points="1153,359 1167,367 1153,375"/>
-    <rect class="ic" x="13" y="13" width="14" height="14" transform="translate(1181,347)"/>
+    <text class="vl" x="768" y="174">frozen t and waves · preview hidden · camera free</text>
+    <circle class="shell" cx="975" cy="304" r="10"/>
+    <circle class="shell" cx="969" cy="304" r="22"/>
+    <circle class="shell" cx="961" cy="304" r="38"/>
+    <circle class="shell" cx="952" cy="304" r="56"/>
+    <circle class="pt" cx="980" cy="304" r="3"/>
+    <use href="#popupBase" x="777" y="180"/>
+    <line class="fill" x1="44" y1="58" x2="57" y2="58" transform="translate(777,180)"/>
+    <circle cx="834" cy="238" r="7" fill="#40E0D0"/>
+    <rect x="958" y="225" width="62" height="26" fill="#0B1120"/>
+    <text class="num" x="1015" y="242">0.50</text>
+    <use href="#barBase" x="859" y="342"/>
+    <rect class="ic" x="1" y="1" width="38" height="38" rx="4" transform="translate(864,347)"/>
+    <polygon class="ic" points="878,359 892,367 878,375"/>
+    <rect class="ic" x="13" y="13" width="14" height="14" transform="translate(906,347)"/>
   </g>
-  <text class="cc" x="976" y="430"><tspan fill="#F2F5FA" font-weight="700">PAUSED (pillanatállj)</tspan> · play icon on outlined toggle · Stop unoutlined</text>
-  <text class="cc" x="976" y="450">frozen t · popup can be reopened · resume closes it without reset</text>
+  <text class="cc" x="756" y="428"><tspan fill="#F2F5FA" font-weight="700">PAUSED (pillanatállj)</tspan> · play icon · outlined toggle</text>
+  <text class="cc" x="756" y="446">Stop unoutlined · resume closes popup</text>
+  <text class="cc" x="756" y="464">frozen t · preview hidden</text>
+
+  <!-- Card 4: Held endpoint -->
+  <rect class="card" x="1090" y="100" width="330" height="380" rx="12"/>
+  <text class="ct" x="1106" y="128">Held endpoint · t = 10</text>
+  <rect class="vp" x="1106" y="154" width="298" height="250" rx="8"/>
+  <g clip-path="url(#vp4)">
+    <text class="vl" x="1118" y="174">t = 10 frozen · popup fixed · preview hidden</text>
+    <circle class="shell" cx="1311" cy="304" r="10"/>
+    <circle class="shell" cx="1305" cy="304" r="22"/>
+    <circle class="shell" cx="1297" cy="304" r="38"/>
+    <circle class="shell" cx="1288" cy="304" r="56"/>
+    <circle class="pt" cx="1316" cy="304" r="3"/>
+    <use href="#popupBase" x="1127" y="180"/>
+    <line class="fill" x1="44" y1="58" x2="57" y2="58" transform="translate(1127,180)"/>
+    <circle cx="1184" cy="238" r="7" fill="#40E0D0"/>
+    <rect x="1308" y="225" width="62" height="26" fill="#0B1120"/>
+    <text class="num" x="1365" y="242">0.50</text>
+    <use href="#barBase" x="1209" y="342"/>
+    <polygon class="ic" points="1228,359 1242,367 1228,375"/>
+    <rect class="ic" x="1" y="1" width="38" height="38" rx="4" transform="translate(1256,347)"/>
+    <rect class="ic" x="13" y="13" width="14" height="14" transform="translate(1256,347)"/>
+  </g>
+  <text class="cc" x="1106" y="428"><tspan fill="#F2F5FA" font-weight="700">HELD · t = 10</tspan> · play icon · Stop outlined</text>
+  <text class="cc" x="1106" y="446">Play = new run · AV recalculates at t = 10</text>
+  <text class="cc" x="1106" y="464">frozen scene · preview hidden · popup fixed</text>
 
   <!-- Panel A: hit target -->
   <rect class="card" x="40" y="500" width="330" height="310" rx="12"/>
@@ -130,9 +158,9 @@
   <circle class="pt" cx="205" cy="650" r="18"/>
   <path d="M246 604 L246 626 L252 620 L258 634 L264 631 L258 617 L266 617 Z" fill="#FFFFFF" stroke="#0B1020" stroke-width="1.2"/>
   <text class="cc" x="205" y="742" text-anchor="middle">invisible 24 × 24 logical-pixel hit target (6×)</text>
-  <text class="cc" x="60" y="764">cursor: pointing hand over the target in stopped / running / paused</text>
-  <text class="cc" x="60" y="784">click below Qt system drag threshold · reaching it orbits camera</text>
-  <text class="cc" x="60" y="804">target moves with the point · fixed screen pixels, no zoom scaling</text>
+  <text class="cc" x="60" y="762">pointing-hand cursor over target in all four states</text>
+  <text class="cc" x="60" y="780">click below Qt drag threshold · drag orbits camera</text>
+  <text class="cc" x="60" y="798">follows point · fixed px, no zoom · held clickable</text>
 
   <!-- Panel B: popup anatomy -->
   <rect class="card" x="390" y="500" width="460" height="310" rx="12"/>
@@ -140,11 +168,12 @@
   <use href="#popupBase" x="492" y="560"/>
   <circle cx="536" cy="618" r="7" fill="#40E0D0"/>
   <text class="num" x="730" y="622">0.00</text>
-  <text class="cc" x="410" y="700">1  Title “Forrás” + close × (24 × 24 hit, top-right)</text>
-  <text class="cc" x="410" y="722">2  AV slider: 0–5, step 0.05; drag applies immediately, live sync</text>
-  <text class="cc" x="410" y="744">3  Number field: ≥ 0 including &gt; 5; Enter applies; invalid restores</text>
-  <text class="cc" x="410" y="766">4  0 / 5 labels under slider; no Apply button; popup position fixed</text>
-  <text class="cc" x="410" y="788">× / Escape / outside click (incl. controls) / new run close it</text>
+  <text class="cc" x="410" y="696">1  Title “Forrás” + close × (24 × 24 hit, top-right)</text>
+  <text class="cc" x="410" y="716">2  AV slider: 0–5, step 0.05; drag applies immediately, live sync</text>
+  <text class="cc" x="410" y="736">3  Number field: ≥ 0 including &gt; 5; Enter applies; invalid restores</text>
+  <text class="cc" x="410" y="756">4  0 / 5 labels under slider; no Apply button; popup position fixed</text>
+  <text class="cc" x="410" y="776">× / Escape / outside click (incl. controls) / new run close it</text>
+  <text class="cc" x="410" y="796">t = 10 hold alone keeps it open and fixed · AV still applies at t = 10</text>
 
   <!-- Panel C: preview wave family -->
   <rect class="card" x="870" y="500" width="530" height="310" rx="12"/>
@@ -188,7 +217,7 @@
   <text class="p10" x="1330" y="722" text-anchor="middle">cone behind point</text>
   <text class="cc" x="890" y="764">N = 3–5 circles from src/config.toml (default 4) · 1 px #40E0D0 rings, 65% opacity</text>
   <text class="cc" x="890" y="784">drawn beneath the opaque 6 px point · axis follows projected +x</text>
-  <text class="cc" x="890" y="802">shown only at stopped t = 0 · hidden while running or paused</text>
+  <text class="cc" x="890" y="802">shown only at stopped t = 0 · hidden while running, paused, or held at t = 10</text>
 
   <text class="sub" x="40" y="842">Reference: toolbar-example.jpg — 92 × 50 px bar, 40 × 40 px buttons, 2 px white outlines, no fill. Companion document: ux-source-preview.md</text>
 </svg>

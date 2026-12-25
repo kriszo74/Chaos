@@ -14,7 +14,7 @@ int main(int argc, char *argv[])
     view.setMinimumSize(SpaceView::minimumPreviewViewSize());
     view.resize(960, 640);
     EmissionClock clock(view, readFrameHandling(CHAOS_CONFIG_PATH));
-    QObject::connect(&clock, &EmissionClock::runningChanged, &view, &SpaceView::setRunning);
+    QObject::connect(&clock, &EmissionClock::phaseChanged, &view, &SpaceView::setPhase);
     RunControls controls(view, clock);
     view.show();
     return app.exec();

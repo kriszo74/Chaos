@@ -106,9 +106,9 @@ EmissionClock::EmissionClock(SpaceView &view, FrameHandling handling)
     timer_.setTimerType(Qt::PreciseTimer);
     timer_.setSingleShot(true);
     timer_.callOnTimeout(this, [this] {
-        if (!running_)
+        if (phase_ != RunPhase::Running)
             return;
-        frames_.advance(elapsed_.durationElapsed());
+        frames_.advance(elapsedSinceStart());
         if (frames_.frame() == finalFrame) {
             reset();
             if (handling_ == FrameHandling::Drop)
@@ -125,23 +125,63 @@ EmissionClock::EmissionClock(SpaceView &view, FrameHandling handling)
     if (handling == FrameHandling::Slowdown) {
         // Wait for frame zero too. Extra paints while waiting cannot restart the timer.
         QObject::connect(&view, &SpaceView::framePainted, this, [this] {
-            if (running_ && !timer_.isActive())
+            if (phase_ == RunPhase::Running && !timer_.isActive())
                 schedule();
         });
     }
     view.setSimulationFrame(0);
 }
 
-void EmissionClock::play()
+std::chrono::nanoseconds EmissionClock::elapsedSinceStart() const
 {
-    if (running_)
-        return;
+    return accumulated_ + std::chrono::nanoseconds(elapsed_.nsecsElapsed());
+}
+
+void EmissionClock::toggle()
+{
+    switch (phase_) {
+    case RunPhase::Stopped:
+        start();
+        break;
+    case RunPhase::Running:
+        pause();
+        break;
+    case RunPhase::Paused:
+        resume();
+        break;
+    }
+}
+
+void EmissionClock::start()
+{
     timer_.stop();
     frames_ = FrameSchedule(handling_);
+    accumulated_ = 0ns;
     elapsed_.restart();
-    running_ = true;
+    phase_ = RunPhase::Running;
     view_.setSimulationFrame(0);
-    emit runningChanged(true);
+    emit phaseChanged(phase_);
+    if (handling_ == FrameHandling::Drop)
+        schedule();
+}
+
+void EmissionClock::pause()
+{
+    if (phase_ != RunPhase::Running)
+        return;
+    timer_.stop();
+    accumulated_ += std::chrono::nanoseconds(elapsed_.nsecsElapsed());
+    phase_ = RunPhase::Paused;
+    emit phaseChanged(phase_);
+}
+
+void EmissionClock::resume()
+{
+    if (phase_ != RunPhase::Paused)
+        return;
+    elapsed_.restart();
+    phase_ = RunPhase::Running;
+    emit phaseChanged(phase_);
     if (handling_ == FrameHandling::Drop)
         schedule();
 }
@@ -154,18 +194,20 @@ void EmissionClock::stop()
 void EmissionClock::reset()
 {
     timer_.stop();
-    const bool wasRunning = running_;
-    running_ = false;
+    const RunPhase previous = phase_;
+    phase_ = RunPhase::Stopped;
+    elapsed_.invalidate();
+    accumulated_ = 0ns;
     frames_ = FrameSchedule(handling_);
     view_.setSimulationFrame(0);
-    if (wasRunning)
-        emit runningChanged(false);
+    if (previous != RunPhase::Stopped)
+        emit phaseChanged(phase_);
 }
 
 void EmissionClock::schedule()
 {
-    if (!running_)
+    if (phase_ != RunPhase::Running)
         return;
-    timer_.setInterval(std::max(0ns, frames_.nextDeadline() - elapsed_.durationElapsed()));
+    timer_.setInterval(std::max(0ns, frames_.nextDeadline() - elapsedSinceStart()));
     timer_.start();
 }

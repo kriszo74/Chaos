@@ -160,10 +160,12 @@ void SpaceView::setAv(double value)
     update();
 }
 
-void SpaceView::setRunning(bool running)
+void SpaceView::setPhase(RunPhase phase)
 {
-    running_ = running;
-    if (running)
+    if (phase_ == phase)
+        return;
+    phase_ = phase;
+    if (phase != RunPhase::Stopped)
         popup_->hide();
     update();
 }
@@ -357,7 +359,7 @@ void SpaceView::paintEvent(QPaintEvent *)
         painter.drawEllipse(center, r, r);
     }
 
-    if (!running_ && simulationFrame_ == 0) {
+    if (phase_ == RunPhase::Stopped && simulationFrame_ == 0) {
         const QVector3D xAxis = scene->worldToView.mapVector(QVector3D(1, 0, 0));
         const QPointF origin = projectedPoint(*scene, QVector3D(0, 0, 0));
         painter.setBrush(Qt::NoBrush);

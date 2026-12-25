@@ -1,6 +1,8 @@
 // Created by GPT-6.3 Astra.
 #pragma once
 
+#include "emission.h"
+
 #include <QColor>
 #include <QImage>
 #include <QList>
@@ -37,7 +39,7 @@ public:
     void setPreviewCount(int count);
     double av() const { return av_; }
     void setAv(double value);
-    void setRunning(bool running);
+    void setPhase(RunPhase phase);
 
 signals:
     void framePainted();
@@ -66,7 +68,7 @@ private:
     std::optional<QPointF> dragPosition_;
     QPointF pressPosition_;
     bool sourceClick_ = false;
-    bool running_ = false;
+    RunPhase phase_ = RunPhase::Stopped;
     int previewCount_ = 4;
     double av_ = 0;
     SourcePopup *popup_;

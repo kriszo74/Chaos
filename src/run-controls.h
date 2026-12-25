@@ -4,6 +4,7 @@
 #include <QWidget>
 
 class EmissionClock;
+enum class RunPhase;
 class QToolButton;
 
 class RunControls : public QWidget
@@ -16,7 +17,7 @@ protected:
 
 private:
     void reposition();
-    void updateState(bool running);
+    void updateState(RunPhase phase);
     QToolButton *play_;
     QToolButton *stop_;
 };

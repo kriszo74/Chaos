@@ -12,13 +12,24 @@
 namespace {
 constexpr int bottomMargin = 12;
 
+enum class IconKind { Play, Pause, Stop };
+
 class IconButton : public QToolButton
 {
 public:
-    explicit IconButton(bool play, QWidget *parent) : QToolButton(parent), play_(play)
+    explicit IconButton(IconKind icon, QWidget *parent) : QToolButton(parent), icon_(icon)
     {
         setFixedSize(40, 40);
         setFocusPolicy(Qt::NoFocus);
+        setCursor(Qt::PointingHandCursor);
+    }
+
+    void setIcon(IconKind icon)
+    {
+        if (icon_ == icon)
+            return;
+        icon_ = icon;
+        update();
     }
 
     void setSelected(bool selected) { selected_ = selected; update(); }
@@ -32,17 +43,25 @@ protected:
         painter.setBrush(Qt::NoBrush);
         if (selected_)
             painter.drawRoundedRect(QRectF(1, 1, width() - 2, height() - 2), 4, 4);
-        if (play_) {
+        switch (icon_) {
+        case IconKind::Play: {
             QPolygonF triangle;
             triangle << QPointF(14, 12) << QPointF(28, 20) << QPointF(14, 28);
             painter.drawPolygon(triangle);
-        } else {
+            break;
+        }
+        case IconKind::Pause:
+            painter.drawRect(QRectF(13, 12, 4, 16));
+            painter.drawRect(QRectF(21, 12, 4, 16));
+            break;
+        case IconKind::Stop:
             painter.drawRect(QRectF(13, 13, 14, 14));
+            break;
         }
     }
 
 private:
-    bool play_;
+    IconKind icon_;
     bool selected_ = false;
 };
 }
@@ -54,21 +73,20 @@ RunControls::RunControls(QWidget &view, EmissionClock &clock) : QWidget(&view)
     auto *layout = new QHBoxLayout(this);
     layout->setContentsMargins(5, 5, 5, 5);
     layout->setSpacing(2);
-    play_ = new IconButton(true, this);
-    stop_ = new IconButton(false, this);
+    play_ = new IconButton(IconKind::Play, this);
+    stop_ = new IconButton(IconKind::Stop, this);
     play_->setObjectName("play");
     stop_->setObjectName("stop");
-    play_->setAccessibleName("Play");
     stop_->setAccessibleName("Stop");
     layout->addWidget(play_);
     layout->addWidget(stop_);
     adjustSize();
     view.setMinimumSize(view.minimumSize().expandedTo(QSize(width(), height() + bottomMargin)));
     view.installEventFilter(this);
-    connect(play_, &QToolButton::clicked, &clock, &EmissionClock::play);
+    connect(play_, &QToolButton::clicked, &clock, &EmissionClock::toggle);
     connect(stop_, &QToolButton::clicked, &clock, &EmissionClock::stop);
-    connect(&clock, &EmissionClock::runningChanged, this, &RunControls::updateState);
-    updateState(clock.isRunning());
+    connect(&clock, &EmissionClock::phaseChanged, this, &RunControls::updateState);
+    updateState(clock.phase());
     reposition();
     show();
 }
@@ -86,8 +104,14 @@ void RunControls::reposition()
          std::max(0, parentWidget()->height() - height() - bottomMargin));
 }
 
-void RunControls::updateState(bool running)
+void RunControls::updateState(RunPhase phase)
 {
-    static_cast<IconButton *>(play_)->setSelected(running);
-    static_cast<IconButton *>(stop_)->setSelected(!running);
+    auto *toggle = static_cast<IconButton *>(play_);
+    const bool running = phase == RunPhase::Running;
+    toggle->setIcon(running ? IconKind::Pause : IconKind::Play);
+    toggle->setSelected(phase != RunPhase::Stopped);
+    toggle->setAccessibleName(phase == RunPhase::Running ? "Pause"
+                             : phase == RunPhase::Paused ? "Resume"
+                                                         : "Play");
+    static_cast<IconButton *>(stop_)->setSelected(phase == RunPhase::Stopped);
 }

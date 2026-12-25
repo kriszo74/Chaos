@@ -184,6 +184,37 @@ QColor colorAtLogical(const QImage &image, const QPointF &logical, double scale)
 {
     return image.pixelColor(qRound(logical.x() * scale), qRound(logical.y() * scale));
 }
+
+bool hasWhiteNear(const QImage &image, const QPointF &logical, double scale, int radius = 1)
+{
+    const QPoint center(qRound(logical.x() * scale), qRound(logical.y() * scale));
+    for (int y = -radius; y <= radius; ++y) {
+        for (int x = -radius; x <= radius; ++x) {
+            const QPoint point = center + QPoint(x, y);
+            if (!image.rect().contains(point))
+                continue;
+            const QColor color = image.pixelColor(point);
+            if (color.red() > 235 && color.green() > 235 && color.blue() > 235)
+                return true;
+        }
+    }
+    return false;
+}
+
+QImage sceneRegion(const QImage &image, double scale, int excludedBottom)
+{
+    return image.copy(QRect(0, 0, image.width(),
+                            image.height() - qRound(excludedBottom * scale)));
+}
+
+QImage referenceScene(const QSize &size, qint64 frame, double av, double scale)
+{
+    SpaceView reference;
+    reference.resize(size);
+    reference.setSimulationFrame(frame);
+    reference.setAv(av);
+    return sceneRegion(reference.grab().toImage(), scale, 80);
+}
 } // namespace
 
 class SpaceViewTest : public QObject
@@ -452,8 +483,11 @@ private slots:
         auto *close = view.findChild<QToolButton *>("source-close");
         QTest::mouseClick(close, Qt::LeftButton);
         QVERIFY(!popup->isVisible());
-        view.setRunning(true);
-        QVERIFY(view.grab().toImage() != five);
+        view.setPhase(RunPhase::Running);
+        const QImage running = view.grab().toImage();
+        QVERIFY(running != five);
+        view.setPhase(RunPhase::Paused);
+        QCOMPARE(view.grab().toImage(), running);
     }
 
     void projectedMotion()
@@ -592,7 +626,7 @@ private slots:
             SpaceView view;
             view.resize(640, 480);
             EmissionClock clock(view, mode);
-            QObject::connect(&clock, &EmissionClock::runningChanged, &view, &SpaceView::setRunning);
+            QObject::connect(&clock, &EmissionClock::phaseChanged, &view, &SpaceView::setPhase);
             RunControls controls(view, clock);
             view.show();
             QVERIFY(QTest::qWaitForWindowExposed(&view));
@@ -803,7 +837,7 @@ private slots:
                 QTest::qSleep(55);
             });
             elapsed.start();
-            clock.play();
+            clock.toggle();
             view.show();
             QTRY_COMPARE(painted.size(), 4);
             if (mode == FrameHandling::Slowdown) {
@@ -867,7 +901,7 @@ private slots:
             SpaceView view;
             view.resize(320, 240);
             EmissionClock clock(view, mode);
-            QObject::connect(&clock, &EmissionClock::runningChanged, &view, &SpaceView::setRunning);
+            QObject::connect(&clock, &EmissionClock::phaseChanged, &view, &SpaceView::setPhase);
             RunControls controls(view, clock);
             const auto capture = [&](const char *state) {
                 const auto directory = qEnvironmentVariable("CHAOS_CAPTURE_DIR");
@@ -914,7 +948,9 @@ private slots:
             QCOMPARE(view.frame()->projection, adjusted.projection);
             checkIndicator(*play, true);
             checkIndicator(*stop, false);
-            checkUnfilled(playStopped, buttonImage(*play));
+            QCOMPARE(play->accessibleName(), QStringLiteral("Pause"));
+            const auto runningToggle = buttonImage(*play);
+            QVERIFY(runningToggle != playStopped);
             checkUnfilled(stopStopped, buttonImage(*stop));
             for (auto *button : {play, stop}) {
                 button->setFocusPolicy(Qt::StrongFocus);
@@ -922,7 +958,7 @@ private slots:
                 QTRY_VERIFY(button->hasFocus());
                 checkIndicator(*play, true);
                 checkIndicator(*stop, false);
-                checkUnfilled(playStopped, buttonImage(*play));
+                checkUnfilled(runningToggle, buttonImage(*play));
                 checkUnfilled(stopStopped, buttonImage(*stop));
             }
             play->setFocusPolicy(Qt::NoFocus);
@@ -931,13 +967,6 @@ private slots:
             QCOMPARE(view.frame()->worldToView, adjusted.worldToView);
             QTRY_VERIFY(view.simulationFrame() >= 30);
             capture("running");
-            const auto beforeDuplicate = view.simulationFrame();
-            const auto beforeDuplicateView = *view.frame();
-            QTest::mouseClick(play, Qt::LeftButton);
-            QVERIFY(clock.isRunning());
-            QVERIFY(view.simulationFrame() >= beforeDuplicate);
-            QCOMPARE(view.frame()->worldToView, beforeDuplicateView.worldToView);
-            QCOMPARE(view.frame()->projection, beforeDuplicateView.projection);
             auto *timer = clock.findChild<QChronoTimer *>();
             QVERIFY(timer && timer->isActive());
             const auto timerId = timer->id();
@@ -1067,6 +1096,356 @@ private slots:
             QTest::mouseClick(stop, Qt::LeftButton);
             QVERIFY(!clock.isRunning());
             QCOMPARE(view.simulationFrame(), 0);
+        }
+    }
+
+    void pauseAndResumeControls()
+    {
+        for (auto mode : {FrameHandling::Drop, FrameHandling::Slowdown}) {
+            SpaceView view;
+            view.resize(640, 480);
+            EmissionClock clock(view, mode);
+            QObject::connect(&clock, &EmissionClock::phaseChanged, &view, &SpaceView::setPhase);
+            RunControls controls(view, clock);
+            view.show();
+            QVERIFY(QTest::qWaitForWindowExposed(&view));
+            auto *toggle = controls.findChild<QToolButton *>("play");
+            auto *stop = controls.findChild<QToolButton *>("stop");
+            auto *popup = view.findChild<QWidget *>("source-popup");
+            QVERIFY(toggle && stop && popup);
+            QCOMPARE(clock.phase(), RunPhase::Stopped);
+            QCOMPARE(toggle->accessibleName(), QStringLiteral("Play"));
+            QCOMPARE(stop->accessibleName(), QStringLiteral("Stop"));
+            checkIndicator(*toggle, false);
+            checkIndicator(*stop, true);
+
+            const double dpr = view.devicePixelRatioF();
+            const QColor background = view.frame()->background;
+            view.setAv(0.5);
+            const QPointF origin(view.width() / 2.0, view.height() / 2.0);
+            QTest::mouseClick(&view, Qt::LeftButton, {}, origin.toPoint());
+            QVERIFY(popup->isVisible());
+
+            QTest::mouseClick(toggle, Qt::LeftButton);
+            QCOMPARE(clock.phase(), RunPhase::Running);
+            QVERIFY(!popup->isVisible());
+            QCOMPARE(view.simulationFrame(), 0);
+            QCOMPARE(toggle->accessibleName(), QStringLiteral("Pause"));
+            checkIndicator(*toggle, true);
+            checkIndicator(*stop, false);
+            const auto runningToggle = buttonImage(*toggle);
+            QVERIFY(hasWhiteNear(runningToggle, {13, 20}, dpr));
+            QVERIFY(hasWhiteNear(runningToggle, {17, 20}, dpr));
+            QVERIFY(hasWhiteNear(runningToggle, {21, 20}, dpr));
+            QVERIFY(hasWhiteNear(runningToggle, {25, 20}, dpr));
+            QVERIFY(!hasWhiteNear(runningToggle, {19, 20}, dpr, 0));
+            QVERIFY(maxGreenNear(view.grab().toImage(), previewTopPoint(view, 0.5), dpr) <= background.green() + 2);
+
+            QTRY_VERIFY(view.simulationFrame() >= 20);
+            const QPointF movingSource = projectLogical(view, view.frame()->pointPositionWorld);
+            QTest::mouseClick(&view, Qt::LeftButton, {}, movingSource.toPoint());
+            QVERIFY(popup->isVisible());
+            const QPoint popupPosition = popup->pos();
+            const qint64 openedFrame = view.simulationFrame();
+            QTRY_VERIFY(view.simulationFrame() > openedFrame + 1);
+            QCOMPARE(popup->pos(), popupPosition);
+            QVERIFY(popup->isVisible());
+            const QPointF laterSource = projectLogical(view, view.frame()->pointPositionWorld);
+            QTest::mouseClick(&view, Qt::LeftButton, {}, laterSource.toPoint());
+            QVERIFY(popup->isVisible());
+            QCOMPARE(popup->pos(), popupPosition);
+
+            QTest::mouseClick(toggle, Qt::LeftButton);
+            QCOMPARE(clock.phase(), RunPhase::Paused);
+            QVERIFY(!popup->isVisible());
+            QCOMPARE(toggle->accessibleName(), QStringLiteral("Resume"));
+            checkIndicator(*toggle, true);
+            checkIndicator(*stop, false);
+            const qint64 pausedFrame = view.simulationFrame();
+            QVERIFY(pausedFrame > 0);
+            const auto pausedImage = view.grab().toImage();
+            const auto pausedWorld = view.frame()->pointPositionWorld;
+            const auto pausedView = *view.frame();
+            const auto pausedToggle = buttonImage(*toggle);
+            QVERIFY(hasWhiteNear(pausedToggle, {14, 20}, dpr));
+            QVERIFY(!hasWhiteNear(pausedToggle, {21, 20}, dpr));
+
+            QTest::qWait(120);
+            view.repaint();
+            QCOMPARE(view.simulationFrame(), pausedFrame);
+            QCOMPARE(view.frame()->pointPositionWorld, pausedWorld);
+            QCOMPARE(view.grab().toImage(), pausedImage);
+
+            QTest::mousePress(&view, Qt::LeftButton, {}, {20, 20});
+            QTest::mouseMove(&view, {90, 55});
+            QTest::mouseRelease(&view, Qt::LeftButton, {}, {90, 55});
+            QVERIFY(view.frame()->worldToView != pausedView.worldToView);
+            QCOMPARE(view.simulationFrame(), pausedFrame);
+            QCOMPARE(clock.phase(), RunPhase::Paused);
+            const auto afterOrbit = *view.frame();
+            scroll(view, {0, 120});
+            QVERIFY(view.frame()->projection != pausedView.projection);
+            QCOMPARE(view.simulationFrame(), pausedFrame);
+            QCOMPARE(view.frame()->worldToView, afterOrbit.worldToView);
+            QVERIFY(view.grab().toImage() != pausedImage);
+
+            const QPointF frozenSource = projectLogical(view, view.frame()->pointPositionWorld);
+            QTest::mouseClick(&view, Qt::LeftButton, {}, frozenSource.toPoint());
+            QVERIFY(popup->isVisible());
+            const QPoint pausedPopupPosition = popup->pos();
+            QTest::mouseClick(&view, Qt::LeftButton, {}, frozenSource.toPoint());
+            QVERIFY(popup->isVisible());
+            QCOMPARE(popup->pos(), pausedPopupPosition);
+
+            const auto resumedView = *view.frame();
+            QTest::mouseClick(toggle, Qt::LeftButton);
+            QCOMPARE(clock.phase(), RunPhase::Running);
+            QVERIFY(!popup->isVisible());
+            QCOMPARE(toggle->accessibleName(), QStringLiteral("Pause"));
+            checkIndicator(*toggle, true);
+            checkIndicator(*stop, false);
+            QVERIFY(view.simulationFrame() >= pausedFrame);
+            QTRY_VERIFY(view.simulationFrame() > pausedFrame + 2);
+            QCOMPARE(view.frame()->worldToView, resumedView.worldToView);
+            QCOMPARE(view.frame()->projection, resumedView.projection);
+
+            QTest::mouseClick(toggle, Qt::LeftButton);
+            QCOMPARE(clock.phase(), RunPhase::Paused);
+            const auto secondPausedWorld = view.frame()->pointPositionWorld;
+            const QPointF secondSource = projectLogical(view, secondPausedWorld);
+            QTest::mouseClick(&view, Qt::LeftButton, {}, secondSource.toPoint());
+            QVERIFY(popup->isVisible());
+            const auto beforeStop = *view.frame();
+            QTest::mouseClick(stop, Qt::LeftButton);
+            QCOMPARE(clock.phase(), RunPhase::Stopped);
+            QVERIFY(!popup->isVisible());
+            QCOMPARE(view.simulationFrame(), 0);
+            QCOMPARE(view.av(), 0.5);
+            QCOMPARE(view.frame()->pointPositionWorld, QVector3D(0, 0, 0));
+            QCOMPARE(view.frame()->worldToView, beforeStop.worldToView);
+            QCOMPARE(view.frame()->projection, beforeStop.projection);
+            QCOMPARE(toggle->accessibleName(), QStringLiteral("Play"));
+            checkIndicator(*toggle, false);
+            checkIndicator(*stop, true);
+            QVERIFY(maxGreenNear(view.grab().toImage(), previewTopPoint(view, 0.5), dpr) > background.green() + 10);
+        }
+    }
+
+    void recalculateAvWhileRunningAndPaused()
+    {
+        for (auto mode : {FrameHandling::Drop, FrameHandling::Slowdown}) {
+            SpaceView view;
+            view.resize(960, 640);
+            EmissionClock clock(view, mode);
+            QObject::connect(&clock, &EmissionClock::phaseChanged, &view, &SpaceView::setPhase);
+            RunControls controls(view, clock);
+            view.show();
+            QVERIFY(QTest::qWaitForWindowExposed(&view));
+            auto *toggle = controls.findChild<QToolButton *>("play");
+            auto *stop = controls.findChild<QToolButton *>("stop");
+            auto *popup = view.findChild<QWidget *>("source-popup");
+            auto *field = view.findChild<QLineEdit *>("av-field");
+            auto *slider = view.findChild<QSlider *>("av-slider");
+            QVERIFY(toggle && stop && popup && field && slider);
+
+            const double dpr = view.devicePixelRatioF();
+            view.setAv(0.5);
+            QTest::mouseClick(toggle, Qt::LeftButton);
+            QCOMPARE(clock.phase(), RunPhase::Running);
+            QTRY_VERIFY(view.simulationFrame() >= 120);
+            const QPointF liveSource = projectLogical(view, view.frame()->pointPositionWorld);
+            QTest::mouseClick(&view, Qt::LeftButton, {}, liveSource.toPoint());
+            QVERIFY(popup->isVisible());
+            const qint64 runningFrame = view.simulationFrame();
+            const auto beforeChange = view.grab().toImage();
+            field->setText("2");
+            QTest::keyClick(field, Qt::Key_Return);
+            QCOMPARE(view.simulationFrame(), runningFrame);
+            QCOMPARE(clock.phase(), RunPhase::Running);
+            QCOMPARE(view.av(), 2.0);
+            QCOMPARE(field->text(), QStringLiteral("2"));
+            QCOMPARE(slider->value(), 40);
+            const double runningTime = runningFrame / double(framesPerSecond);
+            QVERIFY(near(view.frame()->pointPositionWorld.x(), float(2.0 * runningTime), 1e-4f));
+            const auto runningChanged = view.grab().toImage();
+            QVERIFY(runningChanged != beforeChange);
+            const QColor newPoint = colorAtLogical(runningChanged, projectLogical(view, view.frame()->pointPositionWorld), dpr);
+            QVERIFY(newPoint.green() > 200 && newPoint.blue() > 200 && newPoint.red() < 100);
+            const QColor oldPoint = colorAtLogical(runningChanged, projectLogical(view, QVector3D(float(0.5 * runningTime), 0, 0)), dpr);
+            QVERIFY(!(oldPoint.green() > 200 && oldPoint.blue() > 200 && oldPoint.red() < 100));
+            QVERIFY(popup->isVisible());
+            QTest::keyClick(popup, Qt::Key_Escape);
+            QVERIFY(!popup->isVisible());
+            QCOMPARE(view.simulationFrame(), runningFrame);
+            const auto runningClean = view.grab().toImage();
+            QCOMPARE(sceneRegion(runningClean, dpr, 80), referenceScene(view.size(), runningFrame, 2.0, dpr));
+
+            QTest::mouseClick(toggle, Qt::LeftButton);
+            QCOMPARE(clock.phase(), RunPhase::Paused);
+            const qint64 pausedFrame = view.simulationFrame();
+            QVERIFY(pausedFrame >= runningFrame);
+            const double pausedTime = pausedFrame / double(framesPerSecond);
+            QVERIFY(near(view.frame()->pointPositionWorld.x(), float(2.0 * pausedTime), 1e-4f));
+            QCOMPARE(sceneRegion(view.grab().toImage(), dpr, 80),
+                     referenceScene(view.size(), pausedFrame, 2.0, dpr));
+
+            const QPointF sourceTwo = projectLogical(view, view.frame()->pointPositionWorld);
+            QTest::mouseClick(&view, Qt::LeftButton, {}, sourceTwo.toPoint());
+            QVERIFY(popup->isVisible());
+            const QPoint pausedPopupPos = popup->pos();
+            slider->setValue(5);
+            QCOMPARE(view.av(), 0.25);
+            QCOMPARE(field->text(), QStringLiteral("0.25"));
+            QCOMPARE(slider->value(), 5);
+            QCOMPARE(clock.phase(), RunPhase::Paused);
+            QCOMPARE(view.simulationFrame(), pausedFrame);
+            QVERIFY(popup->isVisible());
+            QCOMPARE(popup->pos(), pausedPopupPos);
+            QVERIFY(near(view.frame()->pointPositionWorld.x(), float(0.25 * pausedTime), 1e-4f));
+            QTest::keyClick(popup, Qt::Key_Escape);
+            QVERIFY(!popup->isVisible());
+            QCOMPARE(sceneRegion(view.grab().toImage(), dpr, 80),
+                     referenceScene(view.size(), pausedFrame, 0.25, dpr));
+
+            const QPointF sourceQuarter = projectLogical(view, view.frame()->pointPositionWorld);
+            QTest::mouseClick(&view, Qt::LeftButton, {}, sourceQuarter.toPoint());
+            QVERIFY(popup->isVisible());
+            const QPoint secondPopupPos = popup->pos();
+            field->setText("1.5");
+            QTest::keyClick(field, Qt::Key_Return);
+            QCOMPARE(view.av(), 1.5);
+            QCOMPARE(field->text(), QStringLiteral("1.5"));
+            QCOMPARE(slider->value(), 30);
+            QCOMPARE(clock.phase(), RunPhase::Paused);
+            QCOMPARE(view.simulationFrame(), pausedFrame);
+            QVERIFY(popup->isVisible());
+            QCOMPARE(popup->pos(), secondPopupPos);
+            QVERIFY(near(view.frame()->pointPositionWorld.x(), float(1.5 * pausedTime), 1e-4f));
+            QTest::keyClick(popup, Qt::Key_Escape);
+            QVERIFY(!popup->isVisible());
+            QCOMPARE(sceneRegion(view.grab().toImage(), dpr, 80),
+                     referenceScene(view.size(), pausedFrame, 1.5, dpr));
+
+            const QPointF sourceOneHalf = projectLogical(view, view.frame()->pointPositionWorld);
+            QTest::mouseClick(&view, Qt::LeftButton, {}, sourceOneHalf.toPoint());
+            QVERIFY(popup->isVisible());
+            const QPoint thirdPopupPos = popup->pos();
+            slider->setValue(0);
+            QCOMPARE(view.av(), 0.0);
+            field->setText("7.25");
+            QTest::keyClick(field, Qt::Key_Return);
+            QCOMPARE(view.av(), 7.25);
+            slider->setValue(50);
+            QCOMPARE(view.av(), 2.5);
+            field->setText("0.5");
+            QTest::keyClick(field, Qt::Key_Return);
+            QCOMPARE(view.av(), 0.5);
+            QCOMPARE(field->text(), QStringLiteral("0.5"));
+            QCOMPARE(slider->value(), 10);
+            QCOMPARE(clock.phase(), RunPhase::Paused);
+            QCOMPARE(view.simulationFrame(), pausedFrame);
+            QVERIFY(popup->isVisible());
+            QCOMPARE(popup->pos(), thirdPopupPos);
+            QVERIFY(near(view.frame()->pointPositionWorld.x(), float(0.5 * pausedTime), 1e-4f));
+            QTest::keyClick(popup, Qt::Key_Escape);
+            QVERIFY(!popup->isVisible());
+            QCOMPARE(sceneRegion(view.grab().toImage(), dpr, 80),
+                     referenceScene(view.size(), pausedFrame, 0.5, dpr));
+
+            QTest::mouseClick(toggle, Qt::LeftButton);
+            QCOMPARE(clock.phase(), RunPhase::Running);
+            QVERIFY(view.simulationFrame() >= pausedFrame);
+            QTRY_VERIFY(view.simulationFrame() > pausedFrame + 2);
+            QTest::mouseClick(stop, Qt::LeftButton);
+            QCOMPARE(clock.phase(), RunPhase::Stopped);
+            QCOMPARE(view.simulationFrame(), 0);
+        }
+    }
+
+    void previewHiddenWhileRunningAndPausedAtZero()
+    {
+        for (auto mode : {FrameHandling::Drop, FrameHandling::Slowdown}) {
+            SpaceView view;
+            view.resize(500, 400);
+            EmissionClock clock(view, mode);
+            QObject::connect(&clock, &EmissionClock::phaseChanged, &view, &SpaceView::setPhase);
+            RunControls controls(view, clock);
+            view.show();
+            QVERIFY(QTest::qWaitForWindowExposed(&view));
+            auto *toggle = controls.findChild<QToolButton *>("play");
+            auto *stop = controls.findChild<QToolButton *>("stop");
+            auto *popup = view.findChild<QWidget *>("source-popup");
+            auto *field = view.findChild<QLineEdit *>("av-field");
+            auto *slider = view.findChild<QSlider *>("av-slider");
+            QVERIFY(toggle && stop && popup && field && slider);
+            const double dpr = view.devicePixelRatioF();
+            const QColor background = view.frame()->background;
+            const QPointF origin(view.width() / 2.0, view.height() / 2.0);
+            view.setAv(1.0);
+            const QImage stoppedPreview = view.grab().toImage();
+            QVERIFY(maxGreenNear(stoppedPreview, previewTopPoint(view, 1.0), dpr) > background.green() + 10);
+
+            clock.toggle();
+            QCOMPARE(clock.phase(), RunPhase::Running);
+            QCOMPARE(view.simulationFrame(), 0);
+            const QImage runningZero = view.grab().toImage();
+            QVERIFY(maxGreenNear(runningZero, previewTopPoint(view, 1.0), dpr) <= background.green() + 2);
+            QTest::mouseClick(&view, Qt::LeftButton, {}, origin.toPoint());
+            QVERIFY(popup->isVisible());
+            const QPoint runningPopupPos = popup->pos();
+            field->setText("0.5");
+            QTest::keyClick(field, Qt::Key_Return);
+            QCOMPARE(view.av(), 0.5);
+            QCOMPARE(clock.phase(), RunPhase::Running);
+            QCOMPARE(view.simulationFrame(), 0);
+            QVERIFY(popup->isVisible());
+            QCOMPARE(popup->pos(), runningPopupPos);
+            QCOMPARE(view.frame()->pointPositionWorld, QVector3D(0, 0, 0));
+            QVERIFY(simulationGeometry(view.simulationFrame(), view.av()).waves.empty());
+            QTest::keyClick(popup, Qt::Key_Escape);
+            QVERIFY(!popup->isVisible());
+            QCOMPARE(view.simulationFrame(), 0);
+            QCOMPARE(view.grab().toImage(), runningZero);
+
+            clock.toggle();
+            QCOMPARE(clock.phase(), RunPhase::Paused);
+            QCOMPARE(view.simulationFrame(), 0);
+            const QImage pausedZero = view.grab().toImage();
+            QVERIFY(maxGreenNear(pausedZero, previewTopPoint(view, 0.5), dpr) <= background.green() + 2);
+            QTest::mouseClick(&view, Qt::LeftButton, {}, origin.toPoint());
+            QVERIFY(popup->isVisible());
+            const QPoint pausedPopupPos = popup->pos();
+            slider->setValue(40);
+            QCOMPARE(view.av(), 2.0);
+            field->setText("7.25");
+            QTest::keyClick(field, Qt::Key_Return);
+            QCOMPARE(view.av(), 7.25);
+            QCOMPARE(field->text(), QStringLiteral("7.25"));
+            QCOMPARE(slider->value(), 100);
+            field->setText("1.25");
+            QTest::keyClick(field, Qt::Key_Return);
+            QCOMPARE(view.av(), 1.25);
+            QCOMPARE(field->text(), QStringLiteral("1.25"));
+            QCOMPARE(slider->value(), 25);
+            QCOMPARE(clock.phase(), RunPhase::Paused);
+            QCOMPARE(view.simulationFrame(), 0);
+            QVERIFY(popup->isVisible());
+            QCOMPARE(popup->pos(), pausedPopupPos);
+            QCOMPARE(view.frame()->pointPositionWorld, QVector3D(0, 0, 0));
+            QVERIFY(simulationGeometry(view.simulationFrame(), view.av()).waves.empty());
+            QTest::keyClick(popup, Qt::Key_Escape);
+            QVERIFY(!popup->isVisible());
+            QCOMPARE(view.simulationFrame(), 0);
+            QCOMPARE(view.grab().toImage(), pausedZero);
+            QVERIFY(maxGreenNear(pausedZero, previewTopPoint(view, 1.25), dpr) <= background.green() + 2);
+
+            QTest::mouseClick(stop, Qt::LeftButton);
+            QCOMPARE(clock.phase(), RunPhase::Stopped);
+            QVERIFY(!popup->isVisible());
+            QCOMPARE(view.simulationFrame(), 0);
+            QCOMPARE(view.av(), 1.25);
+            QCOMPARE(toggle->accessibleName(), QStringLiteral("Play"));
+            QVERIFY(maxGreenNear(view.grab().toImage(), previewTopPoint(view, 1.25), dpr) > background.green() + 10);
         }
     }
 
