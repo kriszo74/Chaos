@@ -1,5 +1,6 @@
 // Created by GPT-6.3 Astra.
 #include "emission.h"
+#include "colors.h"
 #include "space-view.h"
 
 #include <QFile>
@@ -10,21 +11,35 @@
 using namespace std::chrono;
 using FrameDuration = duration<qint64, std::ratio<1, framesPerSecond>>;
 
-SimulationGeometry simulationGeometry(qint64 frame, double av)
+SimulationGeometry simulationGeometry(qint64 frame, double av, int resolution)
 {
     const qint64 bounded = std::clamp<qint64>(frame, 0, finalFrame);
+    const int level = resolution >= 1 ? resolution : 1;
     const double time = double(bounded) / framesPerSecond;
     SimulationGeometry geometry;
     geometry.sourceX = av * time;
-    const qint64 emitted = bounded / framesPerSecond;
+    const qint64 emitted = (qint64(level) * bounded + framesPerSecond - 1) / framesPerSecond;
     geometry.waves.reserve(static_cast<std::size_t>(emitted));
-    for (qint64 emission = 0; emission <= emitted; ++emission) {
-        const double radius = time - double(emission);
+    for (qint64 emission = 0; emission < emitted; ++emission) {
+        const double emissionTime = double(emission) / double(level);
+        const double radius = time - emissionTime;
         if (radius <= 0.0)
             continue;
-        geometry.waves.push_back({emission, av * double(emission), radius});
+        geometry.waves.push_back({emission, av * emissionTime, radius, level, emissionTime});
     }
     return geometry;
+}
+
+ImpulseRendering impulseRendering(const WaveGeometry &wave, bool alternatingEnabled, int chosenColorIndex)
+{
+    const int level = wave.resolution >= 1 ? wave.resolution : 1;
+    const qint64 impulse = wave.emission / level;
+    const bool visibleImpulse = impulse % 2 == 0;
+    const bool sharedBoundary = wave.emission % level == 0;
+    if (alternatingEnabled && !visibleImpulse && !sharedBoundary)
+        return {};
+    // Complementary display is disabled: every rendered sphere uses the chosen color.
+    return {true, Colors::chosenColor(chosenColorIndex)};
 }
 
 FrameHandling readFrameHandling(const QString &path)
@@ -79,6 +94,81 @@ int readPreviewCount(const QString &path)
             return 4;
     }
     return file.error() == QFile::NoError ? count : 4;
+}
+
+int readResolution(const QString &path)
+{
+    QFile file(path);
+    if (!file.open(QIODevice::ReadOnly | QIODevice::Text))
+        return 1;
+    bool found = false;
+    int resolution = 1;
+    while (!file.atEnd()) {
+        const auto line = file.readLine().split('#').first().trimmed();
+        if (line.isEmpty())
+            continue;
+        const auto parts = line.split('=');
+        if (parts.size() != 2)
+            continue;
+        const auto key = parts.first().trimmed();
+        if (key != "resolution" && key != "\"resolution\"" && key != "'resolution'")
+            continue;
+        if (found)
+            return 1;
+        found = true;
+        const QString value = QString::fromUtf8(parts.last().trimmed());
+        static const QRegularExpression integer(QStringLiteral("^[+-]?(?:0|[1-9][0-9]*)$"));
+        bool ok = false;
+        resolution = value.toInt(&ok);
+        if (!ok || !integer.match(value).hasMatch() ||
+            (resolution != 2 && resolution != 5 && resolution != 10))
+            return 1;
+    }
+    return file.error() == QFile::NoError ? resolution : 1;
+}
+
+bool readAlternatingSettings(const QString &path)
+{
+    QFile file(path);
+    if (!file.open(QIODevice::ReadOnly | QIODevice::Text))
+        return false;
+    bool foundAlternating = false;
+    bool foundVisible = false;
+    bool foundImperceptible = false;
+    static const QRegularExpression integer(QStringLiteral("^[+-]?(?:0|[1-9][0-9]*)$"));
+    while (!file.atEnd()) {
+        const auto line = file.readLine().split('#').first().trimmed();
+        if (line.isEmpty())
+            continue;
+        const auto parts = line.split('=');
+        if (parts.size() != 2)
+            continue;
+        const auto key = parts.first().trimmed();
+        const QString value = QString::fromUtf8(parts.last().trimmed());
+        if (key == "alternating_existence" || key == "\"alternating_existence\"" ||
+            key == "'alternating_existence'") {
+            if (foundAlternating || value != "true")
+                return false;
+            foundAlternating = true;
+        } else if (key == "visible_phase_duration" || key == "\"visible_phase_duration\"" ||
+                   key == "'visible_phase_duration'") {
+            bool ok = false;
+            const int duration = value.toInt(&ok);
+            if (foundVisible || !ok || !integer.match(value).hasMatch() || duration != 1)
+                return false;
+            foundVisible = true;
+        } else if (key == "imperceptible_phase_duration" ||
+                   key == "\"imperceptible_phase_duration\"" ||
+                   key == "'imperceptible_phase_duration'") {
+            bool ok = false;
+            const int duration = value.toInt(&ok);
+            if (foundImperceptible || !ok || !integer.match(value).hasMatch() || duration != 1)
+                return false;
+            foundImperceptible = true;
+        }
+    }
+    return foundAlternating && foundVisible && foundImperceptible &&
+           file.error() == QFile::NoError;
 }
 
 nanoseconds FrameSchedule::nextDeadline() const

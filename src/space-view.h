@@ -46,10 +46,15 @@ public:
     void setPreviewCount(int count);
     double av() const { return av_; }
     void setAv(double value);
+    int resolution() const { return resolution_; }
+    void setResolution(int resolution);
+    bool alternatingEnabled() const { return alternatingEnabled_; }
+    void setAlternatingEnabled(bool enabled);
     int chosenColorIndex() const { return chosenColorIndex_; }
     int complementaryColorIndex() const;
     QColor chosenColor() const;
     QColor complementaryColor() const;
+    QColor jelenpontColor() const;
     void setChosenColorIndex(int index);
     void selectColor(int index) { setChosenColorIndex(index); }
     void setPhase(RunPhase phase);
@@ -86,6 +91,8 @@ private:
     RunPhase phase_ = RunPhase::Stopped;
     int previewCount_ = 4;
     double av_ = 0;
+    int resolution_ = 1;
+    bool alternatingEnabled_ = false;
     int chosenColorIndex_ = 0;
     SourcePopup *popup_;
     double log2Zoom_ = 0.0;
@@ -93,5 +100,6 @@ private:
     QQuaternion shadingOrientation_;
     double shadingAv_ = 0.0;
     QColor shadingColor_;
+    QColor shadingComplementaryColor_;
     QList<ShellShading> shellShadings_;
 };

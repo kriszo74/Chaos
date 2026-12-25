@@ -14,6 +14,8 @@ int main(int argc, char *argv[])
     QApplication app(argc, argv);
     SpaceView view;
     view.setPreviewCount(readPreviewCount(CHAOS_CONFIG_PATH));
+    view.setResolution(readResolution(CHAOS_CONFIG_PATH));
+    view.setAlternatingEnabled(readAlternatingSettings(CHAOS_CONFIG_PATH));
     view.setWindowTitle("Chaos");
     view.setMinimumSize(SpaceView::minimumPreviewViewSize());
     view.resize(960, 640);

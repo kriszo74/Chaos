@@ -5,3 +5,11 @@
 frame_handling = "drop"
 # Number of miniature preview circles (3–5; default 4).
 preview_count = 4
+# Global resolution level: number of impulse spheres emitted per simulation time
+# unit (offered levels 2, 5 or 10; missing/invalid defaults to baseline 1).
+resolution = 2
+# Alternating existence uses fixed 1/1 visible and imperceptible phase durations.
+# Missing/invalid enabled or non-1 durations disable alternating existence.
+alternating_existence = true
+visible_phase_duration = 1
+imperceptible_phase_duration = 1

@@ -414,6 +414,33 @@ QColor SpaceView::complementaryColor() const
     return Colors::complementaryColor(chosenColorIndex_);
 }
 
+QColor SpaceView::jelenpontColor() const
+{
+    if (!alternatingEnabled_)
+        return chosenColor();
+    const qint64 bounded = std::clamp<qint64>(simulationFrame_, 0, finalFrame);
+    const qint64 impulse = bounded / framesPerSecond;
+    return impulse % 2 == 0 ? chosenColor() : complementaryColor();
+}
+
+void SpaceView::setResolution(int resolution)
+{
+    const bool offered = resolution == 1 || resolution == 2 || resolution == 5 || resolution == 10;
+    const int normalized = offered ? resolution : 1;
+    if (resolution_ == normalized)
+        return;
+    resolution_ = normalized;
+    update();
+}
+
+void SpaceView::setAlternatingEnabled(bool enabled)
+{
+    if (alternatingEnabled_ == enabled)
+        return;
+    alternatingEnabled_ = enabled;
+    update();
+}
+
 void SpaceView::setChosenColorIndex(int index)
 {
     const int normalized = Colors::normalizeIndex(index);
@@ -566,7 +593,7 @@ std::optional<SpaceFrame> SpaceView::frame() const
     const float halfWidth = 0.5f * width() / pixelsPerUnit;
     const float halfHeight = 0.5f * height() / pixelsPerUnit;
     scene.projection.ortho(-halfWidth, halfWidth, -halfHeight, halfHeight, 0.0f, 20.0f);
-    const auto geometry = simulationGeometry(simulationFrame_, av_);
+    const auto geometry = simulationGeometry(simulationFrame_, av_, resolution_);
     scene.pointPositionWorld = QVector3D(static_cast<float>(geometry.sourceX), 0.0f, 0.0f);
     return scene;
 }
@@ -609,29 +636,36 @@ void SpaceView::paintEvent(QPaintEvent *)
     painter.setPen(Qt::NoPen);
 
     const QColor chosen = chosenColor();
+    const QColor complementary = complementaryColor();
+    const QColor pointColor = jelenpontColor();
     const double scale = devicePixelRatioF();
-    const auto geometry = simulationGeometry(simulationFrame_, av_);
+    const auto geometry = simulationGeometry(simulationFrame_, av_, resolution_);
     const double logicalPixelsPerWorld = 60.0 * std::exp2(log2Zoom_) / scale;
 
-    if (shadingOrientation_ != orientation_ || shadingAv_ != av_ || shadingColor_ != chosen) {
+    if (shadingOrientation_ != orientation_ || shadingAv_ != av_ ||
+        shadingColor_ != chosen || shadingComplementaryColor_ != complementary) {
         shellShadings_.clear();
         shadingOrientation_ = orientation_;
         shadingAv_ = av_;
         shadingColor_ = chosen;
+        shadingComplementaryColor_ = complementary;
     }
-    auto shadingFor = [&](const QVector3D &light) {
+    auto shadingFor = [&](const QVector3D &light, const QColor &color) {
         for (const auto &entry : shellShadings_) {
-            if (entry.light == light && entry.color == chosen)
+            if (entry.light == light && entry.color == color)
                 return entry.image;
         }
-        QColor shell = chosen;
+        QColor shell = color;
         shell.setAlphaF(0.2);
         const QImage image = litHemisphere(light, shell);
-        shellShadings_.append({light, chosen, image});
+        shellShadings_.append({light, color, image});
         return image;
     };
 
     for (auto it = geometry.waves.crbegin(); it != geometry.waves.crend(); ++it) {
+        const ImpulseRendering rendering = impulseRendering(*it, alternatingEnabled_, chosenColorIndex_);
+        if (!rendering.rendered)
+            continue;
         const double r = it->radius * logicalPixelsPerWorld;
         if (r <= 0)
             continue;
@@ -644,7 +678,7 @@ void SpaceView::paintEvent(QPaintEvent *)
         if (!coversView && !QRectF(center.x() - r, center.y() - r, 2 * r, 2 * r).intersects(rect()))
             continue;
         const QVector3D light = scene->worldToView.mapVector(scene->lightPositionWorld - centerWorld).normalized();
-        const QImage shellSurface = shadingFor(light);
+        const QImage shellSurface = shadingFor(light, rendering.color);
         QTransform placement;
         placement.translate(center.x(), center.y());
         placement.scale(r / surfaceRadius, r / surfaceRadius);
@@ -677,8 +711,8 @@ void SpaceView::paintEvent(QPaintEvent *)
     const QVector3D light = scene->worldToView.mapVector(toLight).normalized();
     const QPointF focus = source + QPointF(light.x(), -light.y()) * (0.4 * pointRadius);
     QRadialGradient surface(source, pointRadius, focus);
-    surface.setColorAt(0.5, chosen);
-    surface.setColorAt(1, chosen.darker(165));
+    surface.setColorAt(0.5, pointColor);
+    surface.setColorAt(1, pointColor.darker(165));
     painter.setBrush(surface);
     painter.drawEllipse(source, pointRadius, pointRadius);
     painter.end();
