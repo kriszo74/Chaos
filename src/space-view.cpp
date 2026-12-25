@@ -168,9 +168,19 @@ void SpaceView::setRunning(bool running)
     update();
 }
 
+QPointF SpaceView::projectedPoint(const SpaceFrame &scene, const QVector3D &world) const
+{
+    const QVector3D ndc = (scene.projection * scene.worldToView).map(world);
+    return QPointF((1.0 + ndc.x()) * width() / 2.0,
+                   (1.0 - ndc.y()) * height() / 2.0);
+}
+
 QPointF SpaceView::sourcePosition() const
 {
-    return QPointF(width() / 2.0, height() / 2.0);
+    const auto scene = frame();
+    if (!scene)
+        return QPointF(width() / 2.0, height() / 2.0);
+    return projectedPoint(*scene, scene->pointPositionWorld);
 }
 
 bool SpaceView::sourceContains(const QPointF &position) const
@@ -183,10 +193,13 @@ void SpaceView::clampPopup()
     const int maxX = std::max(8, width() - popup_->width() - 8);
     const int maxY = std::max(8, height() - popup_->height() - 8);
     const QPoint current(std::clamp(popup_->x(), 8, maxX), std::clamp(popup_->y(), 8, maxY));
-    QList<QRect> obstacles{QRect(qRound(sourcePosition().x()) - 12,
-                                qRound(sourcePosition().y()) - 12, 24, 24)};
-    if (const auto *controls = findChild<QWidget *>("run-controls"))
-        obstacles.append(controls->geometry());
+    const QRect sourceObstacle(qRound(sourcePosition().x()) - 12,
+                               qRound(sourcePosition().y()) - 12, 24, 24);
+    const auto *controls = findChild<QWidget *>("run-controls");
+    const QRect controlsObstacle = controls ? controls->geometry() : QRect();
+    QList<QRect> obstacles{sourceObstacle};
+    if (controls)
+        obstacles.append(controlsObstacle);
 
     QList<int> xs{current.x(), 8, maxX};
     QList<int> ys{current.y(), 8, maxY};
@@ -198,21 +211,34 @@ void SpaceView::clampPopup()
     }
     QPoint best = current;
     qint64 bestDistance = std::numeric_limits<qint64>::max();
+    QPoint controlsFallback = current;
+    qint64 controlsFallbackDistance = std::numeric_limits<qint64>::max();
     for (int x : xs) {
         for (int y : ys) {
             const QRect candidate(QPoint(x, y), popup_->size());
-            if (std::any_of(obstacles.cbegin(), obstacles.cend(),
-                            [&](const QRect &obstacle) { return candidate.intersects(obstacle); }))
+            if (controls && candidate.intersects(controlsObstacle))
                 continue;
             const qint64 dx = qint64(x) - current.x();
             const qint64 dy = qint64(y) - current.y();
             const qint64 distance = dx * dx + dy * dy;
+            if (distance < controlsFallbackDistance) {
+                controlsFallback = QPoint(x, y);
+                controlsFallbackDistance = distance;
+            }
+            if (std::any_of(obstacles.cbegin(), obstacles.cend(),
+                            [&](const QRect &obstacle) { return candidate.intersects(obstacle); }))
+                continue;
             if (distance < bestDistance) {
                 best = QPoint(x, y);
                 bestDistance = distance;
             }
         }
     }
+    // When the source and controls cannot both stay clear, keep the controls usable;
+    // the moving source may pass behind the fixed popup.
+    if (bestDistance == std::numeric_limits<qint64>::max() &&
+        controlsFallbackDistance != std::numeric_limits<qint64>::max())
+        best = controlsFallback;
     popup_->move(best);
 }
 
@@ -236,7 +262,9 @@ bool SpaceView::eventFilter(QObject *watched, QEvent *event)
         const auto *mouse = static_cast<QMouseEvent *>(event);
         if (mouse->button() == Qt::LeftButton && widget != popup_ && !popup_->isAncestorOf(widget)) {
             const QPoint position = mapFromGlobal(mouse->globalPosition().toPoint());
-            if (!sourceContains(position))
+            const auto *controls = findChild<QWidget *>("run-controls");
+            const bool onControls = controls && (widget == controls || controls->isAncestorOf(widget));
+            if (onControls || !sourceContains(position))
                 popup_->hide();
         }
     }
@@ -252,10 +280,12 @@ std::optional<SpaceFrame> SpaceView::frame() const
     scene.worldToView.translate(0.0f, 0.0f, -10.0f);
     scene.worldToView.rotate(orientation_);
 
-    const float pixelsPerUnit = 64.0f * std::exp2(log2Zoom_);
+    const float pixelsPerUnit = 60.0f * std::exp2(log2Zoom_) / devicePixelRatioF();
     const float halfWidth = 0.5f * width() / pixelsPerUnit;
     const float halfHeight = 0.5f * height() / pixelsPerUnit;
     scene.projection.ortho(-halfWidth, halfWidth, -halfHeight, halfHeight, 0.0f, 20.0f);
+    const auto geometry = simulationGeometry(simulationFrame_, av_);
+    scene.pointPositionWorld = QVector3D(static_cast<float>(geometry.sourceX), 0.0f, 0.0f);
     return scene;
 }
 
@@ -273,58 +303,54 @@ void SpaceView::paintEvent(QPaintEvent *)
 
     QPainter painter(this);
     painter.fillRect(rect(), scene->background);
-
-    // Project the sphere's center, then draw its silhouette in device pixels.
-    const auto position = (scene->projection * scene->worldToView).map(scene->pointPositionWorld);
-    const auto scale = devicePixelRatioF();
-    const QSize viewport = size() * scale;
-    const QPointF center(qRound((1 + position.x()) * viewport.width() / 2.0),
-                         qRound((1 - position.y()) * viewport.height() / 2.0));
-    painter.scale(1 / scale, 1 / scale);
-
-    constexpr qreal radius = 3;
-    const QColor turquoise(64, 224, 208);
     painter.setRenderHint(QPainter::Antialiasing);
     painter.setRenderHint(QPainter::SmoothPixmapTransform);
     painter.setPen(Qt::NoPen);
 
-    // The concentric spheres share the light direction at the origin. Only orbit changes it.
-    const auto toLight = scene->lightPositionWorld - scene->pointPositionWorld;
-    const auto light = scene->worldToView.mapVector(toLight).normalized();
-    if (shellSurface_.isNull() || shellLight_ != light) {
+    const QColor turquoise(64, 224, 208);
+    const double scale = devicePixelRatioF();
+    const auto geometry = simulationGeometry(simulationFrame_, av_);
+    const double logicalPixelsPerWorld = 60.0 * std::exp2(log2Zoom_) / scale;
+
+    if (shadingOrientation_ != orientation_ || shadingAv_ != av_) {
+        shellShadings_.clear();
+        shadingOrientation_ = orientation_;
+        shadingAv_ = av_;
+    }
+    auto shadingFor = [&](const QVector3D &light) {
+        for (const auto &entry : shellShadings_) {
+            if (entry.light == light)
+                return entry.image;
+        }
         QColor shell = turquoise;
         shell.setAlphaF(0.2);
-        shellSurface_ = litHemisphere(light, shell);
-        shellLight_ = light;
-    }
-    QBrush shellBrush(shellSurface_);
+        const QImage image = litHemisphere(light, shell);
+        shellShadings_.append({light, image});
+        return image;
+    };
 
-    const double farthestCorner = std::hypot(center.x(), center.y());
-    const double zoom = std::exp2(log2Zoom_);
-    const Shells shells{simulationFrame_};
-
-    // Concentric shells fully cover smaller ones. After 28 outer layers the entire
-    // remaining contribution is at most 255 * 0.8^28 < 0.5 per 8-bit channel.
-    constexpr qint64 coveringLayers = 28;
-    auto layers = std::min(shells.count(), coveringLayers);
-    if (shells.count() > coveringLayers && shells.radius(coveringLayers - 1, zoom) < farthestCorner) {
-        // Only visible rims need an extra pixel diagonal for partially covered antialiased pixels.
-        const auto rimLayers = static_cast<qint64>(std::ceil(std::sqrt(2.0) / (framesPerSecond * zoom)));
-        layers = std::min(shells.count(), coveringLayers + rimLayers);
-    }
-    for (qint64 emission = layers - 1; emission >= 0; --emission) {
-        const double r = shells.radius(emission, zoom);
+    for (auto it = geometry.waves.crbegin(); it != geometry.waves.crend(); ++it) {
+        const double r = it->radius * logicalPixelsPerWorld;
         if (r <= 0)
             continue;
+        const QVector3D centerWorld(static_cast<float>(it->centerX), 0.0f, 0.0f);
+        const QPointF center = projectedPoint(*scene, centerWorld);
+        const double farthestCorner = std::hypot(
+            std::max(center.x(), width() - center.x()),
+            std::max(center.y(), height() - center.y()));
+        const bool coversView = r >= farthestCorner;
+        if (!coversView && !QRectF(center.x() - r, center.y() - r, 2 * r, 2 * r).intersects(rect()))
+            continue;
+        const QVector3D light = scene->worldToView.mapVector(scene->lightPositionWorld - centerWorld).normalized();
+        const QImage shellSurface = shadingFor(light);
         QTransform placement;
         placement.translate(center.x(), center.y());
         placement.scale(r / surfaceRadius, r / surfaceRadius);
-        placement.translate(-shellSurface_.width() / 2, -shellSurface_.height() / 2);
+        placement.translate(-shellSurface.width() / 2.0, -shellSurface.height() / 2.0);
+        QBrush shellBrush(shellSurface);
         shellBrush.setTransform(placement);
-        // The surface still covers the view when the rim is outside it. Avoid
-        // sending unbounded ellipse coordinates to the raster paint engine.
-        if (r >= farthestCorner) {
-            painter.fillRect(QRect(QPoint(), viewport), shellBrush);
+        if (coversView) {
+            painter.fillRect(rect(), shellBrush);
             continue;
         }
         painter.setBrush(shellBrush);
@@ -333,24 +359,30 @@ void SpaceView::paintEvent(QPaintEvent *)
 
     if (!running_ && simulationFrame_ == 0) {
         const QVector3D xAxis = scene->worldToView.mapVector(QVector3D(1, 0, 0));
-        // Keep circle sizes fixed; AV only moves their centers toward -x.
+        const QPointF origin = projectedPoint(*scene, QVector3D(0, 0, 0));
         painter.setBrush(Qt::NoBrush);
-        painter.setPen(QPen(QColor(64, 224, 208, 166), scale));
+        painter.setPen(QPen(QColor(64, 224, 208, 166), 1.0));
         for (int i = 1; i <= previewCount_; ++i) {
-            const double radius = 30.0 * i / previewCount_ * scale;
+            const double radius = 30.0 * i / previewCount_;
             const double offset = av_ * radius;
-            const QPointF circleCenter = center - QPointF(xAxis.x(), -xAxis.y()) * offset;
+            const QPointF circleCenter = origin - QPointF(xAxis.x(), -xAxis.y()) * offset;
             painter.drawEllipse(circleCenter, radius, radius);
         }
         painter.setPen(Qt::NoPen);
     }
 
-    const QPointF focus = center + QPointF(light.x(), -light.y()) * (0.4 * radius);
-    QRadialGradient surface(center, radius, focus);
+    const QPointF projectedSource = projectedPoint(*scene, scene->pointPositionWorld);
+    const QPointF source(qRound(projectedSource.x() * scale) / scale,
+                         qRound(projectedSource.y() * scale) / scale);
+    const double pointRadius = 3.0 / scale;
+    const QVector3D toLight = scene->lightPositionWorld - scene->pointPositionWorld;
+    const QVector3D light = scene->worldToView.mapVector(toLight).normalized();
+    const QPointF focus = source + QPointF(light.x(), -light.y()) * (0.4 * pointRadius);
+    QRadialGradient surface(source, pointRadius, focus);
     surface.setColorAt(0.5, turquoise);
     surface.setColorAt(1, turquoise.darker(165));
     painter.setBrush(surface);
-    painter.drawEllipse(center, radius, radius);
+    painter.drawEllipse(source, pointRadius, pointRadius);
     painter.end();
     emit framePainted();
 }

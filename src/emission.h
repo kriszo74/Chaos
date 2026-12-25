@@ -6,22 +6,27 @@
 #include <QObject>
 
 #include <chrono>
+#include <vector>
 
 class SpaceView;
 
 constexpr qint64 framesPerSecond = 60;
 constexpr qint64 finalFrame = 10 * framesPerSecond;
 
-struct Shells
+struct WaveGeometry
 {
-    qint64 frame;
-
-    qint64 count() const { return frame / framesPerSecond + 1; }
-    double radius(qint64 emission, double zoom) const
-    {
-        return (frame - emission * framesPerSecond) * zoom;
-    }
+    qint64 emission;
+    double centerX;
+    double radius;
 };
+
+struct SimulationGeometry
+{
+    double sourceX = 0.0;
+    std::vector<WaveGeometry> waves;
+};
+
+SimulationGeometry simulationGeometry(qint64 frame, double av);
 
 enum class FrameHandling { Drop, Slowdown };
 FrameHandling readFrameHandling(const QString &path);
@@ -56,6 +61,7 @@ signals:
     void runningChanged(bool running);
 
 private:
+    void reset();
     void schedule();
 
     SpaceView &view_;

@@ -82,17 +82,21 @@ void checkProjection(const SpaceView &view)
     }
 }
 
+void checkEdgeDrop(const QImage &image, const QPoint &direction, int radius)
+{
+    const QPoint center(qRound(image.width() / 2.0), qRound(image.height() / 2.0));
+    const QPoint edge = center + direction * radius;
+    const QPoint inside = edge + QPoint(std::min(0, -direction.x()), std::min(0, -direction.y()));
+    const int drop = image.pixelColor(inside).green() - image.pixelColor(inside + direction).green();
+    QVERIFY(drop >= 6);
+}
+
 void checkSurfaceEdge(const QImage &image, int radius)
 {
     const QPoint center(qRound(image.width() / 2.0), qRound(image.height() / 2.0));
     QCOMPARE(image.pixelColor(center), QColor(64, 224, 208));
-    for (QPoint direction : {QPoint(1, 0), QPoint(-1, 0), QPoint(0, 1), QPoint(0, -1)}) {
-        const QPoint edge = center + direction * radius;
-        // Check the step in opacity across the projected radius on all four axes.
-        const QPoint inside = edge + QPoint(std::min(0, -direction.x()), std::min(0, -direction.y()));
-        const int drop = image.pixelColor(inside).green() - image.pixelColor(inside + direction).green();
-        QVERIFY(drop >= 6);
-    }
+    for (QPoint direction : {QPoint(1, 0), QPoint(-1, 0), QPoint(0, 1), QPoint(0, -1)})
+        checkEdgeDrop(image, direction, radius);
 }
 
 QImage buttonImage(QToolButton &button)
@@ -132,6 +136,54 @@ void checkUnfilled(const QImage &a, const QImage &b)
         for (int x = margin; x < a.width() - margin; ++x)
             QCOMPARE(a.pixel(x, y), b.pixel(x, y));
 }
+
+bool near(double actual, double expected, double tolerance = 1e-9)
+{
+    return std::abs(actual - expected) <= tolerance;
+}
+
+QPointF projectLogical(const SpaceView &view, const QVector3D &world)
+{
+    const auto scene = view.frame();
+    if (!scene)
+        return {};
+    const QVector3D ndc = (scene->projection * scene->worldToView).map(world);
+    return QPointF((1.0 + ndc.x()) * view.width() / 2.0,
+                   (1.0 - ndc.y()) * view.height() / 2.0);
+}
+
+QPointF previewTopPoint(const SpaceView &view, double av)
+{
+    const auto scene = view.frame();
+    const QVector3D xAxis = scene->worldToView.mapVector(QVector3D(1, 0, 0));
+    const QPointF origin = projectLogical(view, QVector3D());
+    const QPointF center = origin - QPointF(xAxis.x(), -xAxis.y()) * (av * 30.0);
+    return center + QPointF(0, -30.0);
+}
+
+int maxGreenNear(const QImage &image, const QPointF &logical, double scale)
+{
+    const QPoint center(qRound(logical.x() * scale), qRound(logical.y() * scale));
+    int best = 0;
+    for (int y = -2; y <= 2; ++y)
+        for (int x = -2; x <= 2; ++x) {
+            const QPoint point = center + QPoint(x, y);
+            if (image.rect().contains(point))
+                best = std::max(best, image.pixelColor(point).green());
+        }
+    return best;
+}
+
+int colorDistance(const QColor &a, const QColor &b)
+{
+    return std::abs(a.red() - b.red()) + std::abs(a.green() - b.green()) +
+           std::abs(a.blue() - b.blue());
+}
+
+QColor colorAtLogical(const QImage &image, const QPointF &logical, double scale)
+{
+    return image.pixelColor(qRound(logical.x() * scale), qRound(logical.y() * scale));
+}
 } // namespace
 
 class SpaceViewTest : public QObject
@@ -139,21 +191,89 @@ class SpaceViewTest : public QObject
     Q_OBJECT
 
 private slots:
-    void emissionAges()
+    void geometryDerivation()
     {
-        for (qint64 second = 0; second <= 12; ++second) {
-            const Shells birth{second * 60};
-            QCOMPARE(birth.count(), second + 1);
-            QCOMPARE(birth.radius(second, 1), 0.0);
-            const Shells later{birth.frame + 1};
-            QCOMPARE(later.radius(second, 1), 1.0);
-            for (qint64 i = 0; i < later.count(); ++i) {
-                QCOMPARE(later.radius(i, 1), (second - i) * 60.0 + 1);
-                QCOMPARE(later.radius(i, 2), 2 * later.radius(i, 1));
+        for (double av : {0.0, 0.5, 1.0, 2.0}) {
+            const auto state = simulationGeometry(0, av);
+            QCOMPARE(state.sourceX, 0.0);
+            QVERIFY(state.waves.empty());
+        }
+
+        for (double av : {0.0, 0.5, 1.0, 2.0}) {
+            const auto state = simulationGeometry(90, av);
+            QVERIFY(near(state.sourceX, av * 1.5));
+            QCOMPARE(state.waves.size(), std::size_t(2));
+            QCOMPARE(state.waves[0].emission, qint64(0));
+            QCOMPARE(state.waves[1].emission, qint64(1));
+            QVERIFY(near(state.waves[0].centerX, 0.0));
+            QVERIFY(near(state.waves[1].centerX, av));
+            QVERIFY(near(state.waves[0].radius, 1.5));
+            QVERIFY(near(state.waves[1].radius, 0.5));
+        }
+
+        for (qint64 frame : {60, 61, 300, 599, 600}) {
+            const double time = frame / 60.0;
+            for (double av : {0.0, 0.5, 1.0, 2.0}) {
+                const auto state = simulationGeometry(frame, av);
+                QVERIFY(near(state.sourceX, av * time));
+                QVERIFY(!state.waves.empty());
+                QVERIFY(near(state.waves.front().centerX, 0.0));
+                QVERIFY(near(state.waves.front().radius, time));
+                for (const auto &wave : state.waves) {
+                    QVERIFY(near(wave.centerX, av * double(wave.emission)));
+                    QVERIFY(near(wave.radius, time - double(wave.emission)));
+                    QVERIFY(wave.radius > 0.0);
+                }
+                if (frame == 600) {
+                    QCOMPARE(state.waves.size(), std::size_t(10));
+                    QVERIFY(near(state.waves.front().radius, 10.0));
+                    QVERIFY(near(state.waves.back().radius, 1.0));
+                }
             }
         }
-        QCOMPARE(Shells{599}.count(), 10);
-        QCOMPARE(Shells{600}.count(), 11);
+
+        // AV 0 keeps the source and every emission center at the origin.
+        const auto symmetric = simulationGeometry(300, 0.0);
+        QCOMPARE(symmetric.sourceX, 0.0);
+        for (const auto &wave : symmetric.waves)
+            QVERIFY(near(wave.centerX, 0.0));
+
+        // AV 1 moves the source together with every wave's forward edge.
+        for (qint64 frame : {60, 90, 300, 540}) {
+            const double time = frame / 60.0;
+            const auto state = simulationGeometry(frame, 1.0);
+            QVERIFY(near(state.sourceX, time));
+            for (const auto &wave : state.waves)
+                QVERIFY(near(wave.centerX + wave.radius, time));
+        }
+
+        // 0 < AV < 1 bunches rims toward +x: right gaps shrink, left gaps grow.
+        const auto half = simulationGeometry(540, 0.5);
+        QVERIFY(half.waves.size() >= 3);
+        const double rightGap = (half.waves[0].centerX + half.waves[0].radius) -
+                                (half.waves[1].centerX + half.waves[1].radius);
+        const double leftGap = (half.waves[1].centerX - half.waves[1].radius) -
+                               (half.waves[0].centerX - half.waves[0].radius);
+        QVERIFY(near(rightGap, 0.5));
+        QVERIFY(near(leftGap, 1.5));
+        QVERIFY(rightGap < leftGap);
+
+        // AV > 1 outruns every wave and detaches adjacent shells into a cone.
+        const auto fast = simulationGeometry(540, 2.0);
+        for (std::size_t i = 0; i < fast.waves.size(); ++i) {
+            QVERIFY(fast.waves[i].centerX + fast.waves[i].radius < fast.sourceX);
+            if (i > 0) {
+                const auto &previous = fast.waves[i - 1];
+                const double centerGap = fast.waves[i].centerX - previous.centerX;
+                const double radiusGap = previous.radius - fast.waves[i].radius;
+                QVERIFY(centerGap > radiusGap);
+            }
+        }
+
+        // The t = 0 wave radius depends only on simulation time, not AV.
+        for (double av : {0.5, 1.0, 2.0})
+            QVERIFY(near(simulationGeometry(240, av).waves.front().radius,
+                         simulationGeometry(240, 0.0).waves.front().radius));
     }
 
     void frameDeadlines()
@@ -336,6 +456,220 @@ private slots:
         QVERIFY(view.grab().toImage() != five);
     }
 
+    void projectedMotion()
+    {
+        SpaceView view;
+        view.resize(500, 400);
+        view.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&view));
+        const double dpr = view.devicePixelRatioF();
+        const qint64 frame = 90;
+        const double time = 1.5;
+        view.setSimulationFrame(frame);
+
+        const auto checkProjection = [&](double zoomFactor, bool identity) {
+            const QPointF origin = projectLogical(view, QVector3D());
+            QVERIFY(near(origin.x(), view.width() / 2.0, 1e-3));
+            QVERIFY(near(origin.y(), view.height() / 2.0, 1e-3));
+            const QPointF xUnit = projectLogical(view, QVector3D(1, 0, 0)) - origin;
+            const QPointF yUnit = projectLogical(view, QVector3D(0, 1, 0)) - origin;
+            if (identity) {
+                QVERIFY(near(xUnit.x(), 60.0 * zoomFactor / dpr, 1e-3));
+                QVERIFY(near(xUnit.y(), 0.0, 1e-3));
+                QVERIFY(near(yUnit.x(), 0.0, 1e-3));
+                QVERIFY(near(yUnit.y(), -60.0 * zoomFactor / dpr, 1e-3));
+            }
+
+            for (double av : {0.0, 0.5, 1.0, 2.0}) {
+                view.setAv(av);
+                const auto scene = view.frame();
+                QVERIFY(scene);
+                QVERIFY(std::abs(scene->pointPositionWorld.x() - float(av * time)) < 1e-4f);
+                const QPointF source = projectLogical(view, QVector3D(float(av * time), 0, 0));
+                const QPointF forward = projectLogical(view, QVector3D(float(time), 0, 0));
+                if (av == 0.0) {
+                    QVERIFY(near(source.x(), origin.x(), 1e-3));
+                    QVERIFY(near(source.y(), origin.y(), 1e-3));
+                }
+                if (av == 1.0) {
+                    QVERIFY(near(source.x(), forward.x(), 1e-3));
+                    QVERIFY(near(source.y(), forward.y(), 1e-3));
+                }
+                const QPointF displacement = source - origin;
+                const QPointF forwardDisplacement = forward - origin;
+                QVERIFY(near(displacement.x(), av * forwardDisplacement.x(), 1e-3));
+                QVERIFY(near(displacement.y(), av * forwardDisplacement.y(), 1e-3));
+                QVERIFY(near(displacement.x(), av * time * xUnit.x(), 1e-3));
+                QVERIFY(near(displacement.y(), av * time * xUnit.y(), 1e-3));
+
+                const QPointF center1 = projectLogical(view, QVector3D(float(av), 0, 0)) - origin;
+                QVERIFY(near(center1.x(), av * xUnit.x(), 1e-3));
+                QVERIFY(near(center1.y(), av * xUnit.y(), 1e-3));
+                if (identity) {
+                    const double radiusLogical = time * 60.0 * zoomFactor / dpr;
+                    QVERIFY(near(forwardDisplacement.x(), radiusLogical, 1e-3));
+                    QVERIFY(near(displacement.x(), av * radiusLogical, 1e-3));
+                }
+            }
+        };
+
+        checkProjection(1.0, true);
+        scroll(view, {0, 960});
+        checkProjection(2.0, true);
+        scroll(view, {0, -1920});
+        checkProjection(0.5, true);
+        scroll(view, {0, 960});
+
+        const QPointF beforeOrbit = projectLogical(view, QVector3D(1, 0, 0)) - projectLogical(view, QVector3D());
+        QTest::mousePress(&view, Qt::LeftButton, {}, {20, 20});
+        QTest::mouseMove(&view, {90, 45});
+        QTest::mouseRelease(&view, Qt::LeftButton, {}, {90, 45});
+        const QPointF afterOrbit = projectLogical(view, QVector3D(1, 0, 0)) - projectLogical(view, QVector3D());
+        QVERIFY(!near(afterOrbit.x(), beforeOrbit.x(), 1e-3) || !near(afterOrbit.y(), beforeOrbit.y(), 1e-3));
+        checkProjection(1.0, false);
+
+        view.setAv(0.5);
+        const QImage image = view.grab().toImage();
+        const QColor pixel = colorAtLogical(image, projectLogical(view, QVector3D(0.75f, 0, 0)), dpr);
+        QVERIFY(pixel.green() > 200 && pixel.blue() > 200 && pixel.red() < 100);
+    }
+
+    void movingWaveForms()
+    {
+        SpaceView view;
+        view.resize(640, 480);
+        view.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&view));
+        const double dpr = view.devicePixelRatioF();
+        const QColor background = view.frame()->background;
+
+        // AV 0 and 0.5 at t = 3: +x past-space density grows.
+        view.setSimulationFrame(180);
+        view.setAv(0.0);
+        const QImage symmetric = view.grab().toImage();
+        view.setAv(0.5);
+        const QImage slow = view.grab().toImage();
+        const QPointF plus = projectLogical(view, QVector3D(1.5f, 0, 0));
+        QVERIFY(colorDistance(colorAtLogical(slow, plus, dpr), background) >
+                colorDistance(colorAtLogical(symmetric, plus, dpr), background) + 8);
+        QVERIFY(symmetric != slow);
+
+        // AV 1 at t = 2: the event horizon passes through the source.
+        view.setSimulationFrame(120);
+        view.setAv(0.0);
+        checkSurfaceEdge(view.grab().toImage(), 120);
+        view.setAv(1.0);
+        const QImage tangent = view.grab().toImage();
+        for (QPoint direction : {QPoint(-1, 0), QPoint(0, 1), QPoint(0, -1)})
+            checkEdgeDrop(tangent, direction, 120);
+        const QPointF sourceOne = projectLogical(view, QVector3D(2.0f, 0, 0));
+        const QColor sourcePixel = colorAtLogical(tangent, sourceOne, dpr);
+        QVERIFY(sourcePixel.green() > 200 && sourcePixel.blue() > 200 && sourcePixel.red() < 100);
+        const QPointF beyond = projectLogical(view, QVector3D(2.5f, 0, 0));
+        QCOMPARE(colorAtLogical(tangent, beyond, dpr), background);
+
+        // AV 2 at t = 2: the newest wave is detached behind a fast source.
+        view.setAv(2.0);
+        const QImage conical = view.grab().toImage();
+        const QPointF insideNewest = projectLogical(view, QVector3D(2.5f, 0, 0));
+        const QPointF gap = projectLogical(view, QVector3D(3.5f, 0, 0));
+        QVERIFY(colorDistance(colorAtLogical(conical, insideNewest, dpr), background) > 5);
+        QCOMPARE(colorAtLogical(conical, gap, dpr), background);
+        QVERIFY(conical != tangent && conical != slow);
+
+        scroll(view, {0, -960});
+        const QImage zoomed = view.grab().toImage();
+        const QPointF zoomedInside = projectLogical(view, QVector3D(2.5f, 0, 0));
+        const QPointF zoomedGap = projectLogical(view, QVector3D(3.5f, 0, 0));
+        QVERIFY(colorDistance(colorAtLogical(zoomed, zoomedInside, dpr), background) > 3);
+        QCOMPARE(colorAtLogical(zoomed, zoomedGap, dpr), background);
+        QVERIFY(zoomed != conical);
+    }
+
+    void stopResetsAndRetainsState()
+    {
+        for (auto mode : {FrameHandling::Drop, FrameHandling::Slowdown}) {
+            SpaceView view;
+            view.resize(640, 480);
+            EmissionClock clock(view, mode);
+            QObject::connect(&clock, &EmissionClock::runningChanged, &view, &SpaceView::setRunning);
+            RunControls controls(view, clock);
+            view.show();
+            QVERIFY(QTest::qWaitForWindowExposed(&view));
+            auto *play = controls.findChild<QToolButton *>("play");
+            auto *stop = controls.findChild<QToolButton *>("stop");
+            auto *popup = view.findChild<QWidget *>("source-popup");
+            auto *field = view.findChild<QLineEdit *>("av-field");
+            QVERIFY(play && stop && popup && field);
+            const double dpr = view.devicePixelRatioF();
+            const QColor background = view.frame()->background;
+            const QPointF origin(view.width() / 2.0, view.height() / 2.0);
+
+            QTest::mouseClick(&view, Qt::LeftButton, {}, origin.toPoint());
+            QVERIFY(popup->isVisible());
+            field->setText("0.5");
+            QTest::keyClick(field, Qt::Key_Return);
+            QCOMPARE(view.av(), 0.5);
+            const QPointF previewPoint = previewTopPoint(view, 0.5);
+            const QImage stopped = view.grab().toImage();
+            QVERIFY(maxGreenNear(stopped, previewPoint, dpr) > background.green() + 10);
+
+            QTest::mouseClick(play, Qt::LeftButton);
+            QVERIFY(clock.isRunning());
+            QVERIFY(!popup->isVisible());
+            QCOMPARE(view.simulationFrame(), 0);
+            QCOMPARE(view.av(), 0.5);
+            const QImage runningZero = view.grab().toImage();
+            QVERIFY(maxGreenNear(runningZero, previewPoint, dpr) <= background.green() + 2);
+            QVERIFY(runningZero != stopped);
+
+            QTRY_VERIFY(view.simulationFrame() >= 10);
+            QVERIFY(view.frame()->pointPositionWorld.x() > 0.0f);
+
+            const auto beforeOrbit = *view.frame();
+            QTest::mousePress(&view, Qt::LeftButton, {}, {20, 20});
+            QTest::mouseMove(&view, {80, 45});
+            QTest::mouseRelease(&view, Qt::LeftButton, {}, {80, 45});
+            QVERIFY(view.frame()->worldToView != beforeOrbit.worldToView);
+            scroll(view, {0, 120});
+            QVERIFY(view.frame()->projection != beforeOrbit.projection);
+
+            const QPointF source = projectLogical(view, view.frame()->pointPositionWorld);
+            QTest::mouseClick(&view, Qt::LeftButton, {}, source.toPoint());
+            QVERIFY(popup->isVisible());
+            const auto running = *view.frame();
+            QTest::mouseClick(stop, Qt::LeftButton);
+            QVERIFY(!clock.isRunning());
+            QVERIFY(!popup->isVisible());
+            QCOMPARE(view.simulationFrame(), 0);
+            QCOMPARE(view.av(), 0.5);
+            QCOMPARE(view.frame()->pointPositionWorld, QVector3D(0, 0, 0));
+            QCOMPARE(view.frame()->worldToView, running.worldToView);
+            QCOMPARE(view.frame()->projection, running.projection);
+            const QPointF resetPreview = previewTopPoint(view, 0.5);
+            QVERIFY(maxGreenNear(view.grab().toImage(), resetPreview, dpr) > background.green() + 10);
+
+            // Stop while already stopped still closes an open popup.
+            QTest::mouseClick(&view, Qt::LeftButton, {}, origin.toPoint());
+            QVERIFY(popup->isVisible());
+            QTest::mouseClick(stop, Qt::LeftButton);
+            QVERIFY(!popup->isVisible());
+            QCOMPARE(view.simulationFrame(), 0);
+            QCOMPARE(view.av(), 0.5);
+
+            // A new run closes the popup and hides the preview immediately.
+            QTest::mouseClick(&view, Qt::LeftButton, {}, origin.toPoint());
+            QVERIFY(popup->isVisible());
+            QTest::mouseClick(play, Qt::LeftButton);
+            QVERIFY(clock.isRunning());
+            QVERIFY(!popup->isVisible());
+            QCOMPARE(view.simulationFrame(), 0);
+            QVERIFY(maxGreenNear(view.grab().toImage(), previewTopPoint(view, 0.5), dpr) <=
+                    background.green() + 2);
+            clock.stop();
+        }
+    }
+
     void popupAtMinimumViewSize()
     {
         SpaceView view;
@@ -361,6 +695,54 @@ private slots:
         QVERIFY(!popup->isVisible());
         QVERIFY(clock.isRunning());
         clock.stop();
+    }
+
+    void clampPopupKeepsControlsAccessible()
+    {
+        for (bool fromLarger : {false, true}) {
+            SpaceView view;
+            view.setMinimumSize(SpaceView::minimumPreviewViewSize());
+            view.resize(fromLarger ? QSize(640, 600) : SpaceView::minimumPreviewViewSize());
+            EmissionClock clock(view, FrameHandling::Drop);
+            RunControls controls(view, clock);
+            view.show();
+            QVERIFY(QTest::qWaitForWindowExposed(&view));
+
+            QTest::mousePress(&view, Qt::LeftButton, {}, {20, 20});
+            QTest::mouseMove(&view, {100, 100});
+            QTest::mouseRelease(&view, Qt::LeftButton, {}, {100, 100});
+            const QPointF origin = projectLogical(view, QVector3D());
+            const QPointF axis = projectLogical(view, QVector3D(1, 0, 0)) - origin;
+            QVERIFY(std::abs(axis.y()) > 1.0);
+            const double worldX = -32.0 / axis.y();
+            QVERIFY(worldX > 0.0);
+            view.setSimulationFrame(60);
+            view.setAv(worldX);
+            const QPointF source = projectLogical(view, QVector3D(float(worldX), 0, 0));
+            QVERIFY(near(source.y(), origin.y() - 32.0, 1e-3));
+            QVERIFY(view.rect().contains(source.toPoint()));
+
+            QTest::mouseClick(&view, Qt::LeftButton, {}, source.toPoint());
+            auto *popup = view.findChild<QWidget *>("source-popup");
+            auto *play = controls.findChild<QToolButton *>("play");
+            auto *stop = controls.findChild<QToolButton *>("stop");
+            QVERIFY(popup && play && stop && popup->isVisible());
+            if (fromLarger) {
+                view.resize(SpaceView::minimumPreviewViewSize());
+                QCoreApplication::processEvents();
+            }
+            QCOMPARE(view.size(), SpaceView::minimumPreviewViewSize());
+            QVERIFY(view.rect().adjusted(8, 8, -8, -8).contains(popup->geometry()));
+            QVERIFY(!popup->geometry().intersects(controls.geometry()));
+            for (auto *button : {play, stop}) {
+                const QPoint top = button->mapTo(&view, QPoint(button->width() / 2, 4));
+                QCOMPARE(QApplication::widgetAt(view.mapToGlobal(top)), static_cast<QWidget *>(button));
+            }
+            QTest::mouseClick(play, Qt::LeftButton);
+            QVERIFY(clock.isRunning());
+            QVERIFY(!popup->isVisible());
+            clock.stop();
+        }
     }
 
     void resizeKeepsSourceAndControlsAccessible()
@@ -485,6 +867,7 @@ private slots:
             SpaceView view;
             view.resize(320, 240);
             EmissionClock clock(view, mode);
+            QObject::connect(&clock, &EmissionClock::runningChanged, &view, &SpaceView::setRunning);
             RunControls controls(view, clock);
             const auto capture = [&](const char *state) {
                 const auto directory = qEnvironmentVariable("CHAOS_CAPTURE_DIR");
@@ -613,6 +996,8 @@ private slots:
             QCoreApplication::processEvents();
             QCOMPARE(controls.x(), (view.width() - controls.width()) / 2);
             QCOMPARE(controls.y() + controls.height(), view.height() - 12);
+            view.setAv(0.5);
+            const auto stoppedImage = view.grab().toImage();
             QList<qint64> paintedFrames;
             bool injectedDelay = false;
             const auto paintedConnection = connect(&view, &SpaceView::framePainted, &view, [&] {
@@ -627,45 +1012,57 @@ private slots:
             });
             const auto beforeStartClick = *view.frame();
             QTest::mouseClick(play, Qt::LeftButton);
+            QVERIFY(clock.isRunning());
             QCOMPARE(view.frame()->worldToView, beforeStartClick.worldToView);
             QCOMPARE(view.frame()->projection, beforeStartClick.projection);
+            const QPointF source = projectLogical(view, view.frame()->pointPositionWorld);
+            QTest::mouseClick(&view, Qt::LeftButton, {}, source.toPoint());
+            auto *popup = view.findChild<QWidget *>("source-popup");
+            QVERIFY(popup && popup->isVisible());
+            const QPoint popupPosition = popup->pos();
             view.repaint();
             QTRY_VERIFY_WITH_TIMEOUT(!clock.isRunning(), 20000);
-            QTRY_VERIFY_WITH_TIMEOUT(!paintedFrames.isEmpty() && paintedFrames.last() == 600, 2000);
+            QTRY_VERIFY_WITH_TIMEOUT(!paintedFrames.isEmpty() && paintedFrames.last() == 0, 2000);
             disconnect(paintedConnection);
             if (mode == FrameHandling::Slowdown) {
                 QVERIFY(injectedDelay);
                 QCOMPARE(paintedFrames.size(), 601);
-                for (int frame = 0; frame <= 600; ++frame)
+                for (int frame = 0; frame < 600; ++frame)
                     QCOMPARE(paintedFrames[frame], frame);
+                QVERIFY(!paintedFrames.contains(600));
             }
-            QCOMPARE(view.simulationFrame(), 600);
+            QCOMPARE(view.simulationFrame(), 0);
+            QCOMPARE(view.av(), 0.5);
+            QCOMPARE(view.frame()->pointPositionWorld, QVector3D(0, 0, 0));
+            QCOMPARE(view.frame()->worldToView, beforeStartClick.worldToView);
+            QCOMPARE(view.frame()->projection, beforeStartClick.projection);
+            QCOMPARE(view.frame()->lightPositionWorld, adjusted.lightPositionWorld);
             QCOMPARE(controls.grab().toImage(), stopped);
             checkIndicator(*play, false);
             checkIndicator(*stop, true);
-            const auto completed = view.grab().toImage();
-            capture("completed");
-            view.setSimulationFrame(599);
-            QVERIFY(view.grab().toImage() != completed);
-            view.setSimulationFrame(600);
-            QCOMPARE(view.grab().toImage(), completed);
-            const auto completedBeforeDrag = *view.frame();
+            QVERIFY(popup->isVisible());
+            QCOMPARE(popup->pos(), popupPosition);
+            capture("endpoint-reset");
+            QTest::keyClick(popup, Qt::Key_Escape);
+            QVERIFY(!popup->isVisible());
+            QCOMPARE(view.grab().toImage(), stoppedImage);
+            const auto resetBeforeDrag = *view.frame();
             QTest::mousePress(&view, Qt::LeftButton, {}, {20, 20});
             QTest::mouseMove(&view, {60, 40});
             QTest::mouseRelease(&view, Qt::LeftButton, {}, {60, 40});
-            QVERIFY(view.frame()->worldToView != completedBeforeDrag.worldToView);
-            const auto completedBeforeZoom = *view.frame();
+            QVERIFY(view.frame()->worldToView != resetBeforeDrag.worldToView);
+            const auto resetBeforeZoom = *view.frame();
             scroll(view, {0, -120});
-            QVERIFY(view.frame()->projection != completedBeforeZoom.projection);
+            QVERIFY(view.frame()->projection != resetBeforeZoom.projection);
             view.repaint();
-            QCOMPARE(view.simulationFrame(), 600);
-            QCOMPARE(view.frame()->lightPositionWorld, adjusted.lightPositionWorld);
-            const auto completedView = *view.frame();
+            QCOMPARE(view.simulationFrame(), 0);
+            const auto replayView = *view.frame();
             QTest::mouseClick(play, Qt::LeftButton);
             QVERIFY(clock.isRunning());
             QCOMPARE(view.simulationFrame(), 0);
-            QCOMPARE(view.frame()->worldToView, completedView.worldToView);
-            QCOMPARE(view.frame()->projection, completedView.projection);
+            QCOMPARE(view.av(), 0.5);
+            QCOMPARE(view.frame()->worldToView, replayView.worldToView);
+            QCOMPARE(view.frame()->projection, replayView.projection);
             capture("replay");
             QTest::mouseClick(stop, Qt::LeftButton);
             QVERIFY(!clock.isRunning());
@@ -709,45 +1106,6 @@ private slots:
             QVERIFY(std::abs(contribution - 0.8 * (inner.pixelColor(p).green() - background.green())) <= 2);
         }
         QCOMPARE(both.pixelColor(center + QPoint(60, 0)), outer.pixelColor(center + QPoint(60, 0)));
-    }
-
-    void denseSurfaces()
-    {
-        SpaceView view;
-        view.resize(QSize(960, 640) / view.devicePixelRatioF());
-        scroll(view, {0, -1920});
-        view.setSimulationFrame(2280);
-        const auto nested = view.grab().toImage();
-        const QPoint center(qRound(nested.width() / 2.0), qRound(nested.height() / 2.0));
-        // At quarter zoom, 37 outer surfaces naturally obscure the 15-pixel sphere.
-        const auto nestedColor = nested.pixelColor(center + QPoint(8, 0));
-        QVERIFY(nestedColor.green() >= 200);
-        const int innerEdge = nested.pixelColor(center + QPoint(14, 0)).green()
-                            - nested.pixelColor(center + QPoint(15, 0)).green();
-        QVERIFY(std::abs(innerEdge) <= 2);
-
-        scroll(view, {0, -6720});
-        view.setSimulationFrame(216000); // One hour, 3600 shells at 1/512 zoom.
-        QElapsedTimer time;
-        time.start();
-        const auto dense = view.grab().toImage();
-        qInfo() << "Dense render (ms)" << time.elapsed();
-        QCOMPARE(dense.pixelColor(center), QColor(64, 224, 208));
-        QVERIFY(std::abs(dense.pixelColor(center + QPoint(8, 0)).green() - nestedColor.green()) <= 3);
-        QVERIFY(dense.pixelColor(center + QPoint(420, 0)) != view.frame()->background);
-        QCOMPARE(dense.pixelColor(center + QPoint(423, 0)), view.frame()->background);
-        scroll(view, {0, 8640});
-        const auto restored = view.grab().toImage();
-        QVERIFY(restored.pixelColor(0, 0).green() >= 200);
-        scroll(view, {0, -8640});
-        QCOMPARE(view.grab().toImage(), dense);
-        scroll(view, {0, -2880});
-        view.setSimulationFrame(3'000'000); // Even at 1/4096 zoom the outer layers cover the view.
-        time.restart();
-        const auto covered = view.grab().toImage();
-        qInfo() << "Full coverage at minimum zoom (ms)" << time.elapsed();
-        QVERIFY(covered.pixelColor(0, 0) != view.frame()->background);
-        QVERIFY(covered.pixelColor(center + QPoint(8, 0)).green() >= 200);
     }
 
     void surfaceAcrossViewportBoundary()
@@ -812,36 +1170,6 @@ private slots:
         QVERIFY(rotated.pixelColor(left).green() < next.pixelColor(left).green() - 5);
         checkSurfaceEdge(rotated, 32);
         checkSurfaceEdge(rotated, 152);
-    }
-
-    void shellsReturnAtCurrentAge()
-    {
-        SpaceView view;
-        // Keep the half-diagonal near 200 physical pixels at every device scale.
-        view.resize(QSize(320, 240) / view.devicePixelRatioF());
-        // A shell beyond both half-extents is still visible near the corners.
-        const int radius = 180;
-        view.setSimulationFrame(radius);
-        const auto first = view.grab().toImage();
-        const QPoint corner(qRound(first.width() / 2.0) + radius * 4 / 5,
-                            qRound(first.height() / 2.0) - radius * 3 / 5);
-        QVERIFY(first.pixelColor(corner) != view.frame()->background);
-        view.setSimulationFrame(600);
-        const int atTen = view.grab().toImage().pixelColor(0, 0).green();
-        view.setSimulationFrame(720);
-        QVERIFY(view.grab().toImage().pixelColor(0, 0).green() > atTen);
-        scroll(view, {0, -2880});
-        const auto zoomedOut = view.grab().toImage();
-        checkSurfaceEdge(zoomedOut, 90);
-        checkSurfaceEdge(zoomedOut, 75);
-        QCOMPARE(zoomedOut.pixelColor(zoomedOut.width() / 2 + 97, zoomedOut.height() / 2),
-                 view.frame()->background);
-        scroll(view, {0, 2880});
-        view.setSimulationFrame(60LL * 1'000'000'000 + 15);
-        const auto muchLater = view.grab().toImage();
-        QCOMPARE(muchLater.pixelColor(qRound(muchLater.width() / 2.0), qRound(muchLater.height() / 2.0)),
-                 QColor(64, 224, 208));
-        QVERIFY(muchLater.pixelColor(0, 0).green() >= 200);
     }
 
     void liveInputAndBackground()

@@ -10,6 +10,23 @@
 using namespace std::chrono;
 using FrameDuration = duration<qint64, std::ratio<1, framesPerSecond>>;
 
+SimulationGeometry simulationGeometry(qint64 frame, double av)
+{
+    const qint64 bounded = std::clamp<qint64>(frame, 0, finalFrame);
+    const double time = double(bounded) / framesPerSecond;
+    SimulationGeometry geometry;
+    geometry.sourceX = av * time;
+    const qint64 emitted = bounded / framesPerSecond;
+    geometry.waves.reserve(static_cast<std::size_t>(emitted));
+    for (qint64 emission = 0; emission <= emitted; ++emission) {
+        const double radius = time - double(emission);
+        if (radius <= 0.0)
+            continue;
+        geometry.waves.push_back({emission, av * double(emission), radius});
+    }
+    return geometry;
+}
+
 FrameHandling readFrameHandling(const QString &path)
 {
     QFile file(path);
@@ -92,11 +109,13 @@ EmissionClock::EmissionClock(SpaceView &view, FrameHandling handling)
         if (!running_)
             return;
         frames_.advance(elapsed_.durationElapsed());
-        view_.setSimulationFrame(frames_.frame());
         if (frames_.frame() == finalFrame) {
-            running_ = false;
-            emit runningChanged(false);
+            reset();
+            if (handling_ == FrameHandling::Drop)
+                view_.repaint();
+            return;
         }
+        view_.setSimulationFrame(frames_.frame());
         if (handling_ == FrameHandling::Drop) {
             view_.repaint();
             schedule();
@@ -128,6 +147,11 @@ void EmissionClock::play()
 }
 
 void EmissionClock::stop()
+{
+    reset();
+}
+
+void EmissionClock::reset()
 {
     timer_.stop();
     const bool wasRunning = running_;

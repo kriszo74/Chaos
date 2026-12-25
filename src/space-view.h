@@ -3,6 +3,7 @@
 
 #include <QColor>
 #include <QImage>
+#include <QList>
 #include <QMatrix4x4>
 #include <QQuaternion>
 #include <QVector3D>
@@ -16,7 +17,7 @@ struct SpaceFrame
 {
     QMatrix4x4 worldToView;
     QMatrix4x4 projection;
-    static constexpr QVector3D pointPositionWorld{0.0f, 0.0f, 0.0f};
+    QVector3D pointPositionWorld{0.0f, 0.0f, 0.0f};
     QVector3D lightPositionWorld{4.0f, 6.0f, 8.0f};
     bool shadowsEnabled = false;
     QColor background{3, 5, 12};
@@ -51,6 +52,13 @@ protected:
     bool eventFilter(QObject *watched, QEvent *event) override;
 
 private:
+    struct ShellShading
+    {
+        QVector3D light;
+        QImage image;
+    };
+
+    QPointF projectedPoint(const SpaceFrame &scene, const QVector3D &world) const;
     QPointF sourcePosition() const;
     bool sourceContains(const QPointF &position) const;
     void clampPopup();
@@ -64,6 +72,7 @@ private:
     SourcePopup *popup_;
     double log2Zoom_ = 0.0;
     qint64 simulationFrame_ = 0;
-    QVector3D shellLight_;
-    QImage shellSurface_;
+    QQuaternion shadingOrientation_;
+    double shadingAv_ = 0.0;
+    QList<ShellShading> shellShadings_;
 };
