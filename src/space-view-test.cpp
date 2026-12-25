@@ -1,11 +1,14 @@
 // Created by GPT-6.3 Astra.
+#include "colors.h"
 #include "emission.h"
 #include "run-controls.h"
 #include "space-view.h"
 
+#include <QAbstractButton>
 #include <QApplication>
 #include <QDir>
 #include <QFile>
+#include <QLabel>
 #include <QLineEdit>
 #include <QProcess>
 #include <QSignalSpy>
@@ -16,7 +19,9 @@
 #include <QWheelEvent>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
+#include <limits>
 
 using namespace std::chrono_literals;
 
@@ -201,6 +206,65 @@ bool hasWhiteNear(const QImage &image, const QPointF &logical, double scale, int
         }
     }
     return false;
+}
+
+QAbstractButton *colorSwatch(QWidget *popup, int index)
+{
+    if (!popup)
+        return nullptr;
+    return popup->findChild<QAbstractButton *>(QStringLiteral("color-swatch-%1").arg(index));
+}
+
+QColor compositeOver(const QColor &background, const QColor &color, double alpha)
+{
+    const auto mix = [&](int over, int base) { return qRound(over * alpha + base * (1.0 - alpha)); };
+    return QColor(mix(color.red(), background.red()), mix(color.green(), background.green()),
+                  mix(color.blue(), background.blue()));
+}
+
+double relativeLuminance(const QColor &color)
+{
+    const auto linear = [](int channel) {
+        const double value = channel / 255.0;
+        return value <= 0.03928 ? value / 12.92 : std::pow((value + 0.055) / 1.055, 2.4);
+    };
+    return 0.2126 * linear(color.red()) + 0.7152 * linear(color.green()) + 0.0722 * linear(color.blue());
+}
+
+double contrastRatio(const QColor &a, const QColor &b)
+{
+    const double first = relativeLuminance(a);
+    const double second = relativeLuminance(b);
+    return (std::max(first, second) + 0.05) / (std::min(first, second) + 0.05);
+}
+
+double hueDistanceDegrees(const QColor &a, const QColor &b)
+{
+    const double first = a.hsvHueF() * 360.0;
+    const double second = b.hsvHueF() * 360.0;
+    const double difference = std::abs(first - second);
+    return std::min(difference, 360.0 - difference);
+}
+
+QColor strongestPixelNear(const QImage &image, const QPointF &logical, double scale, const QColor &reference)
+{
+    const QPoint center(qRound(logical.x() * scale), qRound(logical.y() * scale));
+    QColor best = reference;
+    int bestDistance = -1;
+    for (int y = -3; y <= 3; ++y) {
+        for (int x = -3; x <= 3; ++x) {
+            const QPoint point = center + QPoint(x, y);
+            if (!image.rect().contains(point))
+                continue;
+            const QColor color = image.pixelColor(point);
+            const int distance = colorDistance(color, reference);
+            if (distance > bestDistance) {
+                bestDistance = distance;
+                best = color;
+            }
+        }
+    }
+    return best;
 }
 
 QImage sceneRegion(const QImage &image, double scale, int excludedBottom)
@@ -395,6 +459,572 @@ private slots:
         }
     }
 
+    void paletteDefinition()
+    {
+        const auto &palette = Colors::palette();
+        QCOMPARE(static_cast<int>(palette.size()), 10);
+        const std::array<const char *, 10> names{
+            "Turquoise", "Sky blue", "Azure", "Violet", "Rose",
+            "Coral", "Orange", "Amber", "Lime", "Mint"};
+        const std::array<const char *, 10> hexes{
+            "#40E0D0", "#17C4FE", "#1D8DFF", "#BD62FE", "#F852B4",
+            "#FF5263", "#FF6C05", "#E8C122", "#C5F716", "#39EF90"};
+        const QColor background(3, 5, 12);
+        for (int i = 0; i < 10; ++i) {
+            QCOMPARE(palette[static_cast<std::size_t>(i)].name, QString::fromUtf8(names[static_cast<std::size_t>(i)]));
+            QCOMPARE(palette[static_cast<std::size_t>(i)].hex, QString::fromUtf8(hexes[static_cast<std::size_t>(i)]));
+            QCOMPARE(palette[static_cast<std::size_t>(i)].color, QColor(hexes[static_cast<std::size_t>(i)]));
+            QCOMPARE(Colors::normalizeIndex(i), i);
+            QCOMPARE(Colors::entry(i).color, palette[static_cast<std::size_t>(i)].color);
+            QCOMPARE(Colors::chosenColor(i), palette[static_cast<std::size_t>(i)].color);
+            QVERIFY(palette[static_cast<std::size_t>(i)].color != background);
+            QVERIFY(contrastRatio(palette[static_cast<std::size_t>(i)].color, background) >= 4.5);
+            const QColor lit = compositeOver(background, palette[static_cast<std::size_t>(i)].color, 0.2);
+            const QColor dim = compositeOver(background, palette[static_cast<std::size_t>(i)].color, 0.2 * 0.64);
+            QVERIFY(contrastRatio(lit, background) >= 1.05);
+            QVERIFY(contrastRatio(dim, background) >= 1.05);
+        }
+        for (int i = 0; i < 10; ++i) {
+            const int partner = Colors::complementaryIndex(i);
+            QCOMPARE(partner, (i + 5) % 10);
+            QCOMPARE(Colors::complementaryIndex(partner), i);
+            QCOMPARE(Colors::complementaryColor(i), palette[static_cast<std::size_t>(partner)].color);
+            QCOMPARE(Colors::complementaryName(i), palette[static_cast<std::size_t>(partner)].name);
+            QVERIFY(palette[static_cast<std::size_t>(i)].color != palette[static_cast<std::size_t>(partner)].color);
+            QVERIFY(hueDistanceDegrees(palette[static_cast<std::size_t>(i)].color,
+                                       palette[static_cast<std::size_t>(partner)].color) >= 120.0);
+            for (int j = i + 1; j < 10; ++j)
+                QVERIFY(palette[static_cast<std::size_t>(i)].color != palette[static_cast<std::size_t>(j)].color);
+        }
+        for (int invalid : {std::numeric_limits<int>::min(), -1000, -1, 10, 11, 1000, std::numeric_limits<int>::max()}) {
+            QCOMPARE(Colors::normalizeIndex(invalid), 0);
+            QCOMPARE(Colors::complementaryIndex(invalid), 5);
+            QCOMPARE(Colors::chosenColor(invalid), QColor(0x40, 0xE0, 0xD0));
+            QCOMPARE(Colors::complementaryColor(invalid), QColor(0xFF, 0x52, 0x63));
+        }
+        QCOMPARE(Colors::defaultIndex, 0);
+        QCOMPARE(Colors::chosenColor(Colors::defaultIndex), QColor(0x40, 0xE0, 0xD0));
+        QCOMPARE(Colors::complementaryColor(Colors::defaultIndex), QColor(0xFF, 0x52, 0x63));
+        QCOMPARE(Colors::chosenName(Colors::defaultIndex), QStringLiteral("Turquoise"));
+        QCOMPARE(Colors::complementaryName(Colors::defaultIndex), QStringLiteral("Coral"));
+    }
+
+    void popupColorControl()
+    {
+        SpaceView view;
+        view.resize(500, 400);
+        view.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&view));
+        QCOMPARE(view.chosenColorIndex(), 0);
+        QCOMPARE(view.chosenColor(), QColor(0x40, 0xE0, 0xD0));
+        QCOMPARE(view.complementaryColorIndex(), 5);
+        QCOMPARE(view.complementaryColor(), QColor(0xFF, 0x52, 0x63));
+
+        QTest::mouseClick(&view, Qt::LeftButton, {}, {250, 200});
+        auto *popup = view.findChild<QWidget *>("source-popup");
+        auto *label = view.findChild<QLabel *>("source-color-label");
+        auto *group = view.findChild<QWidget *>("color-palette");
+        QVERIFY(popup && label && group && popup->isVisible());
+        QCOMPARE(popup->size(), QSize(244, 184));
+        QCOMPARE(popup->findChildren<QLineEdit *>().size(), 1);
+        QVERIFY(!colorSwatch(popup, 10));
+        QVERIFY(!popup->findChild<QWidget *>("pair-preview"));
+        QCOMPARE(label->text(), QString::fromUtf8("Szín"));
+        QCOMPARE(label->geometry(), QRect(12, 44, 60, 16));
+        QCOMPARE(group->accessibleName(), QStringLiteral("Color"));
+        QCOMPARE(group->accessibleDescription(), QStringLiteral("Current color pair: Turquoise and Coral"));
+        QCOMPARE(group->findChildren<QAbstractButton *>().size(), 10);
+
+        const auto &palette = Colors::palette();
+        for (int i = 0; i < 10; ++i) {
+            auto *swatch = colorSwatch(popup, i);
+            QVERIFY(swatch);
+            QCOMPARE(swatch->parentWidget(), group);
+            const QRect popupGeometry(swatch->mapTo(popup, QPoint(0, 0)), swatch->size());
+            QCOMPARE(popupGeometry, QRect(44 + (i % 5) * 32, 64 + (i / 5) * 32, 28, 28));
+            QCOMPARE(swatch->accessibleName(), palette[static_cast<std::size_t>(i)].name);
+            QCOMPARE(swatch->accessibleDescription(),
+                     QStringLiteral("Paired complementary: %1")
+                         .arg(palette[static_cast<std::size_t>((i + 5) % 10)].name));
+            QVERIFY(swatch->isCheckable());
+            QCOMPARE(swatch->isChecked(), i == 0);
+            QCOMPARE(swatch->cursor().shape(), Qt::PointingHandCursor);
+        }
+
+        const auto popupColor = [](QWidget *widget, const QPoint &logical) {
+            const QImage image = widget->grab().toImage();
+            const double scale = image.devicePixelRatio();
+            return image.pixelColor(qRound(logical.x() * scale), qRound(logical.y() * scale));
+        };
+        QCOMPARE(popupColor(popup, {209, 53}), view.chosenColor());
+        QCOMPARE(popupColor(popup, {225, 53}), view.complementaryColor());
+
+        const QPoint opened = popup->pos();
+        auto *orange = colorSwatch(popup, 6);
+        QTest::mouseClick(orange, Qt::LeftButton);
+        QCOMPARE(view.chosenColorIndex(), 6);
+        QCOMPARE(view.chosenColor(), QColor(0xFF, 0x6C, 0x05));
+        QCOMPARE(view.complementaryColorIndex(), 1);
+        QCOMPARE(view.complementaryColor(), QColor(0x17, 0xC4, 0xFE));
+        QVERIFY(popup->isVisible());
+        QCOMPARE(popup->pos(), opened);
+        for (int i = 0; i < 10; ++i)
+            QCOMPARE(colorSwatch(popup, i)->isChecked(), i == 6);
+        QCOMPARE(group->accessibleDescription(), QStringLiteral("Current color pair: Orange and Sky blue"));
+        QCOMPARE(popupColor(popup, {209, 53}), view.chosenColor());
+        QCOMPARE(popupColor(popup, {225, 53}), view.complementaryColor());
+
+        QTest::mouseClick(orange, Qt::LeftButton);
+        QCOMPARE(view.chosenColorIndex(), 6);
+        QVERIFY(popup->isVisible());
+        QCOMPARE(popup->pos(), opened);
+
+        auto *skyBlue = colorSwatch(popup, 1);
+        QTest::mouseClick(skyBlue, Qt::LeftButton);
+        QCOMPARE(view.chosenColorIndex(), 1);
+        QCOMPARE(view.complementaryColorIndex(), 6);
+        QCOMPARE(group->accessibleDescription(), QStringLiteral("Current color pair: Sky blue and Orange"));
+        QVERIFY(skyBlue->isChecked());
+
+        const QPoint beforeRightClick = popup->pos();
+        QTest::mouseClick(colorSwatch(popup, 3), Qt::RightButton);
+        QCOMPARE(view.chosenColorIndex(), 1);
+        QVERIFY(popup->isVisible());
+        QCOMPARE(popup->pos(), beforeRightClick);
+        QTest::mouseClick(popup, Qt::RightButton, {}, {209, 53});
+        QCOMPARE(view.chosenColorIndex(), 1);
+        QVERIFY(popup->isVisible());
+
+        QTest::keyClick(popup, Qt::Key_Escape);
+        QVERIFY(!popup->isVisible());
+        QTest::mouseClick(&view, Qt::LeftButton, {}, {250, 200});
+        QVERIFY(popup->isVisible());
+        QVERIFY(colorSwatch(popup, 1)->isChecked());
+        QVERIFY(!colorSwatch(popup, 0)->isChecked());
+        QCOMPARE(group->accessibleDescription(), QStringLiteral("Current color pair: Sky blue and Orange"));
+        QCOMPARE(popupColor(popup, {209, 53}), view.chosenColor());
+        QCOMPARE(popupColor(popup, {225, 53}), view.complementaryColor());
+
+        QTest::mouseClick(&view, Qt::LeftButton, {}, {20, 20});
+        QVERIFY(!popup->isVisible());
+        QCOMPARE(view.chosenColorIndex(), 1);
+
+        view.setChosenColorIndex(7);
+        QCOMPARE(view.chosenColorIndex(), 7);
+        QCOMPARE(view.complementaryColorIndex(), 2);
+        view.setChosenColorIndex(-3);
+        QCOMPARE(view.chosenColorIndex(), 0);
+        QCOMPARE(view.chosenColor(), QColor(0x40, 0xE0, 0xD0));
+        QCOMPARE(view.complementaryColor(), QColor(0xFF, 0x52, 0x63));
+
+        QTest::mouseClick(&view, Qt::LeftButton, {}, {250, 200});
+        QVERIFY(popup->isVisible());
+        QVERIFY(colorSwatch(popup, 0)->isChecked());
+        for (int i = 1; i < 10; ++i)
+            QVERIFY(!colorSwatch(popup, i)->isChecked());
+        QCOMPARE(group->accessibleDescription(), QStringLiteral("Current color pair: Turquoise and Coral"));
+        view.setChosenColorIndex(99);
+        QCOMPARE(view.chosenColorIndex(), 0);
+        QVERIFY(colorSwatch(popup, 0)->isChecked());
+        QCOMPARE(view.chosenColor(), QColor(0x40, 0xE0, 0xD0));
+        QCOMPARE(view.complementaryColor(), QColor(0xFF, 0x52, 0x63));
+    }
+
+    void colorControlKeyboardAndDirtyAv()
+    {
+        SpaceView view;
+        view.resize(500, 400);
+        view.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&view));
+        QTest::mouseClick(&view, Qt::LeftButton, {}, {250, 200});
+        auto *popup = view.findChild<QWidget *>("source-popup");
+        auto *close = view.findChild<QToolButton *>("source-close");
+        auto *slider = view.findChild<QSlider *>("av-slider");
+        auto *field = view.findChild<QLineEdit *>("av-field");
+        QVERIFY(popup && close && slider && field && popup->isVisible());
+        QVERIFY(!field->hasFocus());
+        QVERIFY(!colorSwatch(popup, 0)->hasFocus());
+        QVERIFY(!colorSwatch(popup, 5)->hasFocus());
+
+        const auto hasFocusRingAround = [&](int index) -> bool {
+            auto *swatch = colorSwatch(popup, index);
+            if (!swatch)
+                return false;
+            const QImage image = popup->grab().toImage();
+            const double scale = image.devicePixelRatio();
+            const QRect geometry(swatch->mapTo(popup, QPoint(0, 0)), swatch->size());
+            const QPoint logical(geometry.x() + geometry.width() / 2, geometry.y() - 2);
+            const QColor color = image.pixelColor(qRound(logical.x() * scale), qRound(logical.y() * scale));
+            return color.red() < 140 && color.green() > 160 && color.blue() > 160;
+        };
+
+        close->setFocus(Qt::TabFocusReason);
+        QTRY_VERIFY(close->hasFocus());
+        QTest::keyClick(close, Qt::Key_Tab);
+        QTRY_VERIFY(colorSwatch(popup, 0)->hasFocus());
+        QVERIFY(hasFocusRingAround(0));
+
+        QTest::keyClick(colorSwatch(popup, 0), Qt::Key_Tab);
+        QTRY_VERIFY(slider->hasFocus());
+        QTest::keyClick(slider, Qt::Key_Tab);
+        QTRY_VERIFY(field->hasFocus());
+        QTest::keyClick(field, Qt::Key_Backtab);
+        QTRY_VERIFY(slider->hasFocus());
+        QTest::keyClick(slider, Qt::Key_Backtab);
+        QTRY_VERIFY(colorSwatch(popup, 0)->hasFocus());
+        QTest::keyClick(colorSwatch(popup, 0), Qt::Key_Backtab);
+        QTRY_VERIFY(close->hasFocus());
+
+        auto *swatch0 = colorSwatch(popup, 0);
+        swatch0->setFocus(Qt::TabFocusReason);
+        QTRY_VERIFY(swatch0->hasFocus());
+        QTest::keyClick(swatch0, Qt::Key_Right);
+        QCOMPARE(view.chosenColorIndex(), 1);
+        QTRY_VERIFY(colorSwatch(popup, 1)->hasFocus());
+        QVERIFY(colorSwatch(popup, 1)->isChecked());
+        QVERIFY(!swatch0->isChecked());
+        QVERIFY(hasFocusRingAround(1));
+        QTest::keyClick(colorSwatch(popup, 1), Qt::Key_Left);
+        QCOMPARE(view.chosenColorIndex(), 0);
+        QTRY_VERIFY(swatch0->hasFocus());
+        QTest::keyClick(swatch0, Qt::Key_Left);
+        QCOMPARE(view.chosenColorIndex(), 4);
+        QTRY_VERIFY(colorSwatch(popup, 4)->hasFocus());
+        QTest::keyClick(colorSwatch(popup, 4), Qt::Key_Right);
+        QCOMPARE(view.chosenColorIndex(), 0);
+        QTRY_VERIFY(swatch0->hasFocus());
+        QTest::keyClick(swatch0, Qt::Key_Left);
+        QCOMPARE(view.chosenColorIndex(), 4);
+        QTest::keyClick(colorSwatch(popup, 4), Qt::Key_Down);
+        QCOMPARE(view.chosenColorIndex(), 9);
+        QTRY_VERIFY(colorSwatch(popup, 9)->hasFocus());
+        QTest::keyClick(colorSwatch(popup, 9), Qt::Key_Up);
+        QCOMPARE(view.chosenColorIndex(), 4);
+        QTRY_VERIFY(colorSwatch(popup, 4)->hasFocus());
+        QTest::keyClick(colorSwatch(popup, 4), Qt::Key_Home);
+        QCOMPARE(view.chosenColorIndex(), 0);
+        QTest::keyClick(colorSwatch(popup, 0), Qt::Key_End);
+        QCOMPARE(view.chosenColorIndex(), 4);
+        QTest::keyClick(colorSwatch(popup, 4), Qt::Key_Down);
+        QCOMPARE(view.chosenColorIndex(), 9);
+        QTest::keyClick(colorSwatch(popup, 9), Qt::Key_Home);
+        QCOMPARE(view.chosenColorIndex(), 5);
+        QTRY_VERIFY(colorSwatch(popup, 5)->hasFocus());
+        QTest::keyClick(colorSwatch(popup, 5), Qt::Key_End);
+        QCOMPARE(view.chosenColorIndex(), 9);
+        QTRY_VERIFY(colorSwatch(popup, 9)->hasFocus());
+        const QPoint opened = popup->pos();
+        QTest::keyClick(colorSwatch(popup, 9), Qt::Key_Space);
+        QCOMPARE(view.chosenColorIndex(), 9);
+        QVERIFY(colorSwatch(popup, 9)->isChecked());
+        QVERIFY(popup->isVisible());
+        QCOMPARE(popup->pos(), opened);
+        QTest::keyClick(colorSwatch(popup, 9), Qt::Key_Return);
+        QCOMPARE(view.chosenColorIndex(), 9);
+        QVERIFY(popup->isVisible());
+        QTest::keyClick(colorSwatch(popup, 9), Qt::Key_Enter);
+        QCOMPARE(view.chosenColorIndex(), 9);
+        QVERIFY(popup->isVisible());
+
+        QTest::mouseClick(colorSwatch(popup, 0), Qt::LeftButton);
+        QCOMPARE(view.chosenColorIndex(), 0);
+        QTRY_VERIFY(colorSwatch(popup, 0)->hasFocus());
+        QVERIFY(!hasFocusRingAround(0));
+        QTest::keyClick(colorSwatch(popup, 0), Qt::Key_Right);
+        QCOMPARE(view.chosenColorIndex(), 1);
+        QTRY_VERIFY(colorSwatch(popup, 1)->hasFocus());
+        QVERIFY(hasFocusRingAround(1));
+
+        field->setFocus(Qt::TabFocusReason);
+        QTRY_VERIFY(field->hasFocus());
+        field->setText("1.25");
+        QTest::keyClick(field, Qt::Key_Return);
+        QCOMPARE(view.av(), 1.25);
+        QCOMPARE(field->text(), QStringLiteral("1.25"));
+        field->setText("9.99");
+        QCOMPARE(view.av(), 1.25);
+        auto *swatch3 = colorSwatch(popup, 3);
+        QTest::mouseClick(swatch3, Qt::LeftButton);
+        QCOMPARE(view.chosenColorIndex(), 3);
+        QCOMPARE(view.av(), 1.25);
+        QCOMPARE(field->text(), QStringLiteral("1.25"));
+        QVERIFY(popup->isVisible());
+        QCOMPARE(popup->pos(), opened);
+        QTRY_VERIFY(swatch3->hasFocus());
+
+        field->setText("8.8");
+        QTest::keyClick(swatch3, Qt::Key_Escape);
+        QVERIFY(!popup->isVisible());
+        QCOMPARE(view.chosenColorIndex(), 3);
+        QCOMPARE(view.av(), 1.25);
+        QTest::mouseClick(&view, Qt::LeftButton, {}, {250, 200});
+        QVERIFY(popup->isVisible());
+        QCOMPARE(field->text(), QStringLiteral("1.25"));
+        QVERIFY(colorSwatch(popup, 3)->isChecked());
+    }
+
+    void restartDoesNotPersistColor()
+    {
+        const QString probe = QCoreApplication::applicationDirPath() + "/chaos-session-probe";
+        QVERIFY2(QFile::exists(probe), qPrintable(probe));
+        const auto runProbe = [&](const QStringList &extra, QString &output) {
+            QProcess process;
+            QStringList arguments{"-platform", "offscreen"};
+            arguments += extra;
+            process.start(probe, arguments);
+            if (!process.waitForStarted(5000))
+                return false;
+            if (!process.waitForFinished(15000)) {
+                process.kill();
+                process.waitForFinished();
+                return false;
+            }
+            if (process.exitStatus() != QProcess::NormalExit || process.exitCode() != 0)
+                return false;
+            output = QString::fromUtf8(process.readAllStandardOutput()).trimmed();
+            return true;
+        };
+        QString selected;
+        QString fresh;
+        QString invalid;
+        QVERIFY(runProbe({"--session-probe", "--session-probe-color", "--session-probe-set-color=5"}, selected));
+        QCOMPARE(selected, QStringLiteral("av=0\ncolor=5"));
+        QVERIFY(runProbe({"--session-probe", "--session-probe-color"}, fresh));
+        QCOMPARE(fresh, QStringLiteral("av=0\ncolor=0"));
+        QVERIFY(runProbe({"--session-probe", "--session-probe-color", "--session-probe-set-color=99"}, invalid));
+        QCOMPARE(invalid, QStringLiteral("av=0\ncolor=0"));
+    }
+
+    void paletteRenderingAtRest()
+    {
+        SpaceView view;
+        view.resize(320, 240);
+        view.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&view));
+        const double dpr = view.devicePixelRatioF();
+        const QColor background = view.frame()->background;
+
+        for (int i = 0; i < 10; ++i) {
+            view.setChosenColorIndex(i);
+            QCOMPARE(view.chosenColor(), Colors::palette()[static_cast<std::size_t>(i)].color);
+            QCOMPARE(view.complementaryColor(), Colors::complementaryColor(i));
+            QCOMPARE(view.simulationFrame(), 0);
+            QCOMPARE(view.av(), 0.0);
+            const QImage image = view.grab().toImage();
+            const QPoint center(qRound(image.width() / 2.0), qRound(image.height() / 2.0));
+            QCOMPARE(image.pixelColor(center), view.chosenColor());
+            for (const QPoint offset : {QPoint(2, 0), QPoint(-2, 0), QPoint(0, 2), QPoint(0, -2)}) {
+                const QColor pixel = image.pixelColor(center + offset);
+                QVERIFY(colorDistance(pixel, background) > 10);
+            }
+            for (const QPoint offset : {QPoint(5, 0), QPoint(-5, 0), QPoint(0, 5), QPoint(0, -5)}) {
+                const QColor pixel = image.pixelColor(center + offset);
+                QVERIFY(colorDistance(pixel, background) <= 4);
+            }
+        }
+
+        view.setChosenColorIndex(7);
+        const QColor amber(0xE8, 0xC1, 0x22);
+        for (int delta : {0, 960, -1920, 500000, -500000}) {
+            scroll(view, {0, delta});
+            const QImage image = view.grab().toImage();
+            const QPoint center(qRound(image.width() / 2.0), qRound(image.height() / 2.0));
+            QCOMPARE(image.pixelColor(center), amber);
+            for (const QPoint offset : {QPoint(2, 0), QPoint(-2, 0), QPoint(0, 2), QPoint(0, -2)}) {
+                const QColor pixel = image.pixelColor(center + offset);
+                QVERIFY(colorDistance(pixel, background) > 10);
+            }
+            for (const QPoint offset : {QPoint(5, 0), QPoint(-5, 0), QPoint(0, 5), QPoint(0, -5)}) {
+                const QColor pixel = image.pixelColor(center + offset);
+                QVERIFY(colorDistance(pixel, background) <= 4);
+            }
+        }
+
+        scroll(view, {0, -1000000});
+        for (int index : {0, 1, 5, 7}) {
+            view.setChosenColorIndex(index);
+            QCOMPARE(view.simulationFrame(), 0);
+            QCOMPARE(view.av(), 0.0);
+            const QImage image = view.grab().toImage();
+            const QPointF top = previewTopPoint(view, 0.0);
+            const QColor peak = strongestPixelNear(image, top, dpr, background);
+            const QColor chosen = view.chosenColor();
+            const int deltas[3] = {chosen.red() - background.red(),
+                                   chosen.green() - background.green(),
+                                   chosen.blue() - background.blue()};
+            int channel = 0;
+            for (int c = 1; c < 3; ++c) {
+                if (std::abs(deltas[c]) > std::abs(deltas[channel]))
+                    channel = c;
+            }
+            const auto channelValue = [](const QColor &color, int c) {
+                return c == 0 ? color.red() : (c == 1 ? color.green() : color.blue());
+            };
+            const int peakValue = channelValue(peak, channel);
+            const int baseValue = channelValue(background, channel);
+            const int chosenValue = channelValue(chosen, channel);
+            const int delta = chosenValue - baseValue;
+            QVERIFY(delta != 0);
+            const double alpha = double(peakValue - baseValue) / double(delta);
+            QVERIFY(alpha >= 0.52 && alpha <= 0.70);
+            const QColor expectedChosen = compositeOver(background, chosen, 166.0 / 255.0);
+            const QColor expectedComplement = compositeOver(background, view.complementaryColor(), 166.0 / 255.0);
+            QVERIFY(colorDistance(peak, expectedChosen) < colorDistance(peak, expectedComplement));
+        }
+    }
+
+    void paletteShellAndChrome()
+    {
+        SpaceView view;
+        view.resize(320, 240);
+        view.setSimulationFrame(40);
+        const QColor background = view.frame()->background;
+        for (int i = 0; i < 10; ++i) {
+            view.setChosenColorIndex(i);
+            const QImage image = view.grab().toImage();
+            const QPoint center(qRound(image.width() / 2.0), qRound(image.height() / 2.0));
+            const QColor sample = image.pixelColor(center + QPoint(14, -22));
+            const QColor expected = compositeOver(background, view.chosenColor(), 0.2);
+            QVERIFY(std::abs(sample.red() - expected.red()) <= 2);
+            QVERIFY(std::abs(sample.green() - expected.green()) <= 2);
+            QVERIFY(std::abs(sample.blue() - expected.blue()) <= 2);
+            int previous = colorDistance(sample, background);
+            for (const QPoint offset : {QPoint(-4, 6), QPoint(-10, 15), QPoint(-15, 22), QPoint(-21, 31)}) {
+                const int current = colorDistance(image.pixelColor(center + offset), background);
+                QVERIFY(current < previous);
+                previous = current;
+            }
+        }
+
+        SpaceView controlsView;
+        controlsView.resize(640, 480);
+        EmissionClock clock(controlsView, FrameHandling::Drop);
+        QObject::connect(&clock, &EmissionClock::phaseChanged, &controlsView, &SpaceView::setPhase);
+        RunControls controls(controlsView, clock);
+        controlsView.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&controlsView));
+        const QImage controlsBefore = controls.grab().toImage();
+        for (int i = 0; i < 10; ++i) {
+            controlsView.setChosenColorIndex(i);
+            QCOMPARE(controls.grab().toImage(), controlsBefore);
+            const QImage image = controlsView.grab().toImage();
+            QCOMPARE(image.pixelColor(0, 0), QColor(3, 5, 12));
+            QCOMPARE(controlsView.frame()->background, QColor(3, 5, 12));
+            QCOMPARE(controlsView.frame()->lightPositionWorld, QVector3D(4.0f, 6.0f, 8.0f));
+            QVERIFY(!controlsView.frame()->shadowsEnabled);
+        }
+
+        SpaceView popupView;
+        popupView.resize(500, 400);
+        popupView.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&popupView));
+        QTest::mouseClick(&popupView, Qt::LeftButton, {}, {250, 200});
+        auto *popup = popupView.findChild<QWidget *>("source-popup");
+        auto *close = popupView.findChild<QToolButton *>("source-close");
+        auto *slider = popupView.findChild<QSlider *>("av-slider");
+        QVERIFY(popup && close && slider && popup->isVisible());
+        const QImage closeBefore = close->grab().toImage();
+        const QImage sliderBefore = slider->grab().toImage();
+        const auto panelBackground = [&](QWidget *widget) {
+            const QImage image = widget->grab().toImage();
+            const double scale = image.devicePixelRatio();
+            return image.pixelColor(qRound(20 * scale), qRound(176 * scale));
+        };
+        QCOMPARE(panelBackground(popup), QColor(0x17, 0x1D, 0x2D));
+        for (int i : {5, 2, 9, 0}) {
+            QTest::mouseClick(colorSwatch(popup, i), Qt::LeftButton);
+            QCOMPARE(popupView.chosenColorIndex(), i);
+            QCOMPARE(panelBackground(popup), QColor(0x17, 0x1D, 0x2D));
+            QCOMPARE(close->grab().toImage(), closeBefore);
+            QCOMPARE(slider->grab().toImage(), sliderBefore);
+            QCOMPARE(popupView.frame()->background, QColor(3, 5, 12));
+            QCOMPARE(popupView.frame()->lightPositionWorld, QVector3D(4.0f, 6.0f, 8.0f));
+        }
+    }
+
+    void paletteFallbackAndRetention()
+    {
+        SpaceView view;
+        view.resize(640, 480);
+        view.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&view));
+        view.setChosenColorIndex(7);
+        QCOMPARE(view.chosenColorIndex(), 7);
+        QCOMPARE(view.complementaryColorIndex(), 2);
+        QCOMPARE(view.chosenColor(), QColor(0xE8, 0xC1, 0x22));
+        QCOMPARE(view.complementaryColor(), QColor(0x1D, 0x8D, 0xFF));
+        view.setAv(0.25);
+
+        QTest::mouseClick(&view, Qt::LeftButton, {}, {320, 240});
+        auto *popup = view.findChild<QWidget *>("source-popup");
+        auto *field = view.findChild<QLineEdit *>("av-field");
+        QVERIFY(popup && field && popup->isVisible());
+        QVERIFY(colorSwatch(popup, 7)->isChecked());
+        QCOMPARE(popup->findChild<QWidget *>("color-palette")->accessibleDescription(),
+                 QStringLiteral("Current color pair: Amber and Azure"));
+        const QPoint opened = popup->pos();
+
+        view.setPhase(RunPhase::Running);
+        QCOMPARE(view.chosenColorIndex(), 7);
+        QCOMPARE(view.complementaryColorIndex(), 2);
+        QVERIFY(!popup->isVisible());
+        view.setPhase(RunPhase::Paused);
+        QCOMPARE(view.chosenColorIndex(), 7);
+        view.setSimulationFrame(600);
+        view.setPhase(RunPhase::Held);
+        QCOMPARE(view.chosenColorIndex(), 7);
+        QCOMPARE(view.chosenColor(), QColor(0xE8, 0xC1, 0x22));
+        view.setPhase(RunPhase::Stopped);
+        view.setSimulationFrame(0);
+        QCOMPARE(view.chosenColorIndex(), 7);
+        QCOMPARE(view.av(), 0.25);
+
+        QTest::mouseClick(&view, Qt::LeftButton, {}, {320, 240});
+        QVERIFY(popup->isVisible());
+        QVERIFY(colorSwatch(popup, 7)->isChecked());
+        QCOMPARE(popup->pos(), opened);
+        view.setAv(1.5);
+        QCOMPARE(view.chosenColorIndex(), 7);
+        QCOMPARE(field->text(), QStringLiteral("1.5"));
+        QVERIFY(colorSwatch(popup, 7)->isChecked());
+        QCOMPARE(popup->pos(), opened);
+
+        EmissionClock clock(view, FrameHandling::Drop);
+        QObject::connect(&clock, &EmissionClock::phaseChanged, &view, &SpaceView::setPhase);
+        clock.toggle();
+        QVERIFY(clock.isRunning());
+        QCOMPARE(view.chosenColorIndex(), 7);
+        QVERIFY(!popup->isVisible());
+        clock.stop();
+        QCOMPARE(clock.phase(), RunPhase::Stopped);
+        QCOMPARE(view.chosenColorIndex(), 7);
+        QCOMPARE(view.chosenColor(), QColor(0xE8, 0xC1, 0x22));
+        QCOMPARE(view.complementaryColor(), QColor(0x1D, 0x8D, 0xFF));
+        QCOMPARE(view.av(), 1.5);
+
+        for (int i = 0; i < 10; ++i)
+            view.setChosenColorIndex(i);
+        QCOMPARE(view.chosenColorIndex(), 9);
+        QCOMPARE(view.chosenColor(), QColor(0x39, 0xEF, 0x90));
+        QCOMPARE(view.complementaryColorIndex(), 4);
+        QCOMPARE(view.complementaryColor(), QColor(0xF8, 0x52, 0xB4));
+
+        view.setChosenColorIndex(-7);
+        QCOMPARE(view.chosenColorIndex(), 0);
+        QCOMPARE(view.chosenColor(), QColor(0x40, 0xE0, 0xD0));
+        QCOMPARE(view.complementaryColor(), QColor(0xFF, 0x52, 0x63));
+        view.setChosenColorIndex(10);
+        QCOMPARE(view.chosenColorIndex(), 0);
+        view.setChosenColorIndex(9999);
+        QCOMPARE(view.chosenColorIndex(), 0);
+
+        SpaceView fresh;
+        QCOMPARE(fresh.chosenColorIndex(), 0);
+        QCOMPARE(fresh.chosenColor(), QColor(0x40, 0xE0, 0xD0));
+        QCOMPARE(fresh.complementaryColor(), QColor(0xFF, 0x52, 0x63));
+        QCOMPARE(fresh.av(), 0.0);
+    }
+
     void sourcePopup()
     {
         SpaceView view;
@@ -436,7 +1066,7 @@ private slots:
         QVERIFY(view.grab().toImage() != initial);
         QTest::mouseClick(&view, Qt::LeftButton, {}, {250, 200});
         QVERIFY(popup->isVisible());
-        view.resize(300, 180);
+        view.resize(300, 260);
         QCoreApplication::processEvents();
         QVERIFY(popup->x() >= 8 && popup->y() >= 8);
         QVERIFY(popup->x() + popup->width() <= view.width() - 8);
@@ -756,7 +1386,7 @@ private slots:
         view.resize(1, 1);
         view.show();
         QVERIFY(QTest::qWaitForWindowExposed(&view));
-        QCOMPARE(view.size(), QSize(272, 264));
+        QCOMPARE(view.size(), QSize(260, 432));
         const QPoint source(view.width() / 2, view.height() / 2);
         QTest::mouseClick(&view, Qt::LeftButton, {}, source);
         auto *popup = view.findChild<QWidget *>("source-popup");
@@ -835,9 +1465,10 @@ private slots:
         auto *popup = view.findChild<QWidget *>("source-popup");
         auto *play = controls.findChild<QToolButton *>("play");
         QVERIFY(popup && play && popup->isVisible());
-        view.resize(272, 264);
+        view.resize(SpaceView::minimumPreviewViewSize());
         QCoreApplication::processEvents();
-        QCOMPARE(QApplication::widgetAt(view.mapToGlobal(QPoint(136, 132))), static_cast<QWidget *>(&view));
+        QCOMPARE(QApplication::widgetAt(view.mapToGlobal(QPoint(view.width() / 2, view.height() / 2))),
+                 static_cast<QWidget *>(&view));
         QCOMPARE(QApplication::widgetAt(play->mapToGlobal(play->rect().center())), static_cast<QWidget *>(play));
         QVERIFY(view.rect().adjusted(8, 8, -8, -8).contains(popup->geometry()));
         QTest::mouseClick(play, Qt::LeftButton);

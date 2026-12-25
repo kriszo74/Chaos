@@ -6,6 +6,7 @@ find_package(Qt6 6.12.1 REQUIRED COMPONENTS Widgets)
 qt_standard_project_setup()
 
 add_library(space-view STATIC
+    src/colors.cpp src/colors.h
     src/emission.cpp src/emission.h
     src/run-controls.cpp src/run-controls.h
     src/space-view.cpp src/space-view.h)

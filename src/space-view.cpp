@@ -1,11 +1,18 @@
 // Created by GPT-6.3 Astra.
 #include "space-view.h"
+#include "colors.h"
 #include "emission.h"
 
 #include <QMouseEvent>
 #include <QPainter>
+#include <QPainterPath>
 #include <QWheelEvent>
+#include <QAbstractButton>
+#include <QAccessible>
+#include <QAccessibleAnnouncementEvent>
 #include <QApplication>
+#include <QEnterEvent>
+#include <QFocusEvent>
 #include <QKeyEvent>
 #include <QLabel>
 #include <QLineEdit>
@@ -19,8 +26,117 @@
 #include <QToolButton>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <limits>
+
+namespace {
+class PaletteSwatch : public QAbstractButton
+{
+public:
+    explicit PaletteSwatch(int index, const QColor &color, QWidget *parent)
+        : QAbstractButton(parent), index_(index), color_(color)
+    {
+        setObjectName(QStringLiteral("color-swatch-%1").arg(index));
+        setCheckable(true);
+        setAutoExclusive(true);
+        setFixedSize(28, 28);
+        setCursor(Qt::PointingHandCursor);
+        setFocusPolicy(index == Colors::defaultIndex ? Qt::StrongFocus : Qt::ClickFocus);
+    }
+
+    int paletteIndex() const { return index_; }
+    bool keyboardFocusVisible() const { return keyboardFocusVisible_; }
+    void setKeyboardFocusVisible(bool visible)
+    {
+        if (keyboardFocusVisible_ == visible)
+            return;
+        keyboardFocusVisible_ = visible;
+        if (QWidget *parent = parentWidget()) {
+            parent->update();
+            if (QWidget *grandparent = parent->parentWidget())
+                grandparent->update();
+        }
+    }
+
+protected:
+    void paintEvent(QPaintEvent *) override
+    {
+        QPainter painter(this);
+        painter.setRenderHint(QPainter::Antialiasing);
+        painter.setPen(Qt::NoPen);
+        painter.setBrush(color_);
+        painter.drawRoundedRect(QRectF(rect()), 4, 4);
+
+        if (isChecked() || hovered_) {
+            painter.setBrush(Qt::NoBrush);
+            painter.setPen(QPen(Qt::white, 1));
+            painter.drawRoundedRect(QRectF(rect()).adjusted(1.5, 1.5, -1.5, -1.5), 3, 3);
+        }
+
+        if (isChecked()) {
+            const QPointF center(width() / 2.0, height() / 2.0);
+            painter.setPen(Qt::NoPen);
+            painter.setBrush(QColor(3, 5, 12));
+            painter.drawEllipse(center, 7.0, 7.0);
+
+            QPainterPath check;
+            check.moveTo(center.x() - 3.5, center.y() + 0.5);
+            check.lineTo(center.x() - 1.0, center.y() + 3.0);
+            check.lineTo(center.x() + 3.5, center.y() - 2.5);
+            painter.setPen(QPen(Qt::white, 2, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+            painter.setBrush(Qt::NoBrush);
+            painter.drawPath(check);
+        }
+    }
+
+    void enterEvent(QEnterEvent *event) override
+    {
+        hovered_ = true;
+        update();
+        QAbstractButton::enterEvent(event);
+    }
+
+    void leaveEvent(QEvent *event) override
+    {
+        hovered_ = false;
+        update();
+        QAbstractButton::leaveEvent(event);
+    }
+
+    void focusInEvent(QFocusEvent *event) override
+    {
+        if (event->reason() == Qt::MouseFocusReason)
+            setKeyboardFocusVisible(false);
+        else if (event->reason() != Qt::ActiveWindowFocusReason)
+            setKeyboardFocusVisible(true);
+        QAbstractButton::focusInEvent(event);
+    }
+
+    void focusOutEvent(QFocusEvent *event) override
+    {
+        if (event->reason() != Qt::ActiveWindowFocusReason)
+            setKeyboardFocusVisible(false);
+        QAbstractButton::focusOutEvent(event);
+    }
+
+    void mousePressEvent(QMouseEvent *event) override
+    {
+        if (event->button() == Qt::LeftButton) {
+            setKeyboardFocusVisible(false);
+            setFocus(Qt::MouseFocusReason);
+        }
+        QAbstractButton::mousePressEvent(event);
+    }
+
+private:
+    int index_;
+    QColor color_;
+    bool hovered_ = false;
+    bool keyboardFocusVisible_ = false;
+};
+
+} // namespace
 
 class SourcePopup : public QWidget
 {
@@ -28,9 +144,11 @@ public:
     explicit SourcePopup(SpaceView *view) : QWidget(view), view_(view)
     {
         setObjectName("source-popup");
-        setFixedSize(256, 100);
+        setFixedSize(244, 184);
         setStyleSheet("#source-popup { background:#171d2d; border:1px solid #38425a; border-radius:8px; }"
                       "QLabel { color:#f2f5fa; }"
+                      "QLabel#source-color-label { font-size:12px; font-weight:600; }"
+                      "QLabel#source-endpoint { color:#aab3c5; font-size:12px; }"
                       "QLineEdit { background:#0b1120; color:#f2f5fa; border:1px solid #4b5873; border-radius:4px; padding:2px; }"
                       "QLineEdit:focus { border:1px solid #40e0d0; }"
                       "QLineEdit[invalid=\"true\"] { border:1px solid #e06c6c; }"
@@ -46,24 +164,54 @@ public:
         close->setText(QString::fromUtf8("×"));
         close->setAccessibleName("Close");
         close->setCursor(Qt::PointingHandCursor);
-        close->setGeometry(220, 12, 24, 24);
+        close->setFocusPolicy(Qt::StrongFocus);
+        close->setGeometry(208, 12, 24, 24);
         connect(close, &QToolButton::clicked, this, &QWidget::hide);
+
+        auto *colorLabel = new QLabel(QString::fromUtf8("Szín"), this);
+        colorLabel->setObjectName("source-color-label");
+        colorLabel->setGeometry(12, 44, 60, 16);
+        colorLabel->setAlignment(Qt::AlignLeft | Qt::AlignVCenter);
+
+        paletteGroup_ = new QWidget(this);
+        paletteGroup_->setObjectName("color-palette");
+        paletteGroup_->setGeometry(44, 64, 156, 60);
+        paletteGroup_->setFocusPolicy(Qt::NoFocus);
+        paletteGroup_->setAccessibleName(QStringLiteral("Color"));
+
+        for (int index = 0; index < Colors::paletteSize; ++index) {
+            const auto &entry = Colors::palette()[static_cast<std::size_t>(index)];
+            auto *swatch = new PaletteSwatch(index, entry.color, paletteGroup_);
+            swatch->setAccessibleName(entry.name);
+            swatch->setAccessibleDescription(
+                QStringLiteral("Paired complementary: %1")
+                    .arg(Colors::palette()[static_cast<std::size_t>((index + Colors::paletteSize / 2) % Colors::paletteSize)].name));
+            swatch->setGeometry((index % 5) * 32, (index / 5) * 32, 28, 28);
+            swatch->installEventFilter(this);
+            connect(swatch, &QAbstractButton::clicked, this, [this, index] { selectColor(index, false); });
+            swatches_[static_cast<std::size_t>(index)] = swatch;
+        }
+
         auto *label = new QLabel("AV", this);
-        label->setGeometry(12, 44, 24, 28);
+        label->setGeometry(12, 128, 18, 28);
         slider_ = new QSlider(Qt::Horizontal, this);
         slider_->setObjectName("av-slider");
-        slider_->setGeometry(44, 44, 128, 28);
+        slider_->setGeometry(38, 128, 122, 28);
         slider_->setRange(0, 100);
+        slider_->setFocusPolicy(Qt::StrongFocus);
         field_ = new QLineEdit(this);
         field_->setObjectName("av-field");
         field_->setAlignment(Qt::AlignRight);
-        field_->setGeometry(180, 44, 64, 28);
+        field_->setGeometry(168, 128, 64, 28);
+        field_->setFocusPolicy(Qt::StrongFocus);
         field_->installEventFilter(this);
         auto *zero = new QLabel("0", this);
-        zero->setGeometry(44, 74, 20, 18);
+        zero->setObjectName("source-endpoint");
+        zero->setGeometry(38, 160, 20, 12);
         auto *five = new QLabel("5", this);
+        five->setObjectName("source-endpoint");
         five->setAlignment(Qt::AlignRight);
-        five->setGeometry(152, 74, 20, 18);
+        five->setGeometry(140, 160, 20, 12);
         connect(slider_, &QSlider::valueChanged, this, [this](int value) {
             view_->setAv(value / 20.0);
             sync();
@@ -87,6 +235,7 @@ public:
             }
             sync();
         });
+        sync();
         hide();
     }
 
@@ -95,6 +244,26 @@ public:
         const QSignalBlocker blocker(slider_);
         slider_->setValue(qRound(std::min(view_->av(), 5.0) * 20));
         field_->setText(QLocale::c().toString(view_->av(), 'g', QLocale::FloatingPointShortest));
+
+        const int chosenIndex = view_->chosenColorIndex();
+        for (int index = 0; index < Colors::paletteSize; ++index) {
+            auto *swatch = swatches_[static_cast<std::size_t>(index)];
+            swatch->setChecked(index == chosenIndex);
+            swatch->setFocusPolicy(index == chosenIndex ? Qt::StrongFocus : Qt::ClickFocus);
+        }
+        paletteGroup_->setAccessibleDescription(
+            QStringLiteral("Current color pair: %1 and %2")
+                .arg(Colors::chosenName(chosenIndex), Colors::complementaryName(chosenIndex)));
+        update();
+    }
+
+    void announceColorPair() const
+    {
+        const int chosenIndex = view_->chosenColorIndex();
+        QAccessibleAnnouncementEvent event(
+            paletteGroup_, QStringLiteral("Current color pair: %1 and %2")
+                               .arg(Colors::chosenName(chosenIndex), Colors::complementaryName(chosenIndex)));
+        QAccessible::updateAccessibility(&event);
     }
 
 protected:
@@ -104,11 +273,89 @@ protected:
             sync();
         if (watched == field_ && event->type() == QEvent::FocusIn)
             QTimer::singleShot(0, field_, &QLineEdit::selectAll);
+
+        auto *swatch = dynamic_cast<PaletteSwatch *>(watched);
+        if (swatch && event->type() == QEvent::KeyPress) {
+            const auto *key = static_cast<QKeyEvent *>(event);
+            const int index = swatch->paletteIndex();
+            const int row = index / 5;
+            const int column = index % 5;
+            int target = index;
+            switch (key->key()) {
+            case Qt::Key_Left:
+                target = row * 5 + (column + 4) % 5;
+                break;
+            case Qt::Key_Right:
+                target = row * 5 + (column + 1) % 5;
+                break;
+            case Qt::Key_Up:
+            case Qt::Key_Down:
+                target = (index + Colors::paletteSize / 2) % Colors::paletteSize;
+                break;
+            case Qt::Key_Home:
+                target = row * 5;
+                break;
+            case Qt::Key_End:
+                target = row * 5 + 4;
+                break;
+            case Qt::Key_Space:
+            case Qt::Key_Return:
+            case Qt::Key_Enter:
+                swatch->setKeyboardFocusVisible(true);
+                selectColor(index, false);
+                return true;
+            default:
+                return QWidget::eventFilter(watched, event);
+            }
+            if (target == index)
+                swatch->setKeyboardFocusVisible(true);
+            selectColor(target, true, Qt::OtherFocusReason);
+            return true;
+        }
         return QWidget::eventFilter(watched, event);
     }
 
+    void mousePressEvent(QMouseEvent *event) override
+    {
+        event->accept();
+    }
+
+    void paintEvent(QPaintEvent *event) override
+    {
+        QWidget::paintEvent(event);
+        QPainter painter(this);
+        painter.setRenderHint(QPainter::Antialiasing);
+
+        const QPen outline(QColor(0x38, 0x42, 0x5A), 1);
+        painter.setPen(outline);
+        painter.setBrush(view_->chosenColor());
+        painter.drawRoundedRect(QRectF(202.5, 45.5, 13, 13), 3, 3);
+        painter.setBrush(view_->complementaryColor());
+        painter.drawRoundedRect(QRectF(218.5, 45.5, 13, 13), 3, 3);
+
+        painter.setBrush(Qt::NoBrush);
+        painter.setPen(QPen(QColor(0x40, 0xE0, 0xD0), 2));
+        for (auto *swatch : swatches_) {
+            if (!swatch || !swatch->hasFocus() || !swatch->keyboardFocusVisible())
+                continue;
+            const QRect popupRect(swatch->mapTo(this, QPoint(0, 0)), swatch->size());
+            painter.drawRoundedRect(QRectF(popupRect).adjusted(-2, -2, 2, 2), 6, 6);
+        }
+    }
+
 private:
+    void selectColor(int index, bool moveFocus, Qt::FocusReason reason = Qt::OtherFocusReason)
+    {
+        const int normalized = Colors::normalizeIndex(index);
+        view_->setChosenColorIndex(normalized);
+        sync();
+        if (moveFocus)
+            swatches_[static_cast<std::size_t>(normalized)]->setFocus(reason);
+    }
+
     SpaceView *view_;
+    QWidget *paletteGroup_;
+    std::array<PaletteSwatch *, Colors::paletteSize> swatches_{};
     QSlider *slider_;
     QLineEdit *field_;
 };
@@ -152,11 +399,39 @@ void SpaceView::setPreviewCount(int count)
     update();
 }
 
+int SpaceView::complementaryColorIndex() const
+{
+    return Colors::complementaryIndex(chosenColorIndex_);
+}
+
+QColor SpaceView::chosenColor() const
+{
+    return Colors::chosenColor(chosenColorIndex_);
+}
+
+QColor SpaceView::complementaryColor() const
+{
+    return Colors::complementaryColor(chosenColorIndex_);
+}
+
+void SpaceView::setChosenColorIndex(int index)
+{
+    const int normalized = Colors::normalizeIndex(index);
+    if (chosenColorIndex_ == normalized)
+        return;
+    chosenColorIndex_ = normalized;
+    popup_->sync();
+    update();
+    popup_->announceColorPair();
+}
+
 void SpaceView::setAv(double value)
 {
     if (!std::isfinite(value) || value < 0)
         return;
     av_ = value;
+    if (popup_ && popup_->isVisible())
+        popup_->sync();
     update();
 }
 
@@ -333,25 +608,26 @@ void SpaceView::paintEvent(QPaintEvent *)
     painter.setRenderHint(QPainter::SmoothPixmapTransform);
     painter.setPen(Qt::NoPen);
 
-    const QColor turquoise(64, 224, 208);
+    const QColor chosen = chosenColor();
     const double scale = devicePixelRatioF();
     const auto geometry = simulationGeometry(simulationFrame_, av_);
     const double logicalPixelsPerWorld = 60.0 * std::exp2(log2Zoom_) / scale;
 
-    if (shadingOrientation_ != orientation_ || shadingAv_ != av_) {
+    if (shadingOrientation_ != orientation_ || shadingAv_ != av_ || shadingColor_ != chosen) {
         shellShadings_.clear();
         shadingOrientation_ = orientation_;
         shadingAv_ = av_;
+        shadingColor_ = chosen;
     }
     auto shadingFor = [&](const QVector3D &light) {
         for (const auto &entry : shellShadings_) {
-            if (entry.light == light)
+            if (entry.light == light && entry.color == chosen)
                 return entry.image;
         }
-        QColor shell = turquoise;
+        QColor shell = chosen;
         shell.setAlphaF(0.2);
         const QImage image = litHemisphere(light, shell);
-        shellShadings_.append({light, image});
+        shellShadings_.append({light, chosen, image});
         return image;
     };
 
@@ -385,7 +661,9 @@ void SpaceView::paintEvent(QPaintEvent *)
 
     if (phase_ == RunPhase::Stopped && simulationFrame_ == 0) {
         painter.setBrush(Qt::NoBrush);
-        painter.setPen(QPen(QColor(64, 224, 208, 166), 1.0));
+        QColor preview = chosen;
+        preview.setAlpha(166);
+        painter.setPen(QPen(preview, 1.0));
         for (const auto &circle : previewCircles())
             painter.drawEllipse(circle.center, circle.radius, circle.radius);
         painter.setPen(Qt::NoPen);
@@ -399,8 +677,8 @@ void SpaceView::paintEvent(QPaintEvent *)
     const QVector3D light = scene->worldToView.mapVector(toLight).normalized();
     const QPointF focus = source + QPointF(light.x(), -light.y()) * (0.4 * pointRadius);
     QRadialGradient surface(source, pointRadius, focus);
-    surface.setColorAt(0.5, turquoise);
-    surface.setColorAt(1, turquoise.darker(165));
+    surface.setColorAt(0.5, chosen);
+    surface.setColorAt(1, chosen.darker(165));
     painter.setBrush(surface);
     painter.drawEllipse(source, pointRadius, pointRadius);
     painter.end();

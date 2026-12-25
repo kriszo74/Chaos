@@ -4,6 +4,7 @@
 #include "space-view.h"
 
 #include <QApplication>
+#include <algorithm>
 #ifdef CHAOS_SESSION_PROBE
 #include <QTextStream>
 #endif
@@ -21,17 +22,36 @@ int main(int argc, char *argv[])
     RunControls controls(view, clock);
     view.show();
 #ifdef CHAOS_SESSION_PROBE
-    if (app.arguments().contains(QStringLiteral("--session-probe"))) {
-        const QString prefix = QStringLiteral("--session-probe-set-av=");
-        for (const auto &argument : app.arguments()) {
-            if (!argument.startsWith(prefix))
-                continue;
-            bool ok = false;
-            const double value = argument.mid(prefix.size()).toDouble(&ok);
-            if (ok)
-                view.setAv(value);
+    const auto arguments = app.arguments();
+    const bool probe = arguments.contains(QStringLiteral("--session-probe"));
+    const bool reportColor = arguments.contains(QStringLiteral("--session-probe-color"));
+    const bool setAv = std::any_of(arguments.cbegin(), arguments.cend(), [](const QString &argument) {
+        return argument.startsWith(QStringLiteral("--session-probe-set-av="));
+    });
+    const bool setColor = std::any_of(arguments.cbegin(), arguments.cend(), [](const QString &argument) {
+        return argument.startsWith(QStringLiteral("--session-probe-set-color="));
+    });
+    if (probe || reportColor || setAv || setColor) {
+        const QString avPrefix = QStringLiteral("--session-probe-set-av=");
+        const QString colorPrefix = QStringLiteral("--session-probe-set-color=");
+        for (const auto &argument : arguments) {
+            if (argument.startsWith(avPrefix)) {
+                bool ok = false;
+                const double value = argument.mid(avPrefix.size()).toDouble(&ok);
+                if (ok)
+                    view.setAv(value);
+            } else if (argument.startsWith(colorPrefix)) {
+                bool ok = false;
+                const int value = argument.mid(colorPrefix.size()).toInt(&ok);
+                if (ok)
+                    view.setChosenColorIndex(value);
+            }
         }
-        QTextStream(stdout) << "av=" << QString::number(view.av(), 'g', 17) << '\n';
+        QTextStream stdoutStream(stdout);
+        if (probe)
+            stdoutStream << "av=" << QString::number(view.av(), 'g', 17) << '\n';
+        if (reportColor)
+            stdoutStream << "color=" << view.chosenColorIndex() << '\n';
         return 0;
     }
 #endif

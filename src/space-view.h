@@ -37,7 +37,7 @@ class SpaceView : public QWidget
 
 public:
     explicit SpaceView(QWidget *parent = nullptr);
-    static QSize minimumPreviewViewSize() { return QSize(272, 264); }
+    static QSize minimumPreviewViewSize() { return QSize(260, 432); }
 
     std::optional<SpaceFrame> frame() const;
     QList<PreviewCircle> previewCircles() const;
@@ -46,6 +46,12 @@ public:
     void setPreviewCount(int count);
     double av() const { return av_; }
     void setAv(double value);
+    int chosenColorIndex() const { return chosenColorIndex_; }
+    int complementaryColorIndex() const;
+    QColor chosenColor() const;
+    QColor complementaryColor() const;
+    void setChosenColorIndex(int index);
+    void selectColor(int index) { setChosenColorIndex(index); }
     void setPhase(RunPhase phase);
     void closeSourcePopup();
 
@@ -65,6 +71,7 @@ private:
     struct ShellShading
     {
         QVector3D light;
+        QColor color;
         QImage image;
     };
 
@@ -79,10 +86,12 @@ private:
     RunPhase phase_ = RunPhase::Stopped;
     int previewCount_ = 4;
     double av_ = 0;
+    int chosenColorIndex_ = 0;
     SourcePopup *popup_;
     double log2Zoom_ = 0.0;
     qint64 simulationFrame_ = 0;
     QQuaternion shadingOrientation_;
     double shadingAv_ = 0.0;
+    QColor shadingColor_;
     QList<ShellShading> shellShadings_;
 };
