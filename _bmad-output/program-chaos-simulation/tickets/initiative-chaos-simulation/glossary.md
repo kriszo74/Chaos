@@ -2,7 +2,8 @@
 type: glossary
 title: "Chaos Simulation Glossary"
 parent: "_bmad-output/program-chaos-simulation/tickets/initiative-chaos-simulation/initiative-chaos-simulation.md"
-model: "GPT-6.1 Terra (openai/gpt-6.1-terra)"
+model: "DeepSeek V4.1 Flash 1214 (opencode-go/deepseek-v4.1-flash)"
+updated: "2026-12-25"
 ---
 
 # Chaos Simulation Glossary
@@ -26,6 +27,11 @@ author's working terms and stay untranslated; explanations are in English.
 | **t = 0** | The stopped state before the run starts, including after Stop resets the simulation: simulation time zero. | - |
 | **pillanatállj** (pause) | The state in which the running simulation's time t is frozen: the forrás and the léthullámok stop, while the camera stays free. The Play button becomes a Play/Pause toggle whose icon switches to pause while running; pressing it again continues from the frozen t. | - |
 | **újrakalkulálás** (recalculation) | Changing the AV recomputes the simulation with the new AV at the unchanged t and immediately displays the recalculated state, both while running and while paused. | Do not call this "restart": t does not reset. |
+| **váltott létezés** (alternating existence; also called váltakozó létezés) | A development direction in which the emission pauses periodically: the jelenpont does not stop emitting; it emits into a simulation space we cannot perceive, so the visible space shows gaps. | - |
+| **komplementer megnyílvánulás** / **komplementer létezés** (complementary manifestation / complementary existence) | A branch of váltott létezés in which the other side may also be displayed beside the alternating existence. | Both names refer to the same thing. |
+| **felbontásnövelés** (resolution increase) | A development direction in which the animated shells that convey the continuous, dense léthullámok become denser. | - |
+| **kiáradási impulzus** (emission impulse) | A léthullám egy 1 szimulációs időegység vastagságú kibocsátási egysége: t = 0–1 között a látható, t = 1–2 között a komplementer kiáradási impulzus jön létre, és így tovább. | - |
+| **kiáradási impulzushatár** (emission impulse boundary) | A kiáradási impulzus határa a 0, 1, 2, 3, … szimulációs időpontokban. | - |
 
 ## Conventions
 

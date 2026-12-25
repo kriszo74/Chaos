@@ -1,0 +1,246 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Model: DeepSeek V4.1 Flash 1214 (opencode-go/deepseek-v4.1-flash). -->
+<svg xmlns="http://www.w3.org/2000/svg" width="1440" height="1160" viewBox="0 0 1440 1160" font-family="system-ui, -apple-system, 'Segoe UI', Arial, sans-serif">
+  <style>
+    .card { fill: #111827; stroke: #26324A; stroke-width: 1; }
+    .vp { fill: #03050C; stroke: #1E2940; stroke-width: 1; }
+    .h1 { fill: #F2F5FA; font-size: 26px; font-weight: 700; }
+    .sub { fill: #AAB3C5; font-size: 12px; }
+    .ct { fill: #F2F5FA; font-size: 14px; font-weight: 700; letter-spacing: .2px; }
+    .cc { fill: #AAB3C5; font-size: 11px; }
+    .vl { fill: #AAB3C5; font-size: 10px; }
+    .ring { fill: none; stroke: #40E0D0; stroke-width: 1.2; }
+    .shell { fill: rgba(64,224,208,0.06); stroke: rgba(64,224,208,0.45); stroke-width: 1.2; }
+    .shellc { fill: rgba(255,82,99,0.07); stroke: rgba(255,82,99,0.50); stroke-width: 1.2; }
+    .pt { fill: #40E0D0; }
+    .ptc { fill: #FF5263; }
+    .vis { fill: rgba(64,224,208,0.16); }
+    .imp { fill: rgba(255,82,99,0.14); }
+    .seg { stroke: #26324A; stroke-width: 1; }
+    .tickv { stroke: #40E0D0; stroke-width: 1.5; }
+    .ticki { stroke: #FF5263; stroke-width: 1.5; stroke-dasharray: 2 2; }
+    .tickb { stroke: #F2F5FA; stroke-width: 1.5; }
+    .divider { stroke: #26324A; stroke-width: 1; }
+  </style>
+  <defs>
+    <clipPath id="vp1"><rect x="56" y="154" width="298" height="250" rx="8"/></clipPath>
+    <clipPath id="vp2"><rect x="406" y="154" width="298" height="250" rx="8"/></clipPath>
+    <clipPath id="vp3"><rect x="756" y="154" width="298" height="250" rx="8"/></clipPath>
+    <clipPath id="vp4"><rect x="1106" y="154" width="298" height="250" rx="8"/></clipPath>
+  </defs>
+
+  <rect width="1440" height="1160" fill="#0B1020"/>
+  <text class="h1" x="40" y="48">Váltott létezés (alternating existence) — UX state board</text>
+  <text class="sub" x="40" y="72">Companion to ux-alternating-existence.md v1.3.0 · thickness-1 impulses, shared boundaries, visible gaps, complementary display and state rules · model: DeepSeek V4.1 Flash 1214</text>
+
+  <!-- Card 1: Stopped t = 0 -->
+  <rect class="card" x="40" y="100" width="330" height="380" rx="12"/>
+  <text class="ct" x="56" y="128">Stopped · t = 0 · visible impulse [0,1] starts</text>
+  <rect class="vp" x="56" y="154" width="298" height="250" rx="8"/>
+  <g clip-path="url(#vp1)">
+    <text class="vl" x="68" y="174">preview chosen color @ 65% · continuous set</text>
+    <circle class="ring" cx="205" cy="304" r="4.5" stroke-opacity=".75"/>
+    <circle class="ring" cx="205" cy="304" r="8" stroke-opacity=".7"/>
+    <circle class="ring" cx="205" cy="304" r="11.5" stroke-opacity=".65"/>
+    <circle class="ring" cx="205" cy="304" r="14.5" stroke-opacity=".6"/>
+    <circle class="pt" cx="205" cy="304" r="3"/>
+    <text class="vl" x="68" y="368">no emitted spheres · no gaps · no complementary waves</text>
+    <text class="vl" x="68" y="384">preview independent of impulses, phases and resolution N</text>
+  </g>
+  <text class="cc" x="56" y="430"><tspan fill="#F2F5FA" font-weight="700">STOPPED · t = 0</tspan> · visible impulse first</text>
+  <text class="cc" x="56" y="448">jelenpont at origin · chosen color · no emitted spheres</text>
+  <text class="cc" x="56" y="466">3–5 preview circles (default 4) · chosen color only</text>
+
+  <!-- Card 2: Running visible impulse -->
+  <rect class="card" x="390" y="100" width="330" height="380" rx="12"/>
+  <text class="ct" x="406" y="128">Running · visible impulse</text>
+  <rect class="vp" x="406" y="154" width="298" height="250" rx="8"/>
+  <g clip-path="url(#vp2)">
+    <text class="vl" x="418" y="174">visible impulse [a,a+1] → all N+1 spheres chosen</text>
+    <circle class="shell" cx="604" cy="304" r="52"/>
+    <circle class="shell" cx="596" cy="304" r="38"/>
+    <circle class="shell" cx="560" cy="304" r="24"/>
+    <circle class="shell" cx="622" cy="304" r="12"/>
+    <circle class="pt" cx="632" cy="304" r="3"/>
+    <text class="vl" x="418" y="370">outer boundary, interiors and inner boundary chosen</text>
+    <text class="vl" x="418" y="386">jelenpont moves at AV · visible · clickable</text>
+  </g>
+  <text class="cc" x="406" y="430"><tspan fill="#F2F5FA" font-weight="700">RUNNING · VISIBLE IMPULSE</tspan> · chosen color</text>
+  <text class="cc" x="406" y="448">N = 2: 3 spheres at a, a + 0.5, a + 1 · all render chosen</text>
+  <text class="cc" x="406" y="466">no complementary-impulse spheres render in a visible impulse</text>
+
+  <!-- Card 3: Running complementary impulse, complementary off -->
+  <rect class="card" x="740" y="100" width="330" height="380" rx="12"/>
+  <text class="ct" x="756" y="128">Running · complementary impulse · comp off</text>
+  <rect class="vp" x="756" y="154" width="298" height="250" rx="8"/>
+  <g clip-path="url(#vp3)">
+    <text class="vl" x="768" y="174">complementary interiors omitted · visible gap</text>
+    <circle class="shell" cx="954" cy="304" r="52"/>
+    <circle class="shell" cx="946" cy="304" r="38"/>
+    <circle class="shell" cx="910" cy="304" r="24"/>
+    <circle class="ptc" cx="982" cy="304" r="3"/>
+    <text class="vl" x="768" y="356">gap = missing complementary interior spheres</text>
+    <text class="vl" x="768" y="372">N = 2: omitted at 1.5, 3.5, 5.5, 7.5, 9.5</text>
+    <text class="vl" x="768" y="388">shared boundaries render chosen as visible-impulse edges</text>
+    <text class="vl" x="768" y="404">existing chosen spheres expand · jelenpont paired color</text>
+  </g>
+  <text class="cc" x="756" y="430"><tspan fill="#F2F5FA" font-weight="700">RUNNING · COMPLEMENTARY IMPULSE</tspan> · comp OFF</text>
+  <text class="cc" x="756" y="448">complementary interiors retained in full set, not rendered</text>
+  <text class="cc" x="756" y="466">visible impulses keep all N+1 spheres · no marker or ghost</text>
+
+  <!-- Card 4: Running complementary impulse, complementary on -->
+  <rect class="card" x="1090" y="100" width="330" height="380" rx="12"/>
+  <text class="ct" x="1106" y="128">Running · complementary impulse · comp on</text>
+  <rect class="vp" x="1106" y="154" width="298" height="250" rx="8"/>
+  <g clip-path="url(#vp4)">
+    <text class="vl" x="1118" y="174">complementary spheres beside visible impulses</text>
+    <circle class="shell" cx="1254" cy="304" r="52"/>
+    <circle class="shell" cx="1246" cy="304" r="38"/>
+    <circle class="shellc" cx="1210" cy="304" r="24"/>
+    <circle class="shellc" cx="1300" cy="304" r="12"/>
+    <circle class="ptc" cx="1312" cy="304" r="3"/>
+    <text class="vl" x="1118" y="362">shared boundary once in starting-impulse color</text>
+    <text class="vl" x="1118" y="378">same centers, radii, 20% shell surface, diffuse lighting</text>
+    <text class="vl" x="1118" y="394">only paired complementary color distinguishes them</text>
+    <text class="vl" x="1118" y="410">no outline, pattern, glow or opacity change</text>
+  </g>
+  <text class="cc" x="1106" y="430"><tspan fill="#F2F5FA" font-weight="700">RUNNING · COMPLEMENTARY IMPULSE</tspan> · comp ON</text>
+  <text class="cc" x="1106" y="448">all 10N render: 5N chosen + 5N paired complementary</text>
+  <text class="cc" x="1106" y="466">preview still excludes complementary impulses/colors</text>
+
+  <!-- Panel A: schedule, timeline and counts -->
+  <rect class="card" x="40" y="520" width="920" height="600" rx="12"/>
+  <text class="ct" x="60" y="552">Impulse schedule, gaps, counts and configuration · fixed 1/1 defaults</text>
+  <text class="cc" x="60" y="574">Thickness-1 kiáradási impulzus · integer kiáradási impulzushatár · CAP-9 resolution default N = 2 · complementary display off · simulation-time only</text>
+
+  <!-- Timeline t=0..10: 10 units at 72 px each; each emission step 1/N = 0.5 → 36 px -->
+  <g transform="translate(60,596)">
+    <rect class="vis" x="0" y="0" width="72" height="28"/>
+    <rect class="imp" x="72" y="0" width="72" height="28"/>
+    <rect class="vis" x="144" y="0" width="72" height="28"/>
+    <rect class="imp" x="216" y="0" width="72" height="28"/>
+    <rect class="vis" x="288" y="0" width="72" height="28"/>
+    <rect class="imp" x="360" y="0" width="72" height="28"/>
+    <rect class="vis" x="432" y="0" width="72" height="28"/>
+    <rect class="imp" x="504" y="0" width="72" height="28"/>
+    <rect class="vis" x="576" y="0" width="72" height="28"/>
+    <rect class="imp" x="648" y="0" width="72" height="28"/>
+    <rect x="720" y="0" width="60" height="28" fill="rgba(64,224,208,0.16)" stroke="#40E0D0" stroke-width="1" stroke-dasharray="2 2"/>
+    <line class="seg" x1="0" y1="28" x2="780" y2="28"/>
+
+    <text class="vl" x="36" y="19" text-anchor="middle">V [0,1]</text>
+    <text class="vl" x="108" y="19" text-anchor="middle">C [1,2]</text>
+    <text class="vl" x="180" y="19" text-anchor="middle">V [2,3]</text>
+    <text class="vl" x="750" y="19" text-anchor="middle">V next</text>
+
+    <!-- emission times k/2, k = 0..19 (t = 0..9.5) -->
+    <line class="tickb" x1="0" y1="34" x2="0" y2="46"/>
+    <line class="tickv" x1="36" y1="34" x2="36" y2="46"/>
+    <line class="tickb" x1="72" y1="34" x2="72" y2="46"/>
+    <line class="ticki" x1="108" y1="34" x2="108" y2="46"/>
+    <line class="tickb" x1="144" y1="34" x2="144" y2="46"/>
+    <line class="tickv" x1="180" y1="34" x2="180" y2="46"/>
+    <line class="tickb" x1="216" y1="34" x2="216" y2="46"/>
+    <line class="ticki" x1="252" y1="34" x2="252" y2="46"/>
+    <line class="tickb" x1="288" y1="34" x2="288" y2="46"/>
+    <line class="tickv" x1="324" y1="34" x2="324" y2="46"/>
+    <line class="tickb" x1="360" y1="34" x2="360" y2="46"/>
+    <line class="ticki" x1="396" y1="34" x2="396" y2="46"/>
+    <line class="tickb" x1="432" y1="34" x2="432" y2="46"/>
+    <line class="tickv" x1="468" y1="34" x2="468" y2="46"/>
+    <line class="tickb" x1="504" y1="34" x2="504" y2="46"/>
+    <line class="ticki" x1="540" y1="34" x2="540" y2="46"/>
+    <line class="tickb" x1="576" y1="34" x2="576" y2="46"/>
+    <line class="tickv" x1="612" y1="34" x2="612" y2="46"/>
+    <line class="tickb" x1="648" y1="34" x2="648" y2="46"/>
+    <line class="ticki" x1="684" y1="34" x2="684" y2="46"/>
+
+    <text class="vl" x="0" y="62">t = 0</text>
+    <text class="vl" x="144" y="62" text-anchor="middle">t = 2</text>
+    <text class="vl" x="360" y="62" text-anchor="middle">t = 5</text>
+    <text class="vl" x="576" y="62" text-anchor="middle">t = 8</text>
+    <text class="vl" x="720" y="62" text-anchor="middle">t = 10 (held)</text>
+    <text class="vl" x="0" y="84" fill="#40E0D0">solid tick = visible-impulse interior (chosen) · boundary tick = shared integer kiáradási impulzushatár</text>
+    <text class="vl" x="0" y="98" fill="#FF5263">dashed tick = complementary-impulse interior (omitted with comp display off; paired color with comp on)</text>
+  </g>
+
+  <text class="cc" x="60" y="724">Impulse and boundary rule: the sphere at an integer kiáradási impulzushatár belongs to both adjacent impulses; with complementary display enabled it renders once in the color of the impulse starting there.</text>
+  <text class="cc" x="60" y="742">At N = 2, impulse [0,1] has spheres at t = 0, 0.5, 1; impulse [1,2] at 1, 1.5, 2 (shared boundary at 1). Gap = omitted complementary interiors; existing rendered spheres keep expanding.</text>
+  <text class="cc" x="60" y="760">At held t = 10: full emitted positive-radius set 10N = 20 (shared boundaries once); comp off renders 5(N+1) = 15 chosen visible-impulse spheres; comp on renders all 20 (10 chosen + 10 paired).</text>
+
+  <!-- Count matrix -->
+  <line class="divider" x1="60" y1="778" x2="940" y2="778"/>
+  <text class="cc" x="60" y="800" fill="#F2F5FA" font-weight="700">SHELL COUNTS AT HELD t = 10 (fixed 1/1 defaults; shared boundaries counted once)</text>
+  <g transform="translate(60,814)">
+    <text class="vl" x="0" y="0">N (effective)</text>
+    <text class="vl" x="140" y="0">full emitted 10N</text>
+    <text class="vl" x="350" y="0">rendered comp off: 5(N+1) chosen</text>
+    <text class="vl" x="650" y="0">rendered alt off or comp on: 10N</text>
+    <line class="divider" x1="0" y1="8" x2="880" y2="8"/>
+    <text class="cc" x="0" y="28">1 (fallback)</text>
+    <text class="cc" x="140" y="28">10</text>
+    <text class="cc" x="350" y="28">10</text>
+    <text class="cc" x="650" y="28">10</text>
+    <text class="cc" x="0" y="50">2 (default)</text>
+    <text class="cc" x="140" y="50">20</text>
+    <text class="cc" x="350" y="50">15</text>
+    <text class="cc" x="650" y="50">20 (10 + 10)</text>
+    <text class="cc" x="0" y="72">5</text>
+    <text class="cc" x="140" y="72">50</text>
+    <text class="cc" x="350" y="72">30</text>
+    <text class="cc" x="650" y="72">50 (25 + 25)</text>
+    <text class="cc" x="0" y="94">10</text>
+    <text class="cc" x="140" y="94">100</text>
+    <text class="cc" x="350" y="94">55</text>
+    <text class="cc" x="650" y="94">100 (50 + 50)</text>
+  </g>
+
+  <line class="divider" x1="60" y1="930" x2="940" y2="930"/>
+  <text class="cc" x="60" y="952" fill="#F2F5FA" font-weight="700">CONFIGURATION ONLY · NO VIEWER ALTERNATING CONTROLS</text>
+  <text class="cc" x="60" y="972">src/config.toml at startup: alternating enabled (shipped default true) · visible duration 1 · imperceptible duration 1 · complementary display off.</text>
+  <text class="cc" x="60" y="990">Only value 1 is valid per phase duration; missing/invalid enable or non-1 duration → alternating disabled, continuous visible emission. Missing/invalid complementary → off only.</text>
+  <text class="cc" x="60" y="1008">Every config key validates independently; changes apply at next start; runtime popups/controls gain no alternating control.</text>
+  <text class="cc" x="60" y="1026">Jelenpont color: chosen in visible impulse / alternating disabled; paired complementary in complementary impulse; crisp switch at integer boundary.</text>
+  <text class="cc" x="60" y="1044">Preview at t = 0: unchanged continuous 3–5 chosen-color circles @ 65%; never shows complementary impulses; hidden while running/paused/held.</text>
+  <text class="cc" x="60" y="1062">No placeholders/ghosts/gap markers/phase badges; shell 20% opacity and diffuse lighting unchanged; color-only complementary distinction.</text>
+  <text class="cc" x="60" y="1080">CAP-9 owns resolution levels, k/N cadence, N+1-sphere representation and right-click resolution popup; CAP-10 owns palette, color control and phase-linked colors.</text>
+
+  <!-- Panel B: states, interactions, seams -->
+  <rect class="card" x="980" y="520" width="420" height="600" rx="12"/>
+  <text class="ct" x="1000" y="552">States · interactions · follow-ups</text>
+
+  <text class="cc" x="1000" y="586" fill="#F2F5FA" font-weight="700">STATES AND TRIGGERS</text>
+  <text class="cc" x="1000" y="606">• Stopped t = 0: no emitted spheres; preview visible.</text>
+  <text class="cc" x="1000" y="624">• Running: visible impulses render all N+1 chosen spheres;</text>
+  <text class="cc" x="1000" y="640">  complementary interiors omitted unless comp display on; jelenpont moves at AV.</text>
+  <text class="cc" x="1000" y="658">• Paused: time + current impulse phase freeze; resume continues</text>
+  <text class="cc" x="1000" y="674">  from frozen time and phase; camera/zoom usable.</text>
+  <text class="cc" x="1000" y="692">• Held t = 10: frozen; no new emission; full 10N set retained;</text>
+  <text class="cc" x="1000" y="708">  popup open stays open; AV/resolution/color still recalc.</text>
+  <text class="cc" x="1000" y="726">• Held Play starts new run at t = 0, visible impulse [0,1]; preview hidden.</text>
+  <text class="cc" x="1000" y="744">• Stop: clears both visible + imperceptible sets; t = 0;</text>
+  <text class="cc" x="1000" y="760">  visible impulse [0,1] restarts; preview restored chosen color 65%.</text>
+
+  <text class="cc" x="1000" y="796" fill="#F2F5FA" font-weight="700">INTERACTIONS</text>
+  <text class="cc" x="1000" y="816">• AV change: recompute point + full emitted set from t = 0</text>
+  <text class="cc" x="1000" y="832">  at unchanged time and phase; rendered subset updates.</text>
+  <text class="cc" x="1000" y="850">• CAP-9 resolution change: run/time/alternating phase/boundaries stay;</text>
+  <text class="cc" x="1000" y="868">  same schedule/routing at new N with N+1-sphere representation;</text>
+  <text class="cc" x="1000" y="884">  full set recomputed; colors and jelenpont phase color unchanged.</text>
+  <text class="cc" x="1000" y="902">• CAP-10 color change: recolor categories + shared-boundary roles;</text>
+  <text class="cc" x="1000" y="918">  schedule/phases/gaps/resolution unchanged.</text>
+  <text class="cc" x="1000" y="936">• Color and resolution popups independent; both may be open;</text>
+  <text class="cc" x="1000" y="952">  combined state guarantees preserved.</text>
+  <text class="cc" x="1000" y="970">• Both frame modes follow simulation time only; exact held t = 10 state.</text>
+
+  <line class="divider" x1="1000" y1="988" x2="1380" y2="988"/>
+  <text class="cc" x="1000" y="1014" fill="#F2F5FA" font-weight="700">FOLLOW-UPS</text>
+  <text class="cc" x="1000" y="1034">Architecture: impulse boundaries, schedule/routing, config keys/defaults,</text>
+  <text class="cc" x="1000" y="1050">N+1-sphere representation, retention/recompute, rendered subset, color composition.</text>
+  <text class="cc" x="1000" y="1068">Code/tests: shipped config defaults, impulse counts and all REQ verification.</text>
+  <text class="cc" x="1000" y="1086">CAP-9 right-click resolution popup UX remains separate.</text>
+  <text class="cc" x="1000" y="1104">Author screenshots optional; must keep color-only parity, shared-boundary</text>
+  <text class="cc" x="1000" y="1120">precedence and absence-only gaps (no outline, ghost, HUD or new controls).</text>
+
+  <text class="sub" x="40" y="1146">Companion visuals: ux-alternating-existence.md · ux-colors.md · ux-source-preview.md · Palette: default chosen #40E0D0 / paired #FF5263 · Background #03050C.</text>
+</svg>

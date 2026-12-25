@@ -3,17 +3,17 @@ title: "Chaos Simulation"
 template: brief
 label: "Product Brief"
 version: 1.4.0
-model: "DeepSeek V4.1 Flash 1214 Free (opencode/deepseek-v4.1-flash-free)"
 status: final
 created: "2026-12-23"
-updated: "2026-12-24"
+updated: "2026-12-25"
+model: "DeepSeek V4.1 Flash 1214 (opencode-go/deepseek-v4.1-flash)"
 ---
 
 # Chaos Simulation
 
 ## Executive summary
 
-Chaos is a real-time, interactive 3D simulation of a szimulációs tér (simulation space) in which points emit their existence, drawn as expanding léthullámok (existence waves): the geometry from which a light source is visible, where distance becomes delay, the way a light source in deep space is seen only when its light arrives. What the program is today is deliberately small - one point, the jelenpont (current point, also called the forrás), a freely flying camera, an orthographic view without shadows, a light source, and a 10 second run that the user starts. It is built as a foundation, not a one-off: the system is meant to grow very complex, with beautiful animations, several points, and a rich UI around an interaction engine.
+Chaos is a real-time, interactive 3D simulation of a szimulációs tér (simulation space) in which points emit their existence, drawn as expanding léthullámok (existence waves): the geometry from which a light source is visible, where distance becomes delay, the way a light source in deep space is seen only when its light arrives. What the program is today is deliberately small - one point, the jelenpont (current point, also called the forrás), which moves at AV and emits expanding léthullámok; a freely flying camera with an orthographic view without shadows and a fixed light source; a source-preview popup for setting AV; pause; and a run of 10 simulation time units that stops and holds at the endpoint. The next development round, planned and sliced into stories, adds színek (colors), felbontásnövelés (resolution increase) and váltott létezés (alternating existence). It is built as a foundation, not a one-off: the system is meant to grow very complex, with beautiful animations, several points, and a rich UI around an interaction engine.
 
 It is a rebuild. An earlier version exceeded the author's expectations and moved very fast at first, but programming the interactions stalled for two and a half months under BMad 6: the definition of the interactions grew too large and was never split into epics and stories, and because the author did not handle git, the history was lost among thousands of files. The new foundations exist to carry the interactions and a history the author controls.
 
@@ -39,8 +39,9 @@ Chaos is a real-time, interactive 3D simulation of a szimulációs tér in which
 - **Orthographic view, no shadows.** The camera uses an orthographic projection and shadows are off. Otherwise the léthullámok read as eggs instead of spheres.
 - **The léthullámok.** Each point continuously emits its existence as expanding léthullámok. Each new léthullám starts from the jelenpont's current position and stays centered there; it does not follow the point. Distance and time are the same thing: an observer farther from a light source sees it later, the way a light source in deep space is seen only when its light arrives.
 - **Growth.** It starts with a single point, and the system becomes very complex over time, with beautiful animations.
-- **One jelenpont.** The simulation begins with a single emitting point, the jelenpont (forrás).
-- **Run, then stop.** The simulation can be started; it runs for a fixed 10 seconds and then stops.
+- **One jelenpont.** The simulation begins with a single emitting point, the jelenpont (forrás), which starts at the origin and moves along the positive x axis at AV.
+- **Forrás-előnézet and pause.** The forrás is clickable and opens a popup that sets AV with a slider and a number field, previews the form at t = 0, and recalculates the state at the unchanged time while running, paused or held; a Play/Pause toggle and Stop control the run.
+- **Run, hold, then stop.** The viewer starts a run; it advances for a fixed 10 simulation time units, stops and holds at t = 10 until Stop resets to t = 0 or a new run starts, and the viewer can pause it in between.
 
 ## What makes it different
 
@@ -60,21 +61,28 @@ In practice, the alternative is not another program but static figures: lectures
 
 ## Scope
 
-What the program is:
+What the program is today:
 
-- One point, the jelenpont (forrás), in the szimulációs tér.
-- Its existence shown as expanding léthullámok.
-- A real-time 3D view: the camera flies freely through the szimulációs tér, orthographic projection, no shadows, a light source.
-- A 10 second run that the user starts, and then it stops.
+- One point, the jelenpont (forrás), in the szimulációs tér: it starts at the origin and moves along the positive x axis at AV (absolut velocity), the ratio of its speed to the léthullám expansion rate (default 0). At AV = 0 the form is symmetric; at 0.5 the léthullámok become denser in the direction of motion and the múlttérsűrűség grows; at 1 the jelenpont moves with the eseményhorizont; above 1 a conical form develops.
+- Its existence shown as expanding léthullámok; each new léthullám starts from the jelenpont's current position and stays centered there.
+- A real-time 3D view: the camera flies freely through the szimulációs tér, orthographic projection, no shadows, a light source; camera and zoom stay controllable while stopped, running, paused or held.
+- A 10-simulation-time-unit run that the viewer starts and can pause. Reaching t = 10 stops and holds the jelenpont and léthullámok at t = 10 until Stop resets to t = 0 or a new run starts.
+- Forrás-előnézet: the forrás is clickable and opens a popup with an AV slider (0 to 5 in 0.05 steps) and a number field; at t = 0 the point shows 3–5 preview circles of the form that develops, and AV changes recalculate the state at the unchanged t while stopped, running, paused or held.
+- The first UI pieces built as part of the foundation: the Play/Pause and Stop control bar and the source-preview popup.
+
+In active development (planned and sliced into stories):
+
+- **Színek (colors).** The viewer chooses one color for the jelenpont and its léthullámok from a fixed built-in palette of 10 colors in five reciprocal complementary pairs (default chosen Turquoise, paired complementary Coral). The control sits in the source-preview popup; the paired color follows automatically, marks the complementary phases and spheres, and the t = 0 preview circles use the chosen color. Colors are session-only and independent of resolution and configuration.
+- **Felbontásnövelés (resolution increase).** The global resolution level (offered 2, 5 and 10; default 2; baseline fallback 1) sets how many shells are emitted per simulation time unit: at level N each 1-unit kiáradási impulzus (emission impulse) is represented by N+1 spheres at a + j/N, and the full emitted set holds 10N positive-radius spheres at t = 10. The level is read from `src/config.toml` at startup and changed immediately from a right-click popup in the space view while stopped, running, paused or held, without changing t, phase, AV or colors.
+- **Váltott létezés (alternating existence).** The jelenpont's emission alternates every 1 simulation time unit between a visible phase and an imperceptible phase emitted into a simulation space we cannot perceive, so the visible form shows gaps. The optional complementary display (komplementer megnyílvánulás, also called komplementer létezés) renders the other side too, distinguished only by the paired complementary color; alternating existence, phase durations and complementary display are startup `src/config.toml` settings, with complementary display off by default. AV, pause, the held t = 10 endpoint, resolution changes and colors compose with it.
+
+Outside this scope: persisting AV and presets, several points, rotation, viewer light control, changing the t = 10 endpoint, the interaction engine, and the remaining UI (log viewer, settings tab, control panel). Also outside the current work: custom palette colors, palette editing or color persistence, runtime alternating-existence or complementary-display controls, per-source resolution, and automatic or adaptive quality reduction.
 
 ## Vision
 
 Where Chaos can grow:
 
-- Pulsation and rotation of the jelenpont.
-- **Moving source and AV.** The jelenpont starts at the origin and moves along the positive x axis of the szimulációs tér; its speed is AV (absolut velocity), a dimensionless ratio relative to the expansion of a léthullám, which is taken as 1. At AV = 0 the jelenpont stays at the center and the system is symmetric; at 0.5 the léthullámok become denser in the direction of motion and the múlttérsűrűség (past-space density) grows; at 1 the jelenpont moves together with the eseményhorizont (event horizon); above 1 a conical form develops. Negative AV does not exist. The default is 0 (subject to change), and AV is not persisted yet; presets come later.
-- **Forrás-előnézet (source preview).** The forrás is clickable both while stopped and while running. Clicking opens a popup near it that stays where it was opened (it does not follow the jelenpont) and remains open until closed or until the simulation starts. The popup contains an AV slider from 0 to 5 in 0.05 steps, applied immediately on drag, and beside it a number field that accepts values above 5 and applies on Enter. The set AV is shown at t = 0 (before the run and after Stop) on the point as 3–5 small circles previewing the form that will develop; the preview is not shown during a run or after later adjustments. Changing AV is a recalculation, not a restart: the state is recomputed with the new AV at the unchanged t and shown immediately, both while running and while paused; t is not reset.
-- **Pillanatállj (pause).** The running simulation's time t freezes: the forrás and the léthullámok stop, while the camera stays movable. The Play button is a Play/Pause toggle whose icon switches to pause while running; pressing it again continues from the frozen t, and Stop stays a separate button. Stop and the end of the 10-second run return the jelenpont to the origin, make the léthullámok disappear, and keep the set AV.
+- Rotation of the jelenpont.
 - Interactions, and an interaction engine that becomes the center of the research.
-- A fairly complex UI: start, pause and stop, a log viewer, a settings tab (interaction parameters, colors, time speed), a control panel that adds a point and sets its AV, direction, rotation and color, and other rendering settings.
+- **UI built incrementally with the foundation.** The UI continues in the chaos-simulation initiative rather than as a separate future initiative; the remaining pieces are a log viewer, a settings tab (interaction parameters, colors, time speed) and a control panel that adds a point and sets its AV, direction, rotation and color.
 - Several points, and adding new ones.

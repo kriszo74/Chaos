@@ -9,7 +9,7 @@ sources: ["_bmad-output/brief-chaos-simulation/brief-chaos-simulation.md"]
 companions: []
 after: []
 risk: medium
-model: "SubQ Savant 1.4 Free (opencode/subq-savant-1.4-free)"
+model: "DeepSeek V4.1 Flash 1214 (opencode-go/deepseek-v4.1-flash)"
 ---
 
 # Chaos Simulation
@@ -47,3 +47,4 @@ The author runs the whole Chaos project from one tree, and each module advances 
 
 - Decision (2026-12-23): the program wraps the project even with a single child; the author's call, since it is only a folder.
 - Direction: the interaction engine, the dense-scene views, a separate UI initiative, and later VR headset rendering each become a child initiative when taken up.
+- Decision (2026-12-25): the updated brief keeps the UI in initiative-chaos-simulation rather than a separate future initiative; its remaining pieces (log viewer, settings tab, control panel) and the new Vision directions váltott létezés, felbontásnövelés and színek belong to that initiative. This supersedes the "separate UI initiative" part of the direction above.

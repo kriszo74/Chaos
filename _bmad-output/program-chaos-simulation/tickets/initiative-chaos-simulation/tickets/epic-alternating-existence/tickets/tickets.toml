@@ -1,0 +1,41 @@
+[[entry]]
+id = 1
+type = "story"
+title = "Alternating impulse schedule, boundaries and visible gaps"
+description = "The simulation reads alternating-existence settings from src/config.toml with independent fallbacks, uses fixed 1/1 visible and imperceptible phases starting visible at t = 0, and routes every CAP-9 emission by simulation time across thickness-1 impulses with integer shared boundaries. At resolution N each impulse is represented by N+1 spheres; with complementary display disabled all N+1 spheres of each visible impulse render in the chosen color while complementary interiors are omitted so visible gaps appear."
+verify = "Start with shipped and invalid alternating configs, run with N = 2/5/10 and verify impulse boundaries, N+1 spheres per impulse, visible gaps, shared-boundary counting, jelenpont motion/visibility, unchanged disabled behavior and both timing modes."
+covers = ["REQ-01", "REQ-02", "REQ-03", "REQ-04", "REQ-05", "REQ-06", "REQ-07", "REQ-08", "REQ-09", "REQ-10", "REQ-11", "REQ-12", "REQ-13", "REQ-14", "REQ-15", "REQ-16", "REQ-17", "REQ-18", "REQ-22", "REQ-37", "REQ-38", "REQ-39", "REQ-46", "REQ-47", "REQ-48", "REQ-49"]
+invariants = ["INV-1", "INV-2", "INV-3"]
+context = ["_bmad-output/program-chaos-simulation/tickets/initiative-chaos-simulation/ux-alternating-existence.md", "_bmad-output/program-chaos-simulation/tickets/initiative-chaos-simulation/ux-alternating-existence-states.svg", "_bmad-output/program-chaos-simulation/tickets/initiative-chaos-simulation/ux-colors.md", "_bmad-output/program-chaos-simulation/tickets/initiative-chaos-simulation/ux-resolution-increase.md", "_bmad-output/program-chaos-simulation/tickets/initiative-chaos-simulation/ux-source-preview.md", "_bmad-output/program-chaos-simulation/tickets/initiative-chaos-simulation/arch-epic-source-preview/arch-epic-source-preview.md"]
+after = ["epic-resolution-increase"]
+hitl = false
+risk = "medium"
+refine = true
+
+[[entry]]
+id = 2
+type = "story"
+title = "AV, pause, held endpoint, Stop, preview and resolution interactions with alternating impulses"
+description = "AV changes, pause/resume, the held t = 10 endpoint, Stop and new runs recompute or freeze the full emitted impulse sphere set at the current resolution while keeping the alternating schedule, phase and displayed routing-eligible subset intact. Resolution changes preserve run phase, simulation time, alternating emission phase and integer boundaries, and the source preview remains unchanged."
+verify = "Exercise AV recalculation while stopped/running/paused/held, pause/resume, Stop/new runs, held endpoint counts (5(N+1) vs 10N), and resolution changes; verify preserved phase/time/boundaries and preview exclusion of complementary waves."
+covers = ["REQ-23", "REQ-24", "REQ-25", "REQ-26", "REQ-27", "REQ-28", "REQ-29", "REQ-30", "REQ-31", "REQ-32", "REQ-33", "REQ-34", "REQ-35", "REQ-36", "REQ-40", "REQ-41", "REQ-42", "REQ-43", "REQ-44"]
+invariants = ["INV-2", "INV-4", "INV-5"]
+context = ["_bmad-output/program-chaos-simulation/tickets/initiative-chaos-simulation/ux-alternating-existence.md", "_bmad-output/program-chaos-simulation/tickets/initiative-chaos-simulation/ux-alternating-existence-states.svg", "_bmad-output/program-chaos-simulation/tickets/initiative-chaos-simulation/ux-colors.md", "_bmad-output/program-chaos-simulation/tickets/initiative-chaos-simulation/ux-resolution-increase.md", "_bmad-output/program-chaos-simulation/tickets/initiative-chaos-simulation/ux-source-preview.md", "_bmad-output/program-chaos-simulation/tickets/initiative-chaos-simulation/arch-epic-source-preview/arch-epic-source-preview.md"]
+after = [1, "epic-resolution-increase"]
+hitl = false
+risk = "medium"
+refine = true
+
+[[entry]]
+id = 3
+type = "story"
+title = "Complementary manifestation display with shared-boundary colors and color-only distinction"
+description = "When alternating existence and complementary display are enabled, complementary impulse spheres render beside visible impulse spheres with the same thin 20%-opaque translucent shell appearance, geometry and diffuse lighting, distinguished only by CAP-10 paired complementary color. Shared impulse boundaries render once in the color of the impulse starting there and interior spheres in their impulse color, with complementary display off hiding all complementary interiors and boundary colors."
+verify = "Enable complementary display at N = 2/5/10, verify visible + complementary colors, shared-boundary precedence, color-only appearance parity, total 10N rendered count, and hiding when complementary or alternating display is disabled."
+covers = ["REQ-19", "REQ-20", "REQ-21", "REQ-45", "REQ-50"]
+invariants = ["INV-3"]
+context = ["_bmad-output/program-chaos-simulation/tickets/initiative-chaos-simulation/ux-alternating-existence.md", "_bmad-output/program-chaos-simulation/tickets/initiative-chaos-simulation/ux-alternating-existence-states.svg", "_bmad-output/program-chaos-simulation/tickets/initiative-chaos-simulation/ux-colors.md", "_bmad-output/program-chaos-simulation/tickets/initiative-chaos-simulation/ux-resolution-increase.md", "_bmad-output/program-chaos-simulation/tickets/initiative-chaos-simulation/ux-source-preview.md", "_bmad-output/program-chaos-simulation/tickets/initiative-chaos-simulation/arch-epic-source-preview/arch-epic-source-preview.md"]
+after = [2, "epic-resolution-increase"]
+hitl = false
+risk = "medium"
+refine = true

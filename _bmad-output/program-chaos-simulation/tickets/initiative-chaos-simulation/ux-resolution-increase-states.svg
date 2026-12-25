@@ -1,0 +1,348 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Model: DeepSeek V4.1 Flash 1214 (opencode-go/deepseek-v4.1-flash). -->
+<svg xmlns="http://www.w3.org/2000/svg" width="1440" height="1160" viewBox="0 0 1440 1160" font-family="system-ui, -apple-system, 'Segoe UI', Arial, sans-serif">
+  <style>
+    .card { fill: #111827; stroke: #26324A; stroke-width: 1; }
+    .vp { fill: #03050C; stroke: #1E2940; stroke-width: 1; }
+    .h1 { fill: #F2F5FA; font-size: 26px; font-weight: 700; }
+    .sub { fill: #AAB3C5; font-size: 12px; }
+    .ct { fill: #F2F5FA; font-size: 14px; font-weight: 700; letter-spacing: .2px; }
+    .cc { fill: #AAB3C5; font-size: 11px; }
+    .vl { fill: #AAB3C5; font-size: 10px; }
+    .pn { fill: #171D2D; stroke: #38425A; stroke-width: 1; }
+    .ring { fill: none; stroke: #40E0D0; stroke-width: 1.2; }
+    .shell { fill: rgba(64,224,208,0.06); stroke: rgba(64,224,208,0.45); stroke-width: 1.2; }
+    .shellc { fill: rgba(255,82,99,0.07); stroke: rgba(255,82,99,0.50); stroke-width: 1.2; }
+    .pt { fill: #40E0D0; }
+    .ptc { fill: #FF5263; }
+    .field { fill: #0B1120; stroke: #4B5873; stroke-width: 1; }
+    .sel { fill: none; stroke: #FFFFFF; stroke-width: 1; }
+    .focus { fill: none; stroke: #40E0D0; stroke-width: 1.6; }
+    .mini { fill: #171D2D; stroke: #38425A; stroke-width: 1; }
+    .mrow { stroke: #26324A; stroke-width: 1; }
+  </style>
+  <defs>
+    <clipPath id="vp1"><rect x="56" y="154" width="298" height="250" rx="8"/></clipPath>
+    <clipPath id="vp2"><rect x="406" y="154" width="298" height="250" rx="8"/></clipPath>
+    <clipPath id="vp3"><rect x="756" y="154" width="298" height="250" rx="8"/></clipPath>
+    <clipPath id="vp4"><rect x="1106" y="154" width="298" height="250" rx="8"/></clipPath>
+    <clipPath id="vpB"><rect x="626" y="590" width="388" height="250" rx="8"/></clipPath>
+  </defs>
+
+  <rect width="1440" height="1160" fill="#0B1020"/>
+  <text class="h1" x="40" y="48">Felbontásnövelés (resolution increase) — UX state board</text>
+  <text class="sub" x="40" y="72">Companion to ux-resolution-increase.md v1.2.0 · global right-click resolution popup, states, coexistence and impulse-model counts · model: DeepSeek V4.1 Flash 1214</text>
+
+  <!-- Card 1: Stopped t=0 -->
+  <rect class="card" x="40" y="100" width="330" height="380" rx="12"/>
+  <text class="ct" x="56" y="128">Stopped · t = 0 · N = 2 (default)</text>
+  <rect class="vp" x="56" y="154" width="298" height="250" rx="8"/>
+  <g clip-path="url(#vp1)">
+    <text class="vl" x="68" y="174">preview chosen color @ 65% · independent of N</text>
+    <circle class="ring" cx="205" cy="274" r="4.5" stroke-opacity=".75"/>
+    <circle class="ring" cx="205" cy="274" r="8" stroke-opacity=".7"/>
+    <circle class="ring" cx="205" cy="274" r="11.5" stroke-opacity=".65"/>
+    <circle class="ring" cx="205" cy="274" r="14.5" stroke-opacity=".6"/>
+    <circle class="pt" cx="205" cy="274" r="3"/>
+    <!-- mini popup N=2 -->
+    <rect class="mini" x="204" y="332" width="140" height="56" rx="6"/>
+    <text x="212" y="346" font-size="8" font-weight="600" fill="#F2F5FA">Felbontás</text>
+    <text x="334" y="346" font-size="8" fill="#F2F5FA" text-anchor="end">×</text>
+    <text x="212" y="357" font-size="7" fill="#AAB3C5">Jelenlegi szint</text>
+    <text x="334" y="357" font-size="8" font-weight="600" fill="#F2F5FA" text-anchor="end">2</text>
+    <rect class="field" x="212" y="362" width="34" height="16" rx="3"/>
+    <rect class="sel" x="213" y="363" width="32" height="14" rx="2"/>
+    <text x="232" y="374" font-size="8" font-weight="600" fill="#F2F5FA" text-anchor="middle">✓ 2</text>
+    <rect class="field" x="256" y="362" width="34" height="16" rx="3"/>
+    <text x="273" y="374" font-size="8" fill="#F2F5FA" text-anchor="middle">5</text>
+    <rect class="field" x="300" y="362" width="34" height="16" rx="3"/>
+    <text x="317" y="374" font-size="8" fill="#F2F5FA" text-anchor="middle">10</text>
+  </g>
+  <text class="cc" x="56" y="430"><tspan fill="#F2F5FA" font-weight="700">STOPPED · t = 0</tspan> · no emitted shells</text>
+  <text class="cc" x="56" y="448">resolution change adds no shells, preview unchanged</text>
+  <text class="cc" x="56" y="466">popup closed at startup; right-click opens it</text>
+
+  <!-- Card 2: Running N=5 -->
+  <rect class="card" x="390" y="100" width="330" height="380" rx="12"/>
+  <text class="ct" x="406" y="128">Running · N = 5 · denser cadence k/5</text>
+  <rect class="vp" x="406" y="154" width="298" height="250" rx="8"/>
+  <g clip-path="url(#vp2)">
+    <text class="vl" x="418" y="174">visible-impulse spheres at a + j/5 · chosen color</text>
+    <circle class="shell" cx="602" cy="274" r="48"/>
+    <circle class="shell" cx="590" cy="274" r="34"/>
+    <circle class="shell" cx="574" cy="274" r="24"/>
+    <circle class="shell" cx="560" cy="274" r="16"/>
+    <circle class="shell" cx="546" cy="274" r="9"/>
+    <circle class="pt" cx="628" cy="274" r="3"/>
+    <text class="vl" x="418" y="350">jelenpont moves at AV · phase color unchanged</text>
+    <text class="vl" x="418" y="364">change N: recompute from t = 0 at same time/phase</text>
+    <!-- mini popup N=5 -->
+    <rect class="mini" x="554" y="332" width="140" height="56" rx="6"/>
+    <text x="562" y="346" font-size="8" font-weight="600" fill="#F2F5FA">Felbontás</text>
+    <text x="684" y="346" font-size="8" fill="#F2F5FA" text-anchor="end">×</text>
+    <text x="562" y="357" font-size="7" fill="#AAB3C5">Jelenlegi szint</text>
+    <text x="684" y="357" font-size="8" font-weight="600" fill="#F2F5FA" text-anchor="end">5</text>
+    <rect class="field" x="562" y="362" width="34" height="16" rx="3"/>
+    <text x="579" y="374" font-size="8" fill="#F2F5FA" text-anchor="middle">2</text>
+    <rect class="field" x="606" y="362" width="34" height="16" rx="3"/>
+    <rect class="sel" x="607" y="363" width="32" height="14" rx="2"/>
+    <text x="626" y="374" font-size="8" font-weight="600" fill="#F2F5FA" text-anchor="middle">✓ 5</text>
+    <rect class="field" x="650" y="362" width="34" height="16" rx="3"/>
+    <text x="667" y="374" font-size="8" fill="#F2F5FA" text-anchor="middle">10</text>
+  </g>
+  <text class="cc" x="406" y="430"><tspan fill="#F2F5FA" font-weight="700">RUNNING · N = 5</tspan> · time keeps advancing</text>
+  <text class="cc" x="406" y="448">full emitted set recomputed at new N from t = 0</text>
+  <text class="cc" x="406" y="466">run/alternating phase &amp; CAP-10 colors preserved</text>
+
+  <!-- Card 3: Paused N=10 -->
+  <rect class="card" x="740" y="100" width="330" height="380" rx="12"/>
+  <text class="ct" x="756" y="128">Paused · N = 10 · frozen time and phase</text>
+  <rect class="vp" x="756" y="154" width="298" height="250" rx="8"/>
+  <g clip-path="url(#vp3)">
+    <text class="vl" x="768" y="174">frozen frame · recomputation on selection only</text>
+    <circle class="shell" cx="950" cy="274" r="52"/>
+    <circle class="shell" cx="950" cy="274" r="42"/>
+    <circle class="shell" cx="950" cy="274" r="34"/>
+    <circle class="shell" cx="950" cy="274" r="27"/>
+    <circle class="shell" cx="950" cy="274" r="21"/>
+    <circle class="shell" cx="950" cy="274" r="16"/>
+    <circle class="shell" cx="950" cy="274" r="12"/>
+    <circle class="shell" cx="950" cy="274" r="8"/>
+    <circle class="shell" cx="950" cy="274" r="5"/>
+    <circle class="pt" cx="950" cy="274" r="3"/>
+    <text class="vl" x="768" y="350">stays paused · camera and zoom remain usable</text>
+    <text class="vl" x="768" y="364">resume continues at the frozen time/phase with new N</text>
+    <!-- mini popup N=10 -->
+    <rect class="mini" x="904" y="332" width="140" height="56" rx="6"/>
+    <text x="912" y="346" font-size="8" font-weight="600" fill="#F2F5FA">Felbontás</text>
+    <text x="1034" y="346" font-size="8" fill="#F2F5FA" text-anchor="end">×</text>
+    <text x="912" y="357" font-size="7" fill="#AAB3C5">Jelenlegi szint</text>
+    <text x="1034" y="357" font-size="8" font-weight="600" fill="#F2F5FA" text-anchor="end">10</text>
+    <rect class="field" x="912" y="362" width="34" height="16" rx="3"/>
+    <text x="929" y="374" font-size="8" fill="#F2F5FA" text-anchor="middle">2</text>
+    <rect class="field" x="956" y="362" width="34" height="16" rx="3"/>
+    <text x="973" y="374" font-size="8" fill="#F2F5FA" text-anchor="middle">5</text>
+    <rect class="field" x="1000" y="362" width="34" height="16" rx="3"/>
+    <rect class="sel" x="1001" y="363" width="32" height="14" rx="2"/>
+    <text x="1020" y="374" font-size="8" font-weight="600" fill="#F2F5FA" text-anchor="middle">✓ 10</text>
+  </g>
+  <text class="cc" x="756" y="430"><tspan fill="#F2F5FA" font-weight="700">PAUSED · N = 10</tspan> · stays paused</text>
+  <text class="cc" x="756" y="448">full emitted set recomputed at frozen time/phase</text>
+  <text class="cc" x="756" y="466">preview hidden · alternating phase &amp; colors unchanged</text>
+
+  <!-- Card 4: Held t=10 -->
+  <rect class="card" x="1090" y="100" width="330" height="380" rx="12"/>
+  <text class="ct" x="1106" y="128">Held · t = 10 · N = 5 (impulse model)</text>
+  <rect class="vp" x="1106" y="154" width="298" height="250" rx="8"/>
+  <g clip-path="url(#vp4)">
+    <text class="vl" x="1118" y="174">alt on + comp off: 5(N+1) = 30 of 50 emitted shown</text>
+    <circle class="shell" cx="1302" cy="274" r="50"/>
+    <circle class="shell" cx="1290" cy="274" r="38"/>
+    <circle class="shell" cx="1274" cy="274" r="28"/>
+    <circle class="shell" cx="1260" cy="274" r="20"/>
+    <circle class="shell" cx="1246" cy="274" r="13"/>
+    <circle class="shell" cx="1230" cy="274" r="8"/>
+    <circle class="ptc" cx="1326" cy="274" r="3"/>
+    <text class="vl" x="1118" y="350">full 10N = 50 spheres · shared boundaries counted once</text>
+    <text class="vl" x="1118" y="364">frozen · no new emission · preview hidden · state stays held</text>
+    <!-- mini popup N=5 -->
+    <rect class="mini" x="1254" y="332" width="140" height="56" rx="6"/>
+    <text x="1262" y="346" font-size="8" font-weight="600" fill="#F2F5FA">Felbontás</text>
+    <text x="1384" y="346" font-size="8" fill="#F2F5FA" text-anchor="end">×</text>
+    <text x="1262" y="357" font-size="7" fill="#AAB3C5">Jelenlegi szint</text>
+    <text x="1384" y="357" font-size="8" font-weight="600" fill="#F2F5FA" text-anchor="end">5</text>
+    <rect class="field" x="1262" y="362" width="34" height="16" rx="3"/>
+    <text x="1279" y="374" font-size="8" fill="#F2F5FA" text-anchor="middle">2</text>
+    <rect class="field" x="1306" y="362" width="34" height="16" rx="3"/>
+    <rect class="sel" x="1307" y="363" width="32" height="14" rx="2"/>
+    <text x="1326" y="374" font-size="8" font-weight="600" fill="#F2F5FA" text-anchor="middle">✓ 5</text>
+    <rect class="field" x="1350" y="362" width="34" height="16" rx="3"/>
+    <text x="1367" y="374" font-size="8" fill="#F2F5FA" text-anchor="middle">10</text>
+  </g>
+  <text class="cc" x="1106" y="430"><tspan fill="#F2F5FA" font-weight="700">HELD · t = 10 · N = 5</tspan> · epoch frozen</text>
+  <text class="cc" x="1106" y="448">recompute on selection at unchanged t = 10</text>
+  <text class="cc" x="1106" y="466">all 10N if alt off or comp on; else 5(N+1) visible-impulse</text>
+
+  <!-- Panel A: popup anatomy -->
+  <rect class="card" x="40" y="520" width="540" height="600" rx="12"/>
+  <text class="ct" x="60" y="552">Resolution popup · fixed 244 × 136 px anatomy (1.9×)</text>
+  <g transform="translate(68,588) scale(1.9)">
+    <rect class="pn" x="0" y="0" width="244" height="136" rx="8"/>
+    <text x="12" y="29" font-size="13" font-weight="600" fill="#F2F5FA">Felbontás</text>
+    <rect x="208" y="12" width="24" height="24" rx="4" fill="none"/>
+    <path d="M218 22 L226 30 M226 22 L218 30" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round"/>
+
+    <text x="12" y="56" font-size="12" fill="#AAB3C5">Jelenlegi szint</text>
+    <text x="232" y="58" font-size="13" font-weight="600" fill="#F2F5FA" text-anchor="end">2</text>
+
+    <!-- segment 2 selected -->
+    <rect class="field" x="12" y="70" width="70" height="32" rx="4"/>
+    <rect class="sel" x="13" y="71" width="68" height="30" rx="3"/>
+    <path d="M30 86.5 L34.5 91 L45 79.5" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+    <text x="58" y="91" font-size="13" font-weight="600" fill="#F2F5FA" text-anchor="middle">2</text>
+
+    <!-- segment 5 hover outline demo -->
+    <rect class="field" x="87" y="70" width="70" height="32" rx="4"/>
+    <rect class="sel" x="88" y="71" width="68" height="30" rx="3" opacity=".85"/>
+    <text x="122" y="91" font-size="13" font-weight="600" fill="#F2F5FA" text-anchor="middle">5</text>
+
+    <!-- segment 10 default -->
+    <rect class="field" x="162" y="70" width="70" height="32" rx="4"/>
+    <text x="197" y="91" font-size="13" font-weight="600" fill="#F2F5FA" text-anchor="middle">10</text>
+
+    <!-- focus ring demo on seg 10 -->
+    <rect class="focus" x="160.5" y="68.5" width="73" height="35" rx="5"/>
+
+    <text x="12" y="121" font-size="12" fill="#AAB3C5">1 = alapértelmezés (nem választható)</text>
+  </g>
+  <text class="cc" x="60" y="900" fill="#F2F5FA" font-weight="700">POPUP ANATOMY &amp; INTERACTION</text>
+  <text class="cc" x="60" y="919">Panel 244 × 136 px · padding 12 · r=8 · #171D2D / 1 px #38425A · no arrow</text>
+  <text class="cc" x="60" y="937">Header 24 px (y 12..36): title Felbontás 13/600 + Close × 24×24 at x 208..232</text>
+  <text class="cc" x="60" y="955">Current row 18 px (y 44..62): Jelenlegi szint + right-aligned value (2/5/10 or 1)</text>
+  <text class="cc" x="60" y="973">Segments 32 px (y 70..102): 3 × 70 px wide, 5 px gaps, x 12..82 / 87..157 / 162..232</text>
+  <text class="cc" x="60" y="991">Default #0B1120 + 1 px #4B5873 · hover 1 px white inset · pointing-hand cursor</text>
+  <text class="cc" x="60" y="1009">Selected: 1 px white inset + 12 px white check (shape, never color alone)</text>
+  <text class="cc" x="60" y="1027">Keyboard focus: 2 px #40E0D0 ring offset 1 outside · roving focus</text>
+  <text class="cc" x="60" y="1045">Baseline fallback 1: no segment checked · readout 1 (alapértelmezés) · 1 unselectable</text>
+  <text class="cc" x="60" y="1063">Helper 12 px (y 110..122): 1 = alapértelmezés (nem választható)</text>
+  <text class="cc" x="60" y="1081">No Apply button, slider, field, dropdown, per-source list, toast or animation</text>
+  <text class="cc" x="60" y="1099">Selection applies immediately · popup stays open &amp; fixed · current level is a no-op</text>
+
+  <!-- Panel B: coexistence -->
+  <rect class="card" x="600" y="520" width="440" height="600" rx="12"/>
+  <text class="ct" x="620" y="552">Coexistence · two independent popups (any state)</text>
+  <text class="cc" x="620" y="572">Independent lifetimes, positions and values; both may be open; opening/using one never changes the other.</text>
+  <rect class="vp" x="626" y="590" width="388" height="250" rx="8"/>
+  <g clip-path="url(#vpB)">
+    <!-- source-preview popup (behind, left/top) scaled 0.62 from 244x184 -->
+    <g transform="translate(646,636) scale(0.62)">
+      <rect class="pn" x="0" y="0" width="244" height="184" rx="8" opacity=".8"/>
+      <text x="12" y="28" font-size="12" font-weight="600" fill="#F2F5FA">Forrás</text>
+      <rect x="208" y="12" width="24" height="24" rx="4" fill="none"/>
+      <path d="M218 22 L226 30 M226 22 L218 30" fill="none" stroke="#FFFFFF" stroke-width="2"/>
+      <text x="12" y="55" font-size="11" font-weight="600" fill="#F2F5FA">Szín</text>
+      <rect x="202" y="46" width="14" height="14" rx="3" fill="#40E0D0" stroke="#38425A"/>
+      <rect x="218" y="46" width="14" height="14" rx="3" fill="#FF5263" stroke="#38425A"/>
+      <rect x="12" y="64" width="24" height="24" rx="4" fill="#40E0D0"/>
+      <rect x="13" y="65" width="22" height="22" rx="3" fill="none" stroke="#FFFFFF"/>
+      <rect x="40" y="64" width="24" height="24" rx="4" fill="#74D2F6"/>
+      <rect x="68" y="64" width="24" height="24" rx="4" fill="#84ACF5"/>
+      <rect x="96" y="64" width="24" height="24" rx="4" fill="#8280EA"/>
+      <rect x="124" y="64" width="24" height="24" rx="4" fill="#A76CFF"/>
+      <rect x="152" y="64" width="24" height="24" rx="4" fill="#DD9FEF"/>
+      <rect x="180" y="64" width="24" height="24" rx="4" fill="#F056D9"/>
+      <rect x="208" y="64" width="24" height="24" rx="4" fill="#F863AA"/>
+      <rect x="12" y="92" width="24" height="24" rx="4" fill="#FF5263"/>
+      <rect x="40" y="92" width="24" height="24" rx="4" fill="#F2845A"/>
+      <rect x="68" y="92" width="24" height="24" rx="4" fill="#F1BB55"/>
+      <rect x="96" y="92" width="24" height="24" rx="4" fill="#F1F63C"/>
+      <rect x="124" y="92" width="24" height="24" rx="4" fill="#AEE55D"/>
+      <rect x="152" y="92" width="24" height="24" rx="4" fill="#52F024"/>
+      <rect x="180" y="92" width="24" height="24" rx="4" fill="#55E96B"/>
+      <rect x="208" y="92" width="24" height="24" rx="4" fill="#52E39E"/>
+      <text x="12" y="147" font-size="11" fill="#F2F5FA">AV</text>
+      <line x1="38" y1="142" x2="160" y2="142" stroke="rgba(255,255,255,0.22)" stroke-width="4" stroke-linecap="round"/>
+      <line x1="38" y1="142" x2="115" y2="142" stroke="#40E0D0" stroke-width="4" stroke-linecap="round"/>
+      <circle cx="115" cy="142" r="7" fill="#40E0D0"/>
+      <rect x="168" y="128" width="64" height="28" rx="4" fill="#0B1120" stroke="#4B5873"/>
+      <text x="226" y="146" font-size="12" fill="#F2F5FA" text-anchor="end">0.50</text>
+    </g>
+    <!-- resolution popup (top, right/bottom) scaled 0.72 -->
+    <g transform="translate(756,716) scale(0.72)">
+      <rect class="pn" x="0" y="0" width="244" height="136" rx="8"/>
+      <text x="12" y="29" font-size="13" font-weight="600" fill="#F2F5FA">Felbontás</text>
+      <path d="M218 22 L226 30 M226 22 L218 30" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round"/>
+      <text x="12" y="56" font-size="12" fill="#AAB3C5">Jelenlegi szint</text>
+      <text x="232" y="58" font-size="13" font-weight="600" fill="#F2F5FA" text-anchor="end">5</text>
+      <rect class="field" x="12" y="70" width="70" height="32" rx="4"/>
+      <text x="47" y="91" font-size="13" font-weight="600" fill="#F2F5FA" text-anchor="middle">2</text>
+      <rect class="field" x="87" y="70" width="70" height="32" rx="4"/>
+      <rect class="sel" x="88" y="71" width="68" height="30" rx="3"/>
+      <text x="126" y="91" font-size="13" font-weight="600" fill="#F2F5FA" text-anchor="middle">✓ 5</text>
+      <rect class="field" x="162" y="70" width="70" height="32" rx="4"/>
+      <text x="197" y="91" font-size="13" font-weight="600" fill="#F2F5FA" text-anchor="middle">10</text>
+      <text x="12" y="121" font-size="12" fill="#AAB3C5">1 = alapértelmezés (nem választható)</text>
+    </g>
+    <text class="vl" x="640" y="618">topmost = most recently interacted · other stays open fixed beneath</text>
+    <text class="vl" x="640" y="634">source-preview popup (left/back) + resolution popup (right/front)</text>
+  </g>
+  <text class="cc" x="620" y="868" fill="#F2F5FA" font-weight="700">HIT-TEST ORDER (PRIMARY CLICK)</text>
+  <text class="cc" x="620" y="888">1 · topmost popup rect → belongs to it; no outside click for the other</text>
+  <text class="cc" x="620" y="906">2 · other popup visible rect → belongs to it; raises it; no value change</text>
+  <text class="cc" x="620" y="924">3 · run controls → button acts; closes both open popups as outside click</text>
+  <text class="cc" x="620" y="942">4 · 24×24 source hit target → source-preview action; resolution stays open</text>
+  <text class="cc" x="620" y="960">5 · open viewport → orbit usable; true outside click closes both popups</text>
+  <line class="mrow" x1="620" y1="976" x2="1020" y2="976"/>
+  <text class="cc" x="620" y="996" fill="#F2F5FA" font-weight="700">RIGHT-CLICK · ESCAPE · Z-ORDER · MIN VIEW</text>
+  <text class="cc" x="620" y="1015">Right-click in space view (incl. source target): open popup if closed; never</text>
+  <text class="cc" x="620" y="1032">moves/closes source popup; if already open stays fixed. Popup surfaces/control</text>
+  <text class="cc" x="620" y="1049">bar ignore right-click. Escape closes only focused popup; if none, topmost</text>
+  <text class="cc" x="620" y="1066">first; values retained. Opening never steals focus; Tab crosses open popups</text>
+  <text class="cc" x="620" y="1083">using each own order (source: Close→palette→AV→field; res: Close→group).</text>
+  <text class="cc" x="620" y="1100">Min view stays 260 × 432 px · controls unobstructed · auto t=10 hold leaves</text>
+  <text class="cc" x="620" y="1114">both open fixed · Stop/pause/resume/new-run clicks close both.</text>
+
+  <!-- Panel C: counts and rules -->
+  <rect class="card" x="1060" y="520" width="340" height="600" rx="12"/>
+  <text class="ct" x="1080" y="552">Counts · defaults · state rules</text>
+  <text class="cc" x="1080" y="578" fill="#F2F5FA" font-weight="700">CONFIGURATION (STARTUP)</text>
+  <text class="cc" x="1080" y="596">Resolution: offered 2 / 5 / 10 · shipped default 2</text>
+  <text class="cc" x="1080" y="613">Baseline 1 = existing behavior + missing/invalid fallback</text>
+  <text class="cc" x="1080" y="630">1 is not selectable · config read at next start only</text>
+  <text class="cc" x="1080" y="647">Runtime popup never writes src/config.toml</text>
+  <text class="cc" x="1080" y="664">All keys validate independently (incl. CAP-8 keys)</text>
+
+  <text class="vl" x="1080" y="682">Impulse: 1 thick · shared boundaries 0,1,2… · N+1 at a+j/N</text>
+
+  <text class="cc" x="1080" y="698" fill="#F2F5FA" font-weight="700">SHELL COUNTS AT HELD t = 10 (1/1 defaults)</text>
+  <g transform="translate(1080,714)">
+    <text class="vl" x="0" y="0">N</text>
+    <text class="vl" x="34" y="0">sph/imp</text>
+    <text class="vl" x="102" y="0">full 10N</text>
+    <text class="vl" x="162" y="0">shown*</text>
+    <text class="vl" x="234" y="0">shown**</text>
+    <line class="mrow" x1="0" y1="8" x2="300" y2="8"/>
+    <text class="cc" x="0" y="26">1 fallback</text>
+    <text class="cc" x="34" y="26">2</text>
+    <text class="cc" x="102" y="26">10</text>
+    <text class="cc" x="162" y="26">10</text>
+    <text class="cc" x="234" y="26">10</text>
+    <text class="cc" x="0" y="46">2 default</text>
+    <text class="cc" x="34" y="46">3</text>
+    <text class="cc" x="102" y="46">20</text>
+    <text class="cc" x="162" y="46">15</text>
+    <text class="cc" x="234" y="46">20</text>
+    <text class="cc" x="0" y="66">5</text>
+    <text class="cc" x="34" y="66">6</text>
+    <text class="cc" x="102" y="66">50</text>
+    <text class="cc" x="162" y="66">30</text>
+    <text class="cc" x="234" y="66">50</text>
+    <text class="cc" x="0" y="86">10</text>
+    <text class="cc" x="34" y="86">11</text>
+    <text class="cc" x="102" y="86">100</text>
+    <text class="cc" x="162" y="86">55</text>
+    <text class="cc" x="234" y="86">100</text>
+  </g>
+  <text class="cc" x="1080" y="818">* alt on + comp off: 5(N+1) visible-impulse spheres</text>
+  <text class="cc" x="1080" y="833">** alt off or comp on: all 10N (5N + 5N when both on)</text>
+  <text class="vl" x="1080" y="848">1/1 phases fixed · non-1 disables alt · no separate display case</text>
+
+  <text class="cc" x="1080" y="875" fill="#F2F5FA" font-weight="700">STATE RULES</text>
+  <text class="cc" x="1080" y="894">• Stopped t=0: no shells; preview unchanged at 65%</text>
+  <text class="cc" x="1080" y="911">• Running: recompute from t=0 at same time; continues</text>
+  <text class="cc" x="1080" y="928">• Paused: recompute frozen time/phase; stays paused</text>
+  <text class="cc" x="1080" y="945">• Held t=10: 10N retained + frozen; no new emission</text>
+  <text class="cc" x="1080" y="962">• AV recalculation uses current N · colors unchanged</text>
+  <text class="cc" x="1080" y="979">• Stop clears set, retains N · new run reuses N</text>
+  <text class="cc" x="1080" y="996">• Drop/slowdown unchanged · 60 fps target · no auto</text>
+  <text class="cc" x="1098" y="1013">density reduction · exact held t=10 state</text>
+  <text class="cc" x="1080" y="1030">• Preview 3–5 circles independent of N and phases</text>
+
+  <text class="cc" x="1080" y="1057" fill="#F2F5FA" font-weight="700">FOLLOW-UPS</text>
+  <text class="cc" x="1080" y="1074">Architecture + tests; align ux-colors/source-preview</text>
+  <text class="cc" x="1080" y="1089">pre-impulse wording; glossary; CAP-5; optional screenshots.</text>
+  <text class="cc" x="1080" y="1108">Interfaces tokens unchanged: #03050C, #171D2D, #0B1120,</text>
+  <text class="cc" x="1080" y="1121">#38425A, #4B5873, #FFFFFF, #40E0D0 (accent only), #F2F5FA, #AAB3C5.</text>
+
+  <text class="sub" x="40" y="1146">Reference: toolbar-example.jpg panel language · Companion documents: ux-resolution-increase.md · ux-source-preview.md · ux-colors.md · ux-alternating-existence.md</text>
+</svg>

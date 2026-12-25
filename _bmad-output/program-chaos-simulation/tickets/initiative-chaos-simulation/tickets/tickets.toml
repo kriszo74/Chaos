@@ -32,3 +32,27 @@ title = "Forrás-előnézet"
 description = "The viewer sets AV in a popup opened from the forrás, previews the developing form at t = 0, pauses the run, and sees the moving jelenpont recalculated retroactively at unchanged time."
 covers = ["CAP-7"]
 after = [{ epic = 3, needs = "the bounded run and Play/Stop control bar" }]
+
+[[epic]]
+id = 5
+slug = "epic-colors"
+title = "Colors"
+description = "The viewer chooses a palette color for the jelenpont so it and its léthullámok render in the chosen and paired complementary colors by emission phase across every state."
+covers = ["CAP-10"]
+after = [{ epic = 4, needs = "the source-preview foundation: moving jelenpont, AV popup, preview, held endpoint and source-preview popup" }]
+
+[[epic]]
+id = 6
+slug = "epic-resolution-increase"
+title = "Resolution increase"
+description = "The viewer configures a global shell resolution from src/config.toml or the right-click popup so the animated shells become denser at offered levels 2, 5 and 10."
+covers = ["CAP-9"]
+after = [{ epic = 5, needs = "the CAP-10 color rules for rendered impulse spheres and color-independent shell rendering" }]
+
+[[epic]]
+id = 7
+slug = "epic-alternating-existence"
+title = "Alternating existence"
+description = "The jelenpont emits thickness-1 impulses alternating between visible and imperceptible phases, showing visible gaps or an optional complementary manifestation."
+covers = ["CAP-8"]
+after = [{ epic = 6, needs = "the resolution cadence, N+1-sphere impulse representation and shared-boundary counts" }, { epic = 5, needs = "the chosen and paired complementary colors for visible and complementary impulses" }]

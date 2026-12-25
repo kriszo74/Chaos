@@ -1,0 +1,255 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Model: DeepSeek V4.1 Flash 1214 (opencode-go/deepseek-v4.1-flash). -->
+<svg xmlns="http://www.w3.org/2000/svg" width="1440" height="1080" viewBox="0 0 1440 1080" font-family="system-ui, -apple-system, 'Segoe UI', Arial, sans-serif">
+  <style>
+    .card { fill: #111827; stroke: #26324A; stroke-width: 1; }
+    .vp { fill: #03050C; stroke: #1E2940; stroke-width: 1; }
+    .h1 { fill: #F2F5FA; font-size: 26px; font-weight: 700; }
+    .sub { fill: #AAB3C5; font-size: 12px; }
+    .ct { fill: #F2F5FA; font-size: 14px; font-weight: 700; letter-spacing: .2px; }
+    .cc { fill: #AAB3C5; font-size: 11px; }
+    .vl { fill: #AAB3C5; font-size: 10px; }
+    .pn { fill: #171D2D; stroke: #38425A; stroke-width: 1; }
+    .ring { fill: none; stroke: #40E0D0; stroke-width: 1.2; }
+    .shell { fill: rgba(64,224,208,0.06); stroke: rgba(64,224,208,0.45); stroke-width: 1.2; }
+    .shellc { fill: rgba(255,82,99,0.07); stroke: rgba(255,82,99,0.50); stroke-width: 1.2; }
+    .pt { fill: #40E0D0; }
+    .ptc { fill: #FF5263; }
+    .field { fill: #0B1120; stroke: #4B5873; stroke-width: 1; }
+    .track { stroke: rgba(255,255,255,0.22); stroke-width: 4; stroke-linecap: round; }
+    .fill { stroke: #40E0D0; stroke-width: 4; stroke-linecap: round; }
+  </style>
+  <defs>
+    <clipPath id="vp1"><rect x="56" y="154" width="298" height="250" rx="8"/></clipPath>
+    <clipPath id="vp2"><rect x="406" y="154" width="298" height="250" rx="8"/></clipPath>
+    <clipPath id="vp3"><rect x="756" y="154" width="298" height="250" rx="8"/></clipPath>
+    <clipPath id="vp4"><rect x="1106" y="154" width="298" height="250" rx="8"/></clipPath>
+  </defs>
+
+  <rect width="1440" height="1080" fill="#0B1020"/>
+  <text class="h1" x="40" y="48">Színek (colors) — UX state board</text>
+  <text class="sub" x="40" y="72">Companion to ux-colors.md v1.3.0 · 10-color / 5-pair fixed palette, source-preview color control, impulse color roles (CAP-8/CAP-9), phase colors and preview rules · model: DeepSeek V4.1 Flash 1214</text>
+
+  <!-- Card 1: Stopped -->
+  <rect class="card" x="40" y="100" width="330" height="380" rx="12"/>
+  <text class="ct" x="56" y="128">Stopped · t = 0 · default pair</text>
+  <rect class="vp" x="56" y="154" width="298" height="250" rx="8"/>
+  <g clip-path="url(#vp1)">
+    <text class="vl" x="68" y="174">chosen #40E0D0 · preview chosen color @ 65%</text>
+    <circle class="ring" cx="205" cy="304" r="4.5" stroke-opacity=".75"/>
+    <circle class="ring" cx="205" cy="304" r="8" stroke-opacity=".7"/>
+    <circle class="ring" cx="205" cy="304" r="11.5" stroke-opacity=".65"/>
+    <circle class="ring" cx="205" cy="304" r="14.5" stroke-opacity=".6"/>
+    <circle class="pt" cx="205" cy="304" r="3"/>
+    <rect x="68" y="368" width="14" height="14" rx="3" fill="#40E0D0" stroke="#FFFFFF" stroke-width="1"/>
+    <rect x="86" y="368" width="14" height="14" rx="3" fill="#FF5263" stroke="#38425A" stroke-width="1"/>
+    <text class="vl" x="106" y="380">chosen / paired complementary (ready)</text>
+  </g>
+  <text class="cc" x="56" y="430"><tspan fill="#F2F5FA" font-weight="700">STOPPED · t = 0</tspan> · default #40E0D0 / #FF5263</text>
+  <text class="cc" x="56" y="448">preview circles · chosen @ 65% · no comp impulses</text>
+  <text class="cc" x="56" y="466">no emitted impulse spheres · popup closed at startup</text>
+
+  <!-- Card 2: Running visible phase -->
+  <rect class="card" x="390" y="100" width="330" height="380" rx="12"/>
+  <text class="ct" x="406" y="128">Running · visible impulse phase</text>
+  <rect class="vp" x="406" y="154" width="298" height="250" rx="8"/>
+  <g clip-path="url(#vp2)">
+    <text class="vl" x="418" y="174">jelenpont + visible-impulse spheres = chosen color</text>
+    <circle class="shell" cx="625" cy="304" r="10"/>
+    <circle class="shell" cx="619" cy="304" r="22"/>
+    <circle class="shell" cx="611" cy="304" r="38"/>
+    <circle class="shell" cx="602" cy="304" r="56"/>
+    <circle class="pt" cx="630" cy="304" r="3"/>
+    <text class="vl" x="418" y="380">preview hidden while running</text>
+  </g>
+  <text class="cc" x="406" y="430"><tspan fill="#F2F5FA" font-weight="700">RUNNING · VISIBLE IMPULSE PHASE [0,1]</tspan> · chosen point</text>
+  <text class="cc" x="406" y="448">visible impulse renders all N+1 spheres chosen (N=2: 3)</text>
+  <text class="cc" x="406" y="466">comp off: interiors omitted; shared edge boundary chosen</text>
+
+  <!-- Card 3: Running complementary impulse phase -->
+  <rect class="card" x="740" y="100" width="330" height="380" rx="12"/>
+  <text class="ct" x="756" y="128">Running · complementary impulse phase</text>
+  <rect class="vp" x="756" y="154" width="298" height="250" rx="8"/>
+  <g clip-path="url(#vp3)">
+    <text class="vl" x="768" y="174">jelenpont #FF5263 (paired) · visible + clickable</text>
+    <circle class="shell" cx="975" cy="304" r="12"/>
+    <circle class="shell" cx="969" cy="304" r="24"/>
+    <circle class="shell" cx="961" cy="304" r="40"/>
+    <circle class="shellc" cx="952" cy="304" r="30"/>
+    <circle class="shellc" cx="945" cy="304" r="52"/>
+    <circle class="ptc" cx="980" cy="304" r="3"/>
+    <text class="vl" x="768" y="368">comp display on: complementary spheres paired</text>
+    <text class="vl" x="768" y="382">comp off: no comp interiors or paired boundary</text>
+  </g>
+  <text class="cc" x="756" y="430"><tspan fill="#F2F5FA" font-weight="700">RUNNING · COMPLEMENTARY IMPULSE PHASE</tspan> · paired point</text>
+  <text class="cc" x="756" y="448">visible-impulse spheres chosen; comp spheres paired if on</text>
+  <text class="cc" x="756" y="466">shared boundary once · starting impulse · 6 px point</text>
+
+  <!-- Card 4: Held endpoint -->
+  <rect class="card" x="1090" y="100" width="330" height="380" rx="12"/>
+  <text class="ct" x="1106" y="128">Held endpoint · t = 10</text>
+  <rect class="vp" x="1106" y="154" width="298" height="250" rx="8"/>
+  <g clip-path="url(#vp4)">
+    <text class="vl" x="1118" y="174">frozen · t = 10 phase color (fixed 1/1: chosen)</text>
+    <circle class="shell" cx="1311" cy="304" r="10"/>
+    <circle class="shell" cx="1305" cy="304" r="22"/>
+    <circle class="shell" cx="1297" cy="304" r="38"/>
+    <circle class="shell" cx="1288" cy="304" r="56"/>
+    <circle class="pt" cx="1316" cy="304" r="3"/>
+    <text class="vl" x="1118" y="380">preview hidden · frozen until Stop or new run</text>
+  </g>
+  <text class="cc" x="1106" y="430"><tspan fill="#F2F5FA" font-weight="700">HELD · t = 10</tspan> · full set 10N (shared boundary once)</text>
+  <text class="cc" x="1106" y="448">all 10N if alt off (chosen) or comp on (5N+5N paired)</text>
+  <text class="cc" x="1106" y="466">alt on + comp off: 5(N+1) chosen = 15/30/55; 10 N=1</text>
+
+  <!-- Panel A: palette and pairs -->
+  <rect class="card" x="40" y="520" width="600" height="500" rx="12"/>
+  <text class="ct" x="60" y="552">Fixed palette · 10 colors in 5 reciprocal complementary pairs</text>
+  <text class="cc" x="60" y="572">Top row = first member · bottom row = paired complementary · each column is one pair.</text>
+
+  <!-- Pair columns: 72 px swatches, centers 140, 240, 340, 440, 540 -->
+  <!-- Pair 1 -->
+  <g>
+    <rect x="104" y="600" width="72" height="72" rx="8" fill="#40E0D0"/>
+    <rect x="105" y="601" width="70" height="70" rx="7" fill="none" stroke="#FFFFFF" stroke-width="1.5"/>
+    <circle cx="140" cy="636" r="14" fill="#03050C"/>
+    <path d="M133 636.5 L138 641.5 L147 630.5" fill="none" stroke="#FFFFFF" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+    <text class="cc" x="140" y="698" text-anchor="middle" fill="#F2F5FA">Turquoise</text>
+    <text class="vl" x="140" y="714" text-anchor="middle">#40E0D0</text>
+    <rect x="104" y="740" width="72" height="72" rx="8" fill="#FF5263"/>
+    <text class="cc" x="140" y="838" text-anchor="middle" fill="#F2F5FA">Coral</text>
+    <text class="vl" x="140" y="854" text-anchor="middle">#FF5263</text>
+    <text class="vl" x="140" y="878" text-anchor="middle" fill="#8D98AE">Pair 1 · default</text>
+  </g>
+  <!-- Pair 2 -->
+  <g>
+    <rect x="204" y="600" width="72" height="72" rx="8" fill="#17C4FE"/>
+    <text class="cc" x="240" y="698" text-anchor="middle" fill="#F2F5FA">Sky blue</text>
+    <text class="vl" x="240" y="714" text-anchor="middle">#17C4FE</text>
+    <rect x="204" y="740" width="72" height="72" rx="8" fill="#FF6C05"/>
+    <text class="cc" x="240" y="838" text-anchor="middle" fill="#F2F5FA">Orange</text>
+    <text class="vl" x="240" y="854" text-anchor="middle">#FF6C05</text>
+    <text class="vl" x="240" y="878" text-anchor="middle" fill="#8D98AE">Pair 2</text>
+  </g>
+  <!-- Pair 3 -->
+  <g>
+    <rect x="304" y="600" width="72" height="72" rx="8" fill="#1D8DFF"/>
+    <text class="cc" x="340" y="698" text-anchor="middle" fill="#F2F5FA">Azure</text>
+    <text class="vl" x="340" y="714" text-anchor="middle">#1D8DFF</text>
+    <rect x="304" y="740" width="72" height="72" rx="8" fill="#E8C122"/>
+    <text class="cc" x="340" y="838" text-anchor="middle" fill="#F2F5FA">Amber</text>
+    <text class="vl" x="340" y="854" text-anchor="middle">#E8C122</text>
+    <text class="vl" x="340" y="878" text-anchor="middle" fill="#8D98AE">Pair 3</text>
+  </g>
+  <!-- Pair 4 -->
+  <g>
+    <rect x="404" y="600" width="72" height="72" rx="8" fill="#BD62FE"/>
+    <text class="cc" x="440" y="698" text-anchor="middle" fill="#F2F5FA">Violet</text>
+    <text class="vl" x="440" y="714" text-anchor="middle">#BD62FE</text>
+    <rect x="404" y="740" width="72" height="72" rx="8" fill="#C5F716"/>
+    <text class="cc" x="440" y="838" text-anchor="middle" fill="#F2F5FA">Lime</text>
+    <text class="vl" x="440" y="854" text-anchor="middle">#C5F716</text>
+    <text class="vl" x="440" y="878" text-anchor="middle" fill="#8D98AE">Pair 4</text>
+  </g>
+  <!-- Pair 5 -->
+  <g>
+    <rect x="504" y="600" width="72" height="72" rx="8" fill="#F852B4"/>
+    <text class="cc" x="540" y="698" text-anchor="middle" fill="#F2F5FA">Rose</text>
+    <text class="vl" x="540" y="714" text-anchor="middle">#F852B4</text>
+    <rect x="504" y="740" width="72" height="72" rx="8" fill="#39EF90"/>
+    <text class="cc" x="540" y="838" text-anchor="middle" fill="#F2F5FA">Mint</text>
+    <text class="vl" x="540" y="854" text-anchor="middle">#39EF90</text>
+    <text class="vl" x="540" y="878" text-anchor="middle" fill="#8D98AE">Pair 5</text>
+  </g>
+
+  <text class="cc" x="60" y="900"><tspan fill="#F2F5FA" font-weight="700">Default pair:</tspan> chosen Turquoise #40E0D0 · paired complementary Coral #FF5263.</text>
+  <text class="cc" x="60" y="918">Pairing reciprocal; only jelenpont, impulse spheres and preview circles use palette colors.</text>
+  <text class="cc" x="60" y="936">Visible on #03050C: solid contrast 6.1–16.2:1; 20% shell composite 1.24–1.57:1 lit,</text>
+  <text class="cc" x="60" y="954">1.11–1.26:1 at darkest diffuse shade (0.64). Min ΔE76: 43.2 full · 11.1 composite.</text>
+  <text class="cc" x="60" y="972">Palette-only: no custom color entry, palette editing, persistence or presets.</text>
+  <text class="cc" x="60" y="990">Missing or invalid selection falls back to Turquoise #40E0D0 + Coral #FF5263.</text>
+  <text class="cc" x="60" y="1008">Background, fixed light and interface chrome keep their existing colors.</text>
+
+  <!-- Panel B: popup anatomy -->
+  <rect class="card" x="660" y="520" width="430" height="500" rx="12"/>
+  <text class="ct" x="680" y="552">Source-preview popup · 244 × 184 px (1.55×)</text>
+  <g transform="translate(686,585) scale(1.55)">
+    <rect class="pn" x="0" y="0" width="244" height="184" rx="8"/>
+    <text x="12" y="28" font-size="12" font-weight="600" fill="#F2F5FA">Forrás</text>
+    <rect x="208" y="12" width="24" height="24" rx="4" fill="none"/>
+    <path d="M218 22 L226 30 M226 22 L218 30" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round"/>
+
+    <text x="12" y="55" font-size="11" font-weight="600" fill="#F2F5FA">Szín</text>
+    <!-- pair preview: chosen + paired complementary -->
+    <rect x="202" y="46" width="14" height="14" rx="3" fill="#40E0D0" stroke="#38425A" stroke-width="1"/>
+    <rect x="218" y="46" width="14" height="14" rx="3" fill="#FF5263" stroke="#38425A" stroke-width="1"/>
+
+    <!-- palette row 1: x = 44 + col*32, y = 64, 28 x 28 swatches -->
+    <rect x="44" y="64" width="28" height="28" rx="4" fill="#40E0D0"/>
+    <rect x="45" y="65" width="26" height="26" rx="3" fill="none" stroke="#FFFFFF" stroke-width="1"/>
+    <circle cx="58" cy="78" r="7" fill="#03050C"/>
+    <path d="M54.5 78.5 L57 81 L61.5 75.5" fill="none" stroke="#FFFFFF" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+    <rect x="76" y="64" width="28" height="28" rx="4" fill="#17C4FE"/>
+    <rect x="108" y="64" width="28" height="28" rx="4" fill="#1D8DFF"/>
+    <rect x="140" y="64" width="28" height="28" rx="4" fill="#BD62FE"/>
+    <rect x="172" y="64" width="28" height="28" rx="4" fill="#F852B4"/>
+    <!-- palette row 2: x same, y = 96 -->
+    <rect x="44" y="96" width="28" height="28" rx="4" fill="#FF5263"/>
+    <rect x="76" y="96" width="28" height="28" rx="4" fill="#FF6C05"/>
+    <rect x="108" y="96" width="28" height="28" rx="4" fill="#E8C122"/>
+    <rect x="140" y="96" width="28" height="28" rx="4" fill="#C5F716"/>
+    <rect x="172" y="96" width="28" height="28" rx="4" fill="#39EF90"/>
+
+    <!-- AV controls unchanged -->
+    <text x="12" y="147" font-size="11" fill="#F2F5FA">AV</text>
+    <line class="track" x1="38" y1="142" x2="160" y2="142"/>
+    <line class="fill" x1="38" y1="142" x2="115" y2="142"/>
+    <circle cx="115" cy="142" r="7" fill="#40E0D0"/>
+    <rect class="field" x="168" y="128" width="64" height="28" rx="4"/>
+    <text x="226" y="146" font-size="12" fill="#F2F5FA" text-anchor="end">0.50</text>
+    <text x="38" y="169" font-size="10" fill="#AAB3C5">0</text>
+    <text x="160" y="169" font-size="10" fill="#AAB3C5" text-anchor="end">5</text>
+  </g>
+  <text class="cc" x="680" y="894">Header 24 · label 16 · palette 2 × 5 (28 px swatches, 4 px)</text>
+  <text class="cc" x="680" y="911">Palette centered x = 44..200 · pair columns 1–5</text>
+  <text class="cc" x="680" y="928">Pair preview 30 × 14: chosen left · paired complementary right</text>
+  <text class="cc" x="680" y="945">Selected: check badge + white inset ring · hover white outline</text>
+  <text class="cc" x="680" y="962">Focus: 2 px #40E0D0 ring · Tab Close → palette → AV → field</text>
+  <text class="cc" x="680" y="979">Radio group "Color" · 10 swatches · paired-complement descriptions</text>
+  <text class="cc" x="680" y="996">Escape closes from any control; discards uncommitted field edit</text>
+  <text class="cc" x="680" y="1013">Fixed 244 × 184 panel · min view 260 × 432 · applies immediately</text>
+
+  <!-- Panel C: phase, impulse, preview and coexistence notes -->
+  <rect class="card" x="1110" y="520" width="290" height="500" rx="12"/>
+  <text class="ct" x="1130" y="552">Phase colors · impulse · CAP-9</text>
+
+  <text class="cc" x="1130" y="582" fill="#F2F5FA" font-weight="700">JELENPONT PHASE COLOR</text>
+  <text class="cc" x="1130" y="600">• visible impulse / alt off: chosen color</text>
+  <text class="cc" x="1130" y="618">• complementary impulse: paired complement</text>
+  <text class="cc" x="1130" y="636">• always visible · clickable · 6 px solid</text>
+  <text class="cc" x="1130" y="654">• crisp switch at integer impulse boundary</text>
+  <text class="cc" x="1130" y="672">• pause/held freeze phase; t=10 → chosen</text>
+  <text class="cc" x="1130" y="690">• author screenshots optional</text>
+
+  <text class="cc" x="1130" y="716" fill="#F2F5FA" font-weight="700">IMPULSE MODEL (CAP-8 / CAP-9)</text>
+  <text class="cc" x="1130" y="734">• thickness 1 · boundaries 0,1,2… shared</text>
+  <text class="cc" x="1130" y="752">• [0,1] visible · [1,2] comp · fixed 1/1</text>
+  <text class="cc" x="1130" y="770">• non-1 duration disables alternation</text>
+  <text class="cc" x="1130" y="788">• N+1 spheres/impulse at a + j/N (N=2: 3)</text>
+  <text class="cc" x="1130" y="806">• full set at t=10 = 10N (shared once)</text>
+  <text class="cc" x="1130" y="824">• alt on + comp off → 5(N+1) chosen</text>
+  <text class="cc" x="1130" y="842">  15/30/55 at N=2/5/10; 10 at baseline N=1</text>
+  <text class="cc" x="1130" y="860">• comp on or alt off → 10N; boundary once</text>
+
+  <text class="cc" x="1130" y="886" fill="#F2F5FA" font-weight="700">PREVIEW AT t = 0</text>
+  <text class="cc" x="1130" y="904">• 1 px circles · chosen color @ 65%</text>
+  <text class="cc" x="1130" y="922">• no complementary color or impulse spheres</text>
+  <text class="cc" x="1130" y="940">• hidden running/paused/held · N-independent</text>
+
+  <text class="cc" x="1130" y="966" fill="#F2F5FA" font-weight="700">CAP-9 RIGHT-CLICK RESOLUTION POPUP</text>
+  <text class="cc" x="1130" y="984">• separate popup · both may be open</text>
+  <text class="cc" x="1130" y="1002">• neither changes other · colors preserved</text>
+
+  <text class="sub" x="40" y="1042">Reference: toolbar-example.jpg panel language · Companions: ux-colors.md v1.3.0, ux-alternating-existence.md v1.3.0, ux-resolution-increase.md v1.2.0</text>
+  <text class="sub" x="40" y="1060">Palette approved v1.2.0: 10 colors / 5 pairs, min ΔE76 43.2 full / 11.1 composite · architecture + code/test follow-ups remain.</text>
+</svg>

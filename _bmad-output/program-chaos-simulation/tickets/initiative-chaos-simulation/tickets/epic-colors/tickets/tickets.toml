@@ -1,0 +1,52 @@
+[[entry]]
+id = 1
+type = "story"
+title = "Choose a palette color and see it at rest"
+description = "The source-preview popup offers the fixed 10-color palette in five reciprocal pairs so the viewer can choose a color for the point and its waves. At rest the chosen color appears on the jelenpont and preview circles, the palette names and pair mappings stay fixed, and the choice is retained for the session only."
+verify = "Open the source-preview popup, select palette colors and verify the default Turquoise/Coral pair, palette-only selection, immediate recolor at rest, preview circles at 65% opacity and reset on restart."
+covers = ["REQ-01", "REQ-02", "REQ-03", "REQ-04", "REQ-05", "REQ-06", "REQ-07", "REQ-08", "REQ-09", "REQ-16", "REQ-17", "REQ-18", "REQ-19", "REQ-20", "REQ-21", "REQ-26", "REQ-27"]
+context = ["_bmad-output/program-chaos-simulation/tickets/initiative-chaos-simulation/ux-colors.md", "_bmad-output/program-chaos-simulation/tickets/initiative-chaos-simulation/ux-colors-states.svg", "_bmad-output/program-chaos-simulation/tickets/initiative-chaos-simulation/ux-source-preview.md", "_bmad-output/program-chaos-simulation/tickets/initiative-chaos-simulation/ux-alternating-existence.md", "_bmad-output/program-chaos-simulation/tickets/initiative-chaos-simulation/arch-epic-source-preview/arch-epic-source-preview.md"]
+after = ["epic-source-preview"]
+hitl = false
+risk = "medium"
+refine = true
+
+[[entry]]
+id = 2
+type = "story"
+title = "Color the run by impulse phase and recolor in every phase"
+description = "During a run the jelenpont and rendered impulse spheres follow the chosen and paired complementary colors by emission phase, and a palette selection recolors every phase immediately without changing simulation state. The chosen phase color updates at impulse boundaries and all emitted spheres use the chosen color when alternating existence is disabled."
+verify = "Run, pause and hold at t = 10, change palette colors and verify the jelenpont phase color, rendered sphere colors, impulse-boundary updates and unchanged simulation state/time/resolution/preview visibility."
+covers = ["REQ-10", "REQ-11", "REQ-13", "REQ-15", "REQ-22", "REQ-23", "REQ-24", "REQ-25", "REQ-28", "REQ-29", "REQ-36"]
+invariants = ["INV-1", "INV-2", "INV-3", "INV-4", "INV-5"]
+context = ["_bmad-output/program-chaos-simulation/tickets/initiative-chaos-simulation/ux-colors.md", "_bmad-output/program-chaos-simulation/tickets/initiative-chaos-simulation/ux-colors-states.svg", "_bmad-output/program-chaos-simulation/tickets/initiative-chaos-simulation/ux-source-preview.md", "_bmad-output/program-chaos-simulation/tickets/initiative-chaos-simulation/ux-alternating-existence.md", "_bmad-output/program-chaos-simulation/tickets/initiative-chaos-simulation/arch-epic-source-preview/arch-epic-source-preview.md"]
+after = [1, "epic-source-preview"]
+hitl = false
+risk = "medium"
+refine = true
+
+[[entry]]
+id = 3
+type = "story"
+title = "Display the complementary manifestation in its paired color"
+description = "With alternating existence and complementary display enabled, complementary impulse spheres render beside visible impulse spheres with the same shell appearance and diffuse lighting, distinguished only by the paired complementary color. Shared impulse boundaries render once in the starting-impulse category color and complementary interiors use the paired complementary color."
+verify = "Enable alternating existence and complementary display; verify paired complementary waves, shared-boundary color precedence, color-only distinction and hidden complementary spheres when complementary display is disabled."
+covers = ["REQ-12", "REQ-14", "REQ-31", "REQ-35"]
+context = ["_bmad-output/program-chaos-simulation/tickets/initiative-chaos-simulation/ux-colors.md", "_bmad-output/program-chaos-simulation/tickets/initiative-chaos-simulation/ux-colors-states.svg", "_bmad-output/program-chaos-simulation/tickets/initiative-chaos-simulation/ux-source-preview.md", "_bmad-output/program-chaos-simulation/tickets/initiative-chaos-simulation/ux-alternating-existence.md", "_bmad-output/program-chaos-simulation/tickets/initiative-chaos-simulation/arch-epic-source-preview/arch-epic-source-preview.md"]
+after = [2, "epic-source-preview"]
+hitl = false
+risk = "medium"
+refine = true
+
+[[entry]]
+id = 4
+type = "story"
+title = "Compose colors with impulse counts, resolution cadence and config"
+description = "Colors compose with CAP-9 resolution levels, the N+1-sphere impulse representation and the held t = 10 displayed counts without changing resolution, phase, impulse boundaries or colors. Color state is session-only, defaulting to Turquoise/Coral on restart, and adds no src/config.toml key."
+verify = "At N = 2, 5 and 10 with alternating/complementary combinations and resolution changes, verify rendered counts (5(N+1), 10N and 5N + 5N), category colors, unchanged phase/boundaries/colors and config independence."
+covers = ["REQ-30", "REQ-32", "REQ-33", "REQ-34", "REQ-37"]
+context = ["_bmad-output/program-chaos-simulation/tickets/initiative-chaos-simulation/ux-colors.md", "_bmad-output/program-chaos-simulation/tickets/initiative-chaos-simulation/ux-colors-states.svg", "_bmad-output/program-chaos-simulation/tickets/initiative-chaos-simulation/ux-source-preview.md", "_bmad-output/program-chaos-simulation/tickets/initiative-chaos-simulation/ux-alternating-existence.md", "_bmad-output/program-chaos-simulation/tickets/initiative-chaos-simulation/arch-epic-source-preview/arch-epic-source-preview.md"]
+after = [3, "epic-source-preview"]
+hitl = false
+risk = "medium"
+refine = true

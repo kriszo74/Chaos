@@ -1,0 +1,40 @@
+[[entry]]
+id = 1
+type = "story"
+title = "Configure startup resolution and render denser impulse spheres"
+description = "The viewer configures an offered resolution level in src/config.toml and starts the application; each thickness-1 impulse is divided into N parts and represented by N+1 spheres at a + j/N, with integer shared boundaries counted once. The full emitted set at t = 10 contains 10N positive-radius spheres, the forms and appearance remain consistent, and the t = 0 preview stays independent of resolution."
+verify = "Start with levels 2, 5, 10 and invalid/missing values; verify N+1 geometry, shared-boundary counting, 10N emitted count at t = 10, forms at AV 0/0.5/1/>1, appearance/lighting, preview independence and baseline fallback."
+covers = ["REQ-01", "REQ-02", "REQ-03", "REQ-04", "REQ-05", "REQ-06", "REQ-07", "REQ-08", "REQ-09", "REQ-10", "REQ-11", "REQ-12", "REQ-13", "REQ-14", "REQ-15", "REQ-16", "REQ-17", "REQ-18", "REQ-19", "REQ-20", "REQ-21", "REQ-22", "REQ-48", "REQ-49", "REQ-50"]
+invariants = ["INV-1", "INV-2", "INV-3"]
+context = ["_bmad-output/program-chaos-simulation/tickets/initiative-chaos-simulation/ux-resolution-increase.md", "_bmad-output/program-chaos-simulation/tickets/initiative-chaos-simulation/ux-resolution-increase-states.svg", "_bmad-output/program-chaos-simulation/tickets/initiative-chaos-simulation/ux-colors.md", "_bmad-output/program-chaos-simulation/tickets/initiative-chaos-simulation/ux-alternating-existence.md", "_bmad-output/program-chaos-simulation/tickets/initiative-chaos-simulation/ux-source-preview.md", "_bmad-output/program-chaos-simulation/tickets/initiative-chaos-simulation/arch-epic-source-preview/arch-epic-source-preview.md"]
+after = ["epic-colors"]
+hitl = false
+risk = "medium"
+refine = true
+
+[[entry]]
+id = 2
+type = "story"
+title = "Set global resolution from the right-click popup"
+description = "Right-clicking in the space view opens a new resolution popup that controls one global resolution for all sources across offered levels 2, 5 and 10, showing the current effective level including baseline 1 without allowing baseline selection. Selecting a level applies immediately and recomputes the current state at unchanged simulation time, run phase, alternating emission phase and colors."
+verify = "Right-click in every phase, verify popup layout/accessibility, selection of 2/5/10, baseline 1 readout, immediate recomputation with preserved state/colors, and dismissal independence from the source-preview popup."
+covers = ["REQ-35", "REQ-36", "REQ-37", "REQ-38", "REQ-39", "REQ-40", "REQ-41", "REQ-42", "REQ-43", "REQ-47"]
+context = ["_bmad-output/program-chaos-simulation/tickets/initiative-chaos-simulation/ux-resolution-increase.md", "_bmad-output/program-chaos-simulation/tickets/initiative-chaos-simulation/ux-resolution-increase-states.svg", "_bmad-output/program-chaos-simulation/tickets/initiative-chaos-simulation/ux-colors.md", "_bmad-output/program-chaos-simulation/tickets/initiative-chaos-simulation/ux-alternating-existence.md", "_bmad-output/program-chaos-simulation/tickets/initiative-chaos-simulation/ux-source-preview.md", "_bmad-output/program-chaos-simulation/tickets/initiative-chaos-simulation/arch-epic-source-preview/arch-epic-source-preview.md"]
+after = [1, "epic-colors"]
+hitl = false
+risk = "medium"
+refine = true
+
+[[entry]]
+id = 3
+type = "story"
+title = "Denser impulse spheres through pause, AV changes, the held endpoint, alternating existence and load"
+description = "At the configured resolution the simulation preserves pause, AV recalculation, the held t = 10 endpoint, Stop/new runs, both frame-handling modes and the 60 fps target while retaining and recomputing the full emitted impulse sphere set. Displayed counts and colors follow CAP-8/CAP-10 rules across alternating existence and resolution changes with no automatic density reduction."
+verify = "Exercise pause, AV changes, held t = 10, Stop/new runs, alternating/complementary display combinations and both timing modes at each offered level; verify counts (5(N+1) vs 10N), preserved phases/colors and no automatic density change."
+covers = ["REQ-23", "REQ-24", "REQ-25", "REQ-26", "REQ-27", "REQ-28", "REQ-29", "REQ-30", "REQ-31", "REQ-32", "REQ-33", "REQ-34", "REQ-44", "REQ-45", "REQ-46", "REQ-51"]
+invariants = ["INV-3", "INV-4", "INV-5"]
+context = ["_bmad-output/program-chaos-simulation/tickets/initiative-chaos-simulation/ux-resolution-increase.md", "_bmad-output/program-chaos-simulation/tickets/initiative-chaos-simulation/ux-resolution-increase-states.svg", "_bmad-output/program-chaos-simulation/tickets/initiative-chaos-simulation/ux-colors.md", "_bmad-output/program-chaos-simulation/tickets/initiative-chaos-simulation/ux-alternating-existence.md", "_bmad-output/program-chaos-simulation/tickets/initiative-chaos-simulation/ux-source-preview.md", "_bmad-output/program-chaos-simulation/tickets/initiative-chaos-simulation/arch-epic-source-preview/arch-epic-source-preview.md"]
+after = [2, "epic-colors"]
+hitl = false
+risk = "medium"
+refine = true
