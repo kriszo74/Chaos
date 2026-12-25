@@ -50,6 +50,8 @@ public:
     void setResolution(int resolution);
     bool alternatingEnabled() const { return alternatingEnabled_; }
     void setAlternatingEnabled(bool enabled);
+    bool complementaryDisplayEnabled() const { return complementaryDisplayEnabled_; }
+    void setComplementaryDisplayEnabled(bool enabled);
     int chosenColorIndex() const { return chosenColorIndex_; }
     int complementaryColorIndex() const;
     QColor chosenColor() const;
@@ -93,6 +95,7 @@ private:
     double av_ = 0;
     int resolution_ = 1;
     bool alternatingEnabled_ = false;
+    bool complementaryDisplayEnabled_ = false;
     int chosenColorIndex_ = 0;
     SourcePopup *popup_;
     double log2Zoom_ = 0.0;

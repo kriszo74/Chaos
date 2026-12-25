@@ -16,6 +16,7 @@ int main(int argc, char *argv[])
     view.setPreviewCount(readPreviewCount(CHAOS_CONFIG_PATH));
     view.setResolution(readResolution(CHAOS_CONFIG_PATH));
     view.setAlternatingEnabled(readAlternatingSettings(CHAOS_CONFIG_PATH));
+    view.setComplementaryDisplayEnabled(readComplementaryDisplay(CHAOS_CONFIG_PATH));
     view.setWindowTitle("Chaos");
     view.setMinimumSize(SpaceView::minimumPreviewViewSize());
     view.resize(960, 640);

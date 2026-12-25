@@ -30,13 +30,19 @@ SimulationGeometry simulationGeometry(qint64 frame, double av, int resolution)
     return geometry;
 }
 
-ImpulseRendering impulseRendering(const WaveGeometry &wave, bool alternatingEnabled, int chosenColorIndex)
+ImpulseRendering impulseRendering(const WaveGeometry &wave, bool alternatingEnabled, int chosenColorIndex,
+                                  bool complementaryDisplayEnabled)
 {
     const int level = wave.resolution >= 1 ? wave.resolution : 1;
     const qint64 impulse = wave.emission / level;
     const bool visibleImpulse = impulse % 2 == 0;
+    if (!alternatingEnabled)
+        return {true, Colors::chosenColor(chosenColorIndex)};
+    if (complementaryDisplayEnabled)
+        return {true, visibleImpulse ? Colors::chosenColor(chosenColorIndex)
+                                     : Colors::complementaryColor(chosenColorIndex)};
     const bool sharedBoundary = wave.emission % level == 0;
-    if (alternatingEnabled && !visibleImpulse && !sharedBoundary)
+    if (!visibleImpulse && !sharedBoundary)
         return {};
     // Complementary display is disabled: every rendered sphere uses the chosen color.
     return {true, Colors::chosenColor(chosenColorIndex)};
@@ -169,6 +175,33 @@ bool readAlternatingSettings(const QString &path)
     }
     return foundAlternating && foundVisible && foundImperceptible &&
            file.error() == QFile::NoError;
+}
+
+bool readComplementaryDisplay(const QString &path)
+{
+    QFile file(path);
+    if (!file.open(QIODevice::ReadOnly | QIODevice::Text))
+        return false;
+    bool found = false;
+    bool enabled = false;
+    while (!file.atEnd()) {
+        const auto line = file.readLine().split('#').first().trimmed();
+        if (line.isEmpty())
+            continue;
+        const auto parts = line.split('=');
+        if (parts.size() != 2)
+            continue;
+        const auto key = parts.first().trimmed();
+        if (key != "complementary_display" && key != "\"complementary_display\"" &&
+            key != "'complementary_display'")
+            continue;
+        if (found)
+            return false;
+        found = true;
+        const QString value = QString::fromUtf8(parts.last().trimmed());
+        enabled = value == "true";
+    }
+    return found && enabled && file.error() == QFile::NoError;
 }
 
 nanoseconds FrameSchedule::nextDeadline() const

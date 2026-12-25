@@ -13,3 +13,7 @@ resolution = 2
 alternating_existence = true
 visible_phase_duration = 1
 imperceptible_phase_duration = 1
+# Complementary manifestation display: paired-color complementary impulse
+# spheres beside visible impulses (only when alternating existence is enabled).
+# Missing/invalid or duplicate values disable complementary display.
+complementary_display = false

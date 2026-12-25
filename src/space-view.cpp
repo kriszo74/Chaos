@@ -441,6 +441,14 @@ void SpaceView::setAlternatingEnabled(bool enabled)
     update();
 }
 
+void SpaceView::setComplementaryDisplayEnabled(bool enabled)
+{
+    if (complementaryDisplayEnabled_ == enabled)
+        return;
+    complementaryDisplayEnabled_ = enabled;
+    update();
+}
+
 void SpaceView::setChosenColorIndex(int index)
 {
     const int normalized = Colors::normalizeIndex(index);
@@ -663,7 +671,8 @@ void SpaceView::paintEvent(QPaintEvent *)
     };
 
     for (auto it = geometry.waves.crbegin(); it != geometry.waves.crend(); ++it) {
-        const ImpulseRendering rendering = impulseRendering(*it, alternatingEnabled_, chosenColorIndex_);
+        const ImpulseRendering rendering =
+            impulseRendering(*it, alternatingEnabled_, chosenColorIndex_, complementaryDisplayEnabled_);
         if (!rendering.rendered)
             continue;
         const double r = it->radius * logicalPixelsPerWorld;

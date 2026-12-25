@@ -36,7 +36,8 @@ struct ImpulseRendering
 };
 
 SimulationGeometry simulationGeometry(qint64 frame, double av, int resolution = 1);
-ImpulseRendering impulseRendering(const WaveGeometry &wave, bool alternatingEnabled, int chosenColorIndex);
+ImpulseRendering impulseRendering(const WaveGeometry &wave, bool alternatingEnabled, int chosenColorIndex,
+                                  bool complementaryDisplayEnabled);
 
 enum class FrameHandling { Drop, Slowdown };
 enum class RunPhase { Stopped, Running, Paused, Held };
@@ -44,6 +45,7 @@ FrameHandling readFrameHandling(const QString &path);
 int readPreviewCount(const QString &path);
 int readResolution(const QString &path);
 bool readAlternatingSettings(const QString &path);
+bool readComplementaryDisplay(const QString &path);
 
 class FrameSchedule
 {
