@@ -15,6 +15,13 @@ Notes that do not belong in the README.
 After an update, run `bmad status` (CLI: `npx bmad-method status`) to confirm
 that `skills-lock.json` and `_bmad/config.toml` are still consistent.
 
+## Automation customizations
+
+- `_bmad/custom/rules.toml`: added `[[rules]]` with
+  `id = "facilitate-document-lifecycle"` and `match = "bmad-facilitate"`.
+- `opencode.jsonc`: added the project-level `agents.bmad-specialist` subagent
+  profile (`mode: "subagent"`).
+
 ## Next steps
 
 - `bmad-project-context` – set up or optimize this repository's `AGENTS.md`.

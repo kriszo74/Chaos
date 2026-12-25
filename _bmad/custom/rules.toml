@@ -13,3 +13,15 @@ persistent_facts = [
   "Record the model you run as in everything you produce: add a `model:` field to the frontmatter of every document you write (create it when the template has none), holding your model name and, when known, its provider/model id.",
   "In source code you create, add one short comment near the top of the file naming the model that wrote it. Skip generated files, lockfiles and vendored code.",
 ]
+
+[[rules]]
+id = "facilitate-document-lifecycle"
+match = "bmad-facilitate"
+
+[rules.workflow]
+persistent_facts = [
+  "Treat Finalize step 7 (User read) as a report, not a confirmation gate: when every section is settled (zero `<!-- open -->` markers) and no blocking open question or unresolved `[ASSUMPTION]` remains, present the summary and lowest-confidence calls, then proceed straight to Close without asking whether to close or waiting for feedback.",
+  "Ask the user only about decisions that cannot be derived from the inputs, the live code, or the existing project documents and that materially change the outcome; settle derivable details yourself, tag genuinely uncertain inferences `[ASSUMPTION: ...]`, and defer non-blocking questions to the template's Open questions slot with an owner and revisit condition.",
+  "Edit only the run's `{doc}` and files declared in its `companions:`. When a settled decision also changes another existing facilitated document outside this run (parent PRD, architecture or UX companion, another PRD or design document), record a dated handoff in the source document naming the target path, the owning specialist skill (`bmad-agent-pm` for PRDs, `bmad-agent-ux-designer` for UX documents, `bmad-agent-architect` for architecture documents), the decision with its source, and the exact change required; for a parent PRD put the agreed change in `Changes to the parent` without editing the parent file.",
+]
+on_complete = "After Close, only when the document reached `status: final`, propagate each recorded cross-document handoff by launching one fresh `bmad-specialist` subagent per distinct target document with the session's `subagent` tool: call it with agent `bmad-specialist` and a prompt naming the target path, its owning BMad specialist skill (`bmad-agent-pm` for PRDs, `bmad-agent-ux-designer` for UX documents, `bmad-agent-architect` for architecture documents), every handoff for that target with the decision date and source, and the exact change required. Do not edit the target document directly. If the `subagent` tool is unavailable, report the pending handoffs instead and suggest fresh specialist chats. If no handoff was recorded, launch nothing. Report the launched subagent sessions and the handoffs they received."
