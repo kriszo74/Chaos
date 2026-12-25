@@ -72,12 +72,10 @@ Testing/
 /_bmad/scripts/
 /_bmad/method/scripts/
 /_bmad/render/
-
-# Local Hungarian translations
-/hu/
-
 .bmad-loop/runs/
 .bmad-loop/cache/
 .bmad-loop/policy.toml
-_bmad/render/
 .claude/
+
+# Local Hungarian translations
+/hu/
