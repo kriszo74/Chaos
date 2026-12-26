@@ -25,10 +25,14 @@ that `skills-lock.json` and `_bmad/config.toml` are still consistent.
   `id = "facilitate-document-lifecycle"` and `match = "bmad-facilitate"`.
 - `opencode.jsonc`: added the project-level `agents.bmad-specialist` subagent
   profile (`mode: "subagent"`).
+- `_bmad/custom/bmad-build-auto.toml`: overrides the `quick` review lens to
+  read `REVIEW.md` and `TESTING.md`, and appends a `repo-rules` thorough lens
+  for the same rules (the bmad-loop review runs through `bmad-build-auto`).
 - `.bmad-loop/policy.toml` (local, gitignored): review trigger `always`;
   verify runs the trace gate (`tickets.py trace` on the initiative) and
   `reuse_unchanged = true`; `max_tokens_per_story = 10000000` stays
-  warning-only (`session_budget_mode = "warn"`).
+  warning-only (`session_budget_mode = "warn"`); `session_timeout_min = 120`
+  and `command_timeout_min = 45`.
 
 ## Current setup
 

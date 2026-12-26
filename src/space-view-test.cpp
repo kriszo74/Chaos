@@ -268,6 +268,26 @@ QColor strongestPixelNear(const QImage &image, const QPointF &logical, double sc
     return best;
 }
 
+double shellOpacityFactor(const QColor &pixel, const QColor &background, const QColor &color)
+{
+    const int pixelChannels[3]{pixel.red(), pixel.green(), pixel.blue()};
+    const int backgroundChannels[3]{background.red(), background.green(), background.blue()};
+    const int colorChannels[3]{color.red(), color.green(), color.blue()};
+    int referenceChannel = 0;
+    int largestDelta = -1;
+    for (int channel = 0; channel < 3; ++channel) {
+        const int delta = std::abs(colorChannels[channel] - backgroundChannels[channel]);
+        if (delta > largestDelta) {
+            largestDelta = delta;
+            referenceChannel = channel;
+        }
+    }
+    if (largestDelta < 20)
+        return 0.0;
+    return double(pixelChannels[referenceChannel] - backgroundChannels[referenceChannel]) /
+           double(colorChannels[referenceChannel] - backgroundChannels[referenceChannel]);
+}
+
 bool shellColorMatches(const QColor &pixel, const QColor &background, const QColor &color,
                        double tolerance = 3.0)
 {
@@ -559,6 +579,303 @@ private slots:
             QCOMPARE(invalid.waves[i].resolution, 1);
             QCOMPARE(invalid.waves[i].emission, baseline.waves[i].emission);
             QVERIFY(near(invalid.waves[i].radius, baseline.waves[i].radius));
+        }
+    }
+
+    void resolutionFormsAppearanceAndPreview()
+    {
+        // AV forms hold for the emitted geometry at every resolution level (REQ-19, REQ-20).
+        for (int level : {1, 2, 5, 10}) {
+            for (double av : {0.0, 0.5, 1.0, 2.0}) {
+                const auto geometry = simulationGeometry(180, av, level); // t = 3
+                QCOMPARE(int(geometry.waves.size()), 3 * level);
+                QVERIFY(near(geometry.sourceX, av * 3.0));
+                for (const auto &wave : geometry.waves) {
+                    QVERIFY(near(wave.centerX, av * wave.emissionTime));
+                    QVERIFY(near(wave.radius, 3.0 - wave.emissionTime));
+                    if (av == 0.0)
+                        QVERIFY(near(wave.centerX, 0.0));
+                    if (av == 1.0)
+                        QVERIFY(near(wave.centerX + wave.radius, geometry.sourceX));
+                    if (av > 1.0)
+                        QVERIFY(wave.centerX + wave.radius < geometry.sourceX);
+                }
+                if (av == 0.5 || av == 2.0) {
+                    const auto &outer = geometry.waves[0];
+                    const auto &inner = geometry.waves[1];
+                    const double forwardGap =
+                        (outer.centerX + outer.radius) - (inner.centerX + inner.radius);
+                    const double trailingGap =
+                        (inner.centerX - inner.radius) - (outer.centerX - outer.radius);
+                    if (av < 1.0)
+                        QVERIFY(forwardGap < trailingGap);
+                    else
+                        QVERIFY(inner.centerX - outer.centerX > outer.radius - inner.radius);
+                }
+            }
+        }
+
+        SpaceView view;
+        view.resize(500, 400);
+        view.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&view));
+        const double dpr = view.devicePixelRatioF();
+        const QColor background = view.frame()->background;
+        const QPointF center(view.width() / 2.0, view.height() / 2.0);
+        const double unit = 60.0 / dpr;
+        constexpr int chosenIndex = 3;
+        view.setChosenColorIndex(chosenIndex);
+        view.setAv(0.0);
+        const QPointF accumulatedPoint = center + QPointF(10, 0);
+        const QPointF innerPoint = center + QPointF(4.0 / dpr, 0);
+        const auto expectedComposite = [&](const SimulationGeometry &geometry, const QPointF &point,
+                                           bool alternating, bool complementaryDisplay) {
+            const auto scene = view.frame().value();
+            int channels[3]{background.red(), background.green(), background.blue()};
+            for (auto it = geometry.waves.crbegin(); it != geometry.waves.crend(); ++it) {
+                const ImpulseRendering rendering =
+                    impulseRendering(*it, alternating, chosenIndex, complementaryDisplay);
+                if (!rendering.rendered)
+                    continue;
+                const double radius = it->radius * horizontalScale(view);
+                if (radius <= 0)
+                    continue;
+                const QPointF shellCenter =
+                    projectLogical(view, QVector3D(static_cast<float>(it->centerX), 0.0f, 0.0f));
+                const double nx = (point.x() - shellCenter.x()) / radius;
+                const double ny = -(point.y() - shellCenter.y()) / radius;
+                if (nx * nx + ny * ny > 1.0)
+                    continue;
+                const double nz = std::sqrt(std::max(0.0, 1.0 - nx * nx - ny * ny));
+                const QVector3D centerWorld(static_cast<float>(it->centerX), 0.0f, 0.0f);
+                const QVector3D light = scene.worldToView
+                                            .mapVector(scene.lightPositionWorld - centerWorld)
+                                            .normalized();
+                const double shade =
+                    0.64 + 0.36 * std::clamp(double(light.x()) * nx + double(light.y()) * ny +
+                                                 double(light.z()) * nz,
+                                             -1.0, 1.0);
+                const int colorChannels[3]{rendering.color.red(), rendering.color.green(),
+                                           rendering.color.blue()};
+                for (int channel = 0; channel < 3; ++channel) {
+                    const int premultiplied =
+                        qRound(qRound(colorChannels[channel] * shade) * 51.0 / 255.0);
+                    channels[channel] = premultiplied + qRound(channels[channel] * 204.0 / 255.0);
+                }
+            }
+            return QColor(channels[0], channels[1], channels[2]);
+        };
+        const auto checkComposite = [&](const QImage &image, const SimulationGeometry &geometry,
+                                        const QPointF &point, bool alternating,
+                                        bool complementaryDisplay, const char *label) {
+            const QPoint pixel(qRound(point.x() * dpr), qRound(point.y() * dpr));
+            const QColor actual = image.pixelColor(pixel);
+            const QPointF pixelCenter((pixel.x() + 0.5) / dpr, (pixel.y() + 0.5) / dpr);
+            const QColor expected =
+                expectedComposite(geometry, pixelCenter, alternating, complementaryDisplay);
+            const int error = std::max({std::abs(actual.red() - expected.red()),
+                                        std::abs(actual.green() - expected.green()),
+                                        std::abs(actual.blue() - expected.blue())});
+            QVERIFY2(error <= 2,
+                     qPrintable(QStringLiteral("%1: actual (%2,%3,%4) expected (%5,%6,%7)")
+                                    .arg(QString::fromLatin1(label))
+                                    .arg(actual.red())
+                                    .arg(actual.green())
+                                    .arg(actual.blue())
+                                    .arg(expected.red())
+                                    .arg(expected.green())
+                                    .arg(expected.blue())));
+        };
+        int previousGreen = -1;
+        for (int level : {1, 2, 5, 10}) {
+            view.setResolution(level);
+            view.setSimulationFrame(60); // t = 1: outer radius unit, N concentric shells
+            const auto scene = view.frame();
+            QVERIFY(scene && !scene->shadowsEnabled);
+            QCOMPARE(scene->lightPositionWorld, QVector3D(4, 6, 8));
+            checkProjection(view);
+            const QImage image = view.grab().toImage();
+            const auto geometry = simulationGeometry(60, 0.0, level);
+            const double ring = unit * (1.0 - 0.5 / level);
+            const QPointF brightPoint = center + QPointF(0.6 * ring, -0.8 * ring);
+            const QPointF dimPoint = center + QPointF(-0.6 * ring, 0.8 * ring);
+            const auto pixelCenter = [&](const QPointF &point) {
+                const QPoint pixel(qRound(point.x() * dpr), qRound(point.y() * dpr));
+                return QPointF((pixel.x() + 0.5) / dpr, (pixel.y() + 0.5) / dpr);
+            };
+            const QColor bright = colorAtLogical(image, brightPoint, dpr);
+            const QColor dim = colorAtLogical(image, dimPoint, dpr);
+            const QColor chosen = view.chosenColor();
+            QVERIFY(shellColorMatches(bright, background, chosen));
+            QVERIFY(shellColorMatches(dim, background, chosen));
+            QVERIFY(bright.green() > dim.green());
+            // Each isolated outer shell renders at 20% opacity from the light it receives.
+            const auto &outer = geometry.waves.front();
+            const double outerRadius = outer.radius * unit;
+            const auto expectedShade = [&](const QPointF &point) {
+                const double nx = (point.x() - center.x()) / outerRadius;
+                const double ny = -(point.y() - center.y()) / outerRadius;
+                const double nz = std::sqrt(std::max(0.0, 1.0 - nx * nx - ny * ny));
+                const QVector3D centerWorld(static_cast<float>(outer.centerX), 0.0f, 0.0f);
+                const QVector3D light =
+                    scene->worldToView.mapVector(scene->lightPositionWorld - centerWorld).normalized();
+                return 0.64 + 0.36 * std::clamp(double(light.x()) * nx + double(light.y()) * ny +
+                                                    double(light.z()) * nz,
+                                                -1.0, 1.0);
+            };
+            const double brightFactor = shellOpacityFactor(bright, background, chosen);
+            const double dimFactor = shellOpacityFactor(dim, background, chosen);
+            QVERIFY2(std::abs(brightFactor - 0.2 * expectedShade(pixelCenter(brightPoint))) < 0.006,
+                     qPrintable(QStringLiteral("level %1 bright opacity %2").arg(level).arg(brightFactor)));
+            QVERIFY2(std::abs(dimFactor - 0.2 * expectedShade(pixelCenter(dimPoint))) < 0.006,
+                     qPrintable(QStringLiteral("level %1 dim opacity %2").arg(level).arg(dimFactor)));
+            checkComposite(image, geometry, accumulatedPoint, false, false, "visible accumulation");
+            checkComposite(image, geometry, innerPoint, false, false, "inner shell accumulation");
+            const int inner = colorAtLogical(image, accumulatedPoint, dpr).green();
+            QVERIFY(inner > previousGreen);
+            previousGreen = inner;
+            // Zoomed-out outline leaves the viewport while its surface still covers the corner.
+            view.setSimulationFrame(60);
+            const QPointF corner(view.width() - 12.0, 12.0);
+            QCOMPARE(colorAtLogical(view.grab().toImage(), corner, dpr), background);
+            scroll(view, {0, 3840});
+            QVERIFY(unit * 16.0 > std::hypot(view.width() / 2.0, view.height() / 2.0));
+            const QImage zoomedImage = view.grab().toImage();
+            QVERIFY(colorDistance(colorAtLogical(zoomedImage, corner, dpr), background) > 5);
+            checkComposite(zoomedImage, geometry, accumulatedPoint, false, false,
+                           "zoomed surface persistence");
+            scroll(view, {0, -3840});
+            QCOMPARE(colorAtLogical(view.grab().toImage(), corner, dpr), background);
+            // Overlapping visible and complementary shells compose with the same opacity rule.
+            view.setSimulationFrame(90); // t = 1.5: visible [0, 1] and complementary [1, 2]
+            view.setAlternatingEnabled(true);
+            view.setComplementaryDisplayEnabled(true);
+            const auto mixedGeometry = simulationGeometry(90, 0.0, level);
+            bool hasChosen = false;
+            bool hasComplementary = false;
+            for (const auto &wave : mixedGeometry.waves) {
+                const ImpulseRendering rendering =
+                    impulseRendering(wave, true, chosenIndex, true);
+                if (!rendering.rendered)
+                    continue;
+                hasChosen = hasChosen || rendering.color == chosen;
+                hasComplementary = hasComplementary || rendering.color == view.complementaryColor();
+            }
+            QVERIFY(hasChosen && hasComplementary);
+            checkComposite(view.grab().toImage(), mixedGeometry, accumulatedPoint, true, true,
+                           "visible and complementary accumulation");
+            scroll(view, {0, 3840});
+            checkComposite(view.grab().toImage(), mixedGeometry, accumulatedPoint, true, true,
+                           "zoomed visible and complementary persistence");
+            scroll(view, {0, -3840});
+            view.setAlternatingEnabled(false);
+            view.setComplementaryDisplayEnabled(false);
+        }
+
+        // Each sphere is lit from its own center: at AV 8*N the second shell is isolated at
+        // x = 8; its measured opacity factor must match light derived from that center, and
+        // must still match after orbit updates the view-space light direction (REQ-15).
+        SpaceView lighting;
+        lighting.resize(1200, 400);
+        lighting.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&lighting));
+        const double lightingDpr = lighting.devicePixelRatioF();
+        const QColor lightingBackground = lighting.frame()->background;
+        const int zoomAngle = qRound(960.0 * std::log2(lightingDpr));
+        if (zoomAngle != 0)
+            scroll(lighting, {0, zoomAngle});
+        for (int level : {1, 2, 5, 10}) {
+            const int frame = qRound(114.0 / level);
+            const double av = 8.0 * level;
+            lighting.setResolution(level);
+            lighting.setAv(av);
+            lighting.setSimulationFrame(frame);
+            const auto geometry = simulationGeometry(frame, av, level);
+            QCOMPARE(int(geometry.waves.size()), 2);
+            const auto &shell = geometry.waves[1];
+            QVERIFY(near(shell.centerX, 8.0));
+            const auto shadingError = [&](const WaveGeometry &litShell, const QColor &color) {
+                const double shellRadius = litShell.radius * horizontalScale(lighting);
+                const auto scene = lighting.frame();
+                const QVector3D centerWorld(static_cast<float>(litShell.centerX), 0.0f, 0.0f);
+                const QVector3D light =
+                    scene->worldToView.mapVector(scene->lightPositionWorld - centerWorld).normalized();
+                const QPointF shellCenter = projectLogical(lighting, centerWorld);
+                const QPointF requested = shellCenter + QPointF(-0.5 * shellRadius, 0);
+                const QPoint samplePixel(qRound(requested.x() * lightingDpr),
+                                         qRound(requested.y() * lightingDpr));
+                const QPointF sample((samplePixel.x() + 0.5) / lightingDpr,
+                                     (samplePixel.y() + 0.5) / lightingDpr);
+                const double nx = (sample.x() - shellCenter.x()) / shellRadius;
+                const double ny = -(sample.y() - shellCenter.y()) / shellRadius;
+                const double nz = std::sqrt(std::max(0.0, 1.0 - nx * nx - ny * ny));
+                const double shade =
+                    0.64 + 0.36 * std::clamp(double(light.x()) * nx + double(light.y()) * ny +
+                                                 double(light.z()) * nz,
+                                             -1.0, 1.0);
+                const QColor pixel = lighting.grab().toImage().pixelColor(samplePixel);
+                return std::abs(shellOpacityFactor(pixel, lightingBackground, color) - 0.2 * shade);
+            };
+            QVERIFY(shadingError(shell, lighting.chosenColor()) < 0.006);
+            const QImage beforeOrbit = lighting.grab().toImage();
+            QTest::mousePress(&lighting, Qt::LeftButton, {}, {20, 20});
+            QTest::mouseMove(&lighting, {120, 20});
+            QTest::mouseRelease(&lighting, Qt::LeftButton, {}, {120, 20});
+            QVERIFY(lighting.grab().toImage() != beforeOrbit);
+            QVERIFY(shadingError(shell, lighting.chosenColor()) < 0.006);
+            QCOMPARE(lighting.frame()->lightPositionWorld, QVector3D(4, 6, 8));
+            QVERIFY(!lighting.frame()->shadowsEnabled);
+            QTest::mousePress(&lighting, Qt::LeftButton, {}, {120, 20});
+            QTest::mouseMove(&lighting, {20, 20});
+            QTest::mouseRelease(&lighting, Qt::LeftButton, {}, {20, 20});
+
+            // A complementary impulse sphere is lit and orbit-updated from its own center too.
+            lighting.setAlternatingEnabled(true);
+            lighting.setComplementaryDisplayEnabled(true);
+            const int complementaryFrame =
+                level == 1 ? 114 : 60 + qRound(114.0 / level);
+            const double complementaryAv =
+                level == 1 ? 8.0 : 8.0 * level / double(level + 1);
+            lighting.setAv(complementaryAv);
+            lighting.setSimulationFrame(complementaryFrame);
+            const auto complementaryGeometry =
+                simulationGeometry(complementaryFrame, complementaryAv, level);
+            const auto &complementaryShell = complementaryGeometry.waves.back();
+            QVERIFY(near(complementaryShell.centerX, 8.0));
+            QCOMPARE(impulseRendering(complementaryShell, true, lighting.chosenColorIndex(), true).color,
+                     lighting.complementaryColor());
+            QVERIFY(shadingError(complementaryShell, lighting.complementaryColor()) < 0.006);
+            const QImage beforeComplementaryOrbit = lighting.grab().toImage();
+            QTest::mousePress(&lighting, Qt::LeftButton, {}, {20, 20});
+            QTest::mouseMove(&lighting, {120, 20});
+            QTest::mouseRelease(&lighting, Qt::LeftButton, {}, {120, 20});
+            QVERIFY(lighting.grab().toImage() != beforeComplementaryOrbit);
+            QVERIFY(shadingError(complementaryShell, lighting.complementaryColor()) < 0.006);
+            QCOMPARE(lighting.frame()->lightPositionWorld, QVector3D(4, 6, 8));
+            QVERIFY(!lighting.frame()->shadowsEnabled);
+            QTest::mousePress(&lighting, Qt::LeftButton, {}, {120, 20});
+            QTest::mouseMove(&lighting, {20, 20});
+            QTest::mouseRelease(&lighting, Qt::LeftButton, {}, {20, 20});
+            lighting.setAlternatingEnabled(false);
+            lighting.setComplementaryDisplayEnabled(false);
+        }
+
+        // The t = 0 preview is independent of the resolution level (REQ-18).
+        SpaceView preview;
+        preview.resize(500, 400);
+        preview.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&preview));
+        preview.setAv(0.5);
+        preview.setChosenColorIndex(2);
+        QImage referencePreview;
+        for (int level : {1, 2, 5, 10}) {
+            preview.setResolution(level);
+            const QImage image = preview.grab().toImage();
+            if (level == 1)
+                referencePreview = image;
+            else
+                QCOMPARE(image, referencePreview);
+            QCOMPARE(preview.previewCircles().size(), 4);
         }
     }
 
@@ -959,6 +1276,7 @@ private slots:
             SpaceView fresh;
             fresh.setPreviewCount(readPreviewCount(path));
             fresh.setResolution(readResolution(path));
+            QCOMPARE(fresh.resolution(), c.resolution);
             fresh.setAlternatingEnabled(readAlternatingSettings(path));
             fresh.setComplementaryDisplayEnabled(readComplementaryDisplay(path));
             QCOMPARE(fresh.chosenColorIndex(), 0);
@@ -1821,6 +2139,36 @@ private slots:
                 QVERIFY(enabled != disabled);
                 QCOMPARE(view.jelenpontColor(), view.chosenColor());
             }
+        }
+
+        // Isolated complementary interior spheres at N = 5 and N = 10 keep the
+        // same opacity, geometry and shading as chosen-colored spheres (REQ-48).
+        for (int level : {5, 10}) {
+            SpaceView paired;
+            paired.resize(1500, 400);
+            paired.show();
+            QVERIFY(QTest::qWaitForWindowExposed(&paired));
+            const double dpr = paired.devicePixelRatioF();
+            const int zoomAngle = qRound(960.0 * std::log2(dpr));
+            if (zoomAngle != 0)
+                scroll(paired, {0, zoomAngle});
+            const int frame = level == 5 ? 78 : 72;
+            paired.setChosenColorIndex(chosenIndex);
+            paired.setAv(10.0);
+            paired.setResolution(level);
+            paired.setAlternatingEnabled(true);
+            paired.setComplementaryDisplayEnabled(true);
+            paired.setSimulationFrame(frame);
+            const QImage pairedImage = paired.grab().toImage();
+            paired.setAlternatingEnabled(false);
+            const QImage chosenImage = paired.grab().toImage();
+            const auto geometry = simulationGeometry(frame, 10.0, level);
+            const auto &newest = geometry.waves.back();
+            QVERIFY(newest.emission % qint64(level) != 0);
+            const QPointF sample =
+                projectLogical(paired, QVector3D(static_cast<float>(newest.centerX), 0.0f, 0.0f)) +
+                QPointF(0, -0.5 * newest.radius * 60.0);
+            verifyColorOnly(pairedImage, chosenImage, sample, dpr);
         }
     }
 
