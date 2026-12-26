@@ -31,7 +31,7 @@ that `skills-lock.json` and `_bmad/config.toml` are still consistent.
 - `.bmad-loop/policy.toml` (local, gitignored): review trigger `always`;
   verify runs the trace gate (`tickets.py trace` on the initiative) and
   `reuse_unchanged = true`; `max_tokens_per_story = 10000000` stays
-  warning-only (`session_budget_mode = "warn"`); `session_timeout_min = 120`
+  warning-only (`session_budget_mode = "warn"`); `session_timeout_min = 240`
   and `command_timeout_min = 45`.
 
 ## Current setup
