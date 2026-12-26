@@ -1,3 +1,7 @@
+---
+model: "DeepSeek V4.1 Flash 1214 (opencode-go/deepseek-v4.1-flash)"
+---
+
 # BMad maintenance notes
 
 Notes that do not belong in the README.
@@ -21,9 +25,16 @@ that `skills-lock.json` and `_bmad/config.toml` are still consistent.
   `id = "facilitate-document-lifecycle"` and `match = "bmad-facilitate"`.
 - `opencode.jsonc`: added the project-level `agents.bmad-specialist` subagent
   profile (`mode: "subagent"`).
+- `.bmad-loop/policy.toml` (local, gitignored): review trigger `always`;
+  verify runs the trace gate (`tickets.py trace` on the initiative) and
+  `reuse_unchanged = true`; `max_tokens_per_story = 10000000` stays
+  warning-only (`session_budget_mode = "warn"`).
 
-## Next steps
+## Current setup
 
-- `bmad-project-context` – set up or optimize this repository's `AGENTS.md`.
-- Once the project has a real stack, `bmad-tea-framework` sets up the testing
-  framework and CI.
+- `AGENTS.md` is verified and current (last verification anchor `96eefb7`,
+  2026-12-24; reviewed again 2026-12-26).
+- `REVIEW.md` holds the overlay, popup-control and native X11 check rules;
+  `TESTING.md` maps the CTest suites and the `space-view-test.cpp` helpers.
+- The automated suite is CTest (`space-view` default and `space-view-dpr2`
+  offscreen targets); CI is not configured yet (no workflow file).

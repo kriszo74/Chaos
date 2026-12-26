@@ -23,7 +23,7 @@ model: 'DeepSeek V4.1 Flash 1214 (opencode-go/deepseek-v4.1-flash)'
 
 ## Intent
 
-**Traces:** REQ-10, REQ-11, REQ-13, REQ-15, REQ-22, REQ-23, REQ-24, REQ-25, REQ-28, REQ-29, REQ-36.
+**Traces:** REQ-10, REQ-11, REQ-13, REQ-15, REQ-22, REQ-23, REQ-24, REQ-25, REQ-28, REQ-29, REQ-36; INV-1, INV-2, INV-3, INV-4, INV-5.
 
 **Problem:** The chosen palette color is currently applied identically to the jelenpont and every shell regardless of emission-impulse phase, and the engine still emits only one shell per simulation time unit with no alternating phase or resolution cadence to color.
 
