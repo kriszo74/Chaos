@@ -141,7 +141,6 @@ bool readAlternatingSettings(const QString &path)
     bool foundAlternating = false;
     bool foundVisible = false;
     bool foundImperceptible = false;
-    static const QRegularExpression integer(QStringLiteral("^[+-]?(?:0|[1-9][0-9]*)$"));
     while (!file.atEnd()) {
         const auto line = file.readLine().split('#').first().trimmed();
         if (line.isEmpty())
@@ -159,16 +158,16 @@ bool readAlternatingSettings(const QString &path)
         } else if (key == "visible_phase_duration" || key == "\"visible_phase_duration\"" ||
                    key == "'visible_phase_duration'") {
             bool ok = false;
-            const int duration = value.toInt(&ok);
-            if (foundVisible || !ok || !integer.match(value).hasMatch() || duration != 1)
+            const double duration = value.toDouble(&ok);
+            if (foundVisible || !ok || duration != 1.0)
                 return false;
             foundVisible = true;
         } else if (key == "imperceptible_phase_duration" ||
                    key == "\"imperceptible_phase_duration\"" ||
                    key == "'imperceptible_phase_duration'") {
             bool ok = false;
-            const int duration = value.toInt(&ok);
-            if (foundImperceptible || !ok || !integer.match(value).hasMatch() || duration != 1)
+            const double duration = value.toDouble(&ok);
+            if (foundImperceptible || !ok || duration != 1.0)
                 return false;
             foundImperceptible = true;
         }

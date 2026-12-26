@@ -13,6 +13,7 @@
 #include <QFile>
 #include <QLabel>
 #include <QLineEdit>
+#include <QMap>
 #include <QProcess>
 #include <QSet>
 #include <QSignalSpy>
@@ -299,7 +300,7 @@ double shellOpacityFactor(const QColor &pixel, const QColor &background, const Q
 }
 
 bool shellColorMatches(const QColor &pixel, const QColor &background, const QColor &color,
-                       double tolerance = 3.0)
+                       double tolerance = 3.0, double maxFactor = 0.25)
 {
     const int pixelChannels[3]{pixel.red(), pixel.green(), pixel.blue()};
     const int backgroundChannels[3]{background.red(), background.green(), background.blue()};
@@ -317,7 +318,7 @@ bool shellColorMatches(const QColor &pixel, const QColor &background, const QCol
         return false;
     const double factor = double(pixelChannels[referenceChannel] - backgroundChannels[referenceChannel]) /
                           double(colorChannels[referenceChannel] - backgroundChannels[referenceChannel]);
-    if (!(factor > 0.05 && factor < 0.25))
+    if (!(factor > 0.05 && factor < maxFactor))
         return false;
     for (int channel = 0; channel < 3; ++channel) {
         const double predicted = backgroundChannels[channel] +
@@ -1117,17 +1118,11 @@ private slots:
                                  "visible_phase_duration = -1\n"
                                  "imperceptible_phase_duration = 1\n",
                                  "alternating_existence = true\n"
-                                 "visible_phase_duration = 1.0\n"
-                                 "imperceptible_phase_duration = 1\n",
-                                 "alternating_existence = true\n"
                                  "visible_phase_duration = \"1\"\n"
                                  "imperceptible_phase_duration = 1\n",
                                  "alternating_existence = true\n"
                                  "visible_phase_duration = 1\n"
                                  "imperceptible_phase_duration = 2\n",
-                                 "alternating_existence = true\n"
-                                 "visible_phase_duration = 1\n"
-                                 "imperceptible_phase_duration = 1.0\n",
                                  "alternating_existence = true\n"
                                  "visible_phase_duration = 1\n"
                                  "imperceptible_phase_duration = 1\n"
@@ -1395,6 +1390,323 @@ private slots:
 
         QVERIFY(shipped.open(QIODevice::ReadOnly));
         QCOMPARE(shipped.readAll(), shippedBytes);
+        shipped.close();
+    }
+
+    void alternatingConfigurationAndIndependence()
+    {
+        // Shipped src/config.toml explicitly carries the alternating startup defaults.
+        const QString shippedPath = QFINDTESTDATA("config.toml");
+        QVERIFY2(!shippedPath.isEmpty(), "src/config.toml not found relative to test source");
+        QFile shipped(shippedPath);
+        QVERIFY(shipped.open(QIODevice::ReadOnly | QIODevice::Text));
+        const QByteArray shippedBefore = shipped.readAll();
+        shipped.close();
+        QMap<QString, QString> shippedValues;
+        for (const auto &rawLine : QString::fromUtf8(shippedBefore).split('\n')) {
+            const QString line = rawLine.split('#').first().trimmed();
+            if (line.isEmpty())
+                continue;
+            const QStringList parts = line.split('=');
+            QCOMPARE(parts.size(), 2);
+            QString key = parts.first().trimmed();
+            if (key.size() >= 2 &&
+                ((key.startsWith('"') && key.endsWith('"')) ||
+                 (key.startsWith('\'') && key.endsWith('\''))))
+                key = key.mid(1, key.size() - 2);
+            QVERIFY(!shippedValues.contains(key));
+            shippedValues.insert(key, parts.last().trimmed());
+        }
+        QCOMPARE(shippedValues.value("alternating_existence"), QStringLiteral("true"));
+        QCOMPARE(shippedValues.value("visible_phase_duration"), QStringLiteral("1"));
+        QCOMPARE(shippedValues.value("imperceptible_phase_duration"), QStringLiteral("1"));
+        QCOMPARE(shippedValues.value("complementary_display"), QStringLiteral("false"));
+        QCOMPARE(readAlternatingSettings(shippedPath), true);
+        QCOMPARE(readComplementaryDisplay(shippedPath), false);
+
+        // The real application startup path reports the same shipped alternating state.
+        const QString probe = QCoreApplication::applicationDirPath() + "/chaos-session-probe";
+        QVERIFY2(QFile::exists(probe), qPrintable(probe));
+        const auto runAlternatingProbe = [&](const QString &configPath, QByteArray &output) {
+            QStringList arguments{"-platform", "offscreen", "--session-probe-alternating"};
+            if (!configPath.isEmpty())
+                arguments.append(QStringLiteral("--session-probe-config=") + configPath);
+            QProcess process;
+            process.start(probe, arguments);
+            QVERIFY(process.waitForStarted(5000));
+            if (!process.waitForFinished(15000)) {
+                process.kill();
+                process.waitForFinished();
+                QFAIL("chaos-session-probe timed out");
+            }
+            QCOMPARE(process.exitStatus(), QProcess::NormalExit);
+            QCOMPARE(process.exitCode(), 0);
+            output = process.readAllStandardOutput().trimmed();
+        };
+        QByteArray shippedStartup;
+        runAlternatingProbe(QString(), shippedStartup);
+        QCOMPARE(shippedStartup, QByteArray("alternating=true\ncomplementary=false"));
+
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        const QString path = directory.filePath("config.toml");
+        QFile config(path);
+        const auto writeConfig = [&](const QByteArray &text) {
+            QVERIFY(config.open(QIODevice::WriteOnly | QIODevice::Truncate));
+            QCOMPARE(config.write(text), static_cast<qint64>(text.size()));
+            config.close();
+        };
+
+        // A missing file falls back to disabled alternating/complementary and the
+        // existing independent defaults for all other keys.
+        QVERIFY(!config.exists());
+        QCOMPARE(readFrameHandling(path), FrameHandling::Drop);
+        QCOMPARE(readPreviewCount(path), 4);
+        QCOMPARE(readResolution(path), 1);
+        QCOMPARE(readAlternatingSettings(path), false);
+        QCOMPARE(readComplementaryDisplay(path), false);
+
+        // Startup reads every key once; editing the file afterwards does not alter the
+        // running session, while a fresh startup reads the new file.
+        writeConfig("frame_handling = \"slowdown\"\n"
+                    "preview_count = 3\n"
+                    "resolution = 5\n"
+                    "alternating_existence = true\n"
+                    "visible_phase_duration = 1\n"
+                    "imperceptible_phase_duration = 1\n"
+                    "complementary_display = true\n");
+        QByteArray customStartup;
+        runAlternatingProbe(path, customStartup);
+        QCOMPARE(customStartup, QByteArray("alternating=true\ncomplementary=true"));
+        const auto applyStartup = [&](SpaceView &view, const QString &configPath) {
+            view.setPreviewCount(readPreviewCount(configPath));
+            view.setResolution(readResolution(configPath));
+            view.setAlternatingEnabled(readAlternatingSettings(configPath));
+            view.setComplementaryDisplayEnabled(readComplementaryDisplay(configPath));
+        };
+        SpaceView session;
+        applyStartup(session, path);
+        QCOMPARE(session.resolution(), 5);
+        QVERIFY(session.alternatingEnabled());
+        QVERIFY(session.complementaryDisplayEnabled());
+        QCOMPARE(session.previewCircles().size(), 3);
+
+        EmissionClock clock(session, readFrameHandling(path));
+        QObject::connect(&clock, &EmissionClock::phaseChanged, &session, &SpaceView::setPhase);
+        session.resize(320, 240);
+        session.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&session));
+        clock.toggle();
+        QCOMPARE(clock.phase(), RunPhase::Running);
+        QCOMPARE(session.phase(), RunPhase::Running);
+        QTRY_VERIFY_WITH_TIMEOUT(session.simulationFrame() > 0, 5000);
+
+        writeConfig("frame_handling = \"drop\"\n"
+                    "preview_count = 5\n"
+                    "resolution = 10\n"
+                    "alternating_existence = false\n"
+                    "visible_phase_duration = 2\n"
+                    "imperceptible_phase_duration = 1\n"
+                    "complementary_display = false\n");
+        QCOMPARE(readFrameHandling(path), FrameHandling::Drop);
+        QCOMPARE(readPreviewCount(path), 5);
+        QCOMPARE(readResolution(path), 10);
+        QCOMPARE(readAlternatingSettings(path), false);
+        QCOMPARE(readComplementaryDisplay(path), false);
+        QByteArray editedStartup;
+        runAlternatingProbe(path, editedStartup);
+        QCOMPARE(editedStartup, QByteArray("alternating=false\ncomplementary=false"));
+        // No runtime reload of the already running session.
+        QCOMPARE(clock.phase(), RunPhase::Running);
+        QCOMPARE(session.phase(), RunPhase::Running);
+        QCOMPARE(session.resolution(), 5);
+        QVERIFY(session.alternatingEnabled());
+        QVERIFY(session.complementaryDisplayEnabled());
+        QVERIFY(session.previewCircles().isEmpty());
+        const qint64 runningFrame = session.simulationFrame();
+        QTRY_VERIFY_WITH_TIMEOUT(session.simulationFrame() > runningFrame, 5000);
+        clock.stop();
+        QCOMPARE(clock.phase(), RunPhase::Stopped);
+        QCOMPARE(session.simulationFrame(), qint64(0));
+        QCOMPARE(session.resolution(), 5);
+        QVERIFY(session.alternatingEnabled());
+        QVERIFY(session.complementaryDisplayEnabled());
+        QCOMPARE(session.previewCircles().size(), 3);
+        // A fresh startup applies the edited file.
+        SpaceView restarted;
+        applyStartup(restarted, path);
+        QCOMPARE(restarted.resolution(), 10);
+        QVERIFY(!restarted.alternatingEnabled());
+        QVERIFY(!restarted.complementaryDisplayEnabled());
+        QCOMPARE(restarted.previewCircles().size(), 5);
+
+        const QByteArray independentOtherKeys =
+            "frame_handling = \"slowdown\"\n"
+            "preview_count = 3\n"
+            "resolution = 10\n"
+            "complementary_display = true\n";
+        const auto checkOtherKeysRemain = [&] {
+            QCOMPARE(readFrameHandling(path), FrameHandling::Slowdown);
+            QCOMPARE(readPreviewCount(path), 3);
+            QCOMPARE(readResolution(path), 10);
+            QCOMPARE(readComplementaryDisplay(path), true);
+        };
+
+        // Every invalid alternating enable or phase-duration class disables alternating
+        // existence while leaving independent keys untouched.
+        const QList<QByteArray> invalidAlternating{
+            QByteArray(""),
+            QByteArray("visible_phase_duration = 1\nimperceptible_phase_duration = 1\n"),
+            QByteArray("alternating_existence = true\nvisible_phase_duration = 1\n"),
+            QByteArray("alternating_existence = true\nimperceptible_phase_duration = 1\n"),
+            QByteArray("alternating_existence = false\nvisible_phase_duration = 1\nimperceptible_phase_duration = 1\n"),
+            QByteArray("alternating_existence = yes\nvisible_phase_duration = 1\nimperceptible_phase_duration = 1\n"),
+            QByteArray("alternating_existence = 1\nvisible_phase_duration = 1\nimperceptible_phase_duration = 1\n"),
+            QByteArray("alternating_existence = \"true\"\nvisible_phase_duration = 1\nimperceptible_phase_duration = 1\n"),
+            QByteArray("alternating_existence = 'true'\nvisible_phase_duration = 1\nimperceptible_phase_duration = 1\n"),
+            QByteArray("alternating_existence = True\nvisible_phase_duration = 1\nimperceptible_phase_duration = 1\n"),
+            QByteArray("alternating_existence = true trailing\nvisible_phase_duration = 1\nimperceptible_phase_duration = 1\n"),
+            QByteArray("alternating_existence = true\nalternating_existence = true\nvisible_phase_duration = 1\nimperceptible_phase_duration = 1\n"),
+            QByteArray("alternating_existence = true\nalternating_existence = false\nvisible_phase_duration = 1\nimperceptible_phase_duration = 1\n"),
+            QByteArray("alternating_existence = true\nvisible_phase_duration = 0\nimperceptible_phase_duration = 1\n"),
+            QByteArray("alternating_existence = true\nvisible_phase_duration = -1\nimperceptible_phase_duration = 1\n"),
+            QByteArray("alternating_existence = true\nvisible_phase_duration = 2\nimperceptible_phase_duration = 1\n"),
+            QByteArray("alternating_existence = true\nvisible_phase_duration = 0.5\nimperceptible_phase_duration = 1\n"),
+            QByteArray("alternating_existence = true\nvisible_phase_duration = abc\nimperceptible_phase_duration = 1\n"),
+            QByteArray("alternating_existence = true\nvisible_phase_duration = nan\nimperceptible_phase_duration = 1\n"),
+            QByteArray("alternating_existence = true\nvisible_phase_duration = inf\nimperceptible_phase_duration = 1\n"),
+            QByteArray("alternating_existence = true\nvisible_phase_duration = \"1\"\nimperceptible_phase_duration = 1\n"),
+            QByteArray("alternating_existence = true\nvisible_phase_duration = 1\nvisible_phase_duration = 1\nimperceptible_phase_duration = 1\n"),
+            QByteArray("alternating_existence = true\nvisible_phase_duration = 1\nimperceptible_phase_duration = 0\n"),
+            QByteArray("alternating_existence = true\nvisible_phase_duration = 1\nimperceptible_phase_duration = -1\n"),
+            QByteArray("alternating_existence = true\nvisible_phase_duration = 1\nimperceptible_phase_duration = 2\n"),
+            QByteArray("alternating_existence = true\nvisible_phase_duration = 1\nimperceptible_phase_duration = abc\n"),
+            QByteArray("alternating_existence = true\nvisible_phase_duration = 1\nimperceptible_phase_duration = inf\n"),
+            QByteArray("alternating_existence = true\nvisible_phase_duration = 1\nimperceptible_phase_duration = \"1\"\n"),
+            QByteArray("alternating_existence = true\nvisible_phase_duration = 1\nimperceptible_phase_duration = 1\nimperceptible_phase_duration = 1\n"),
+        };
+        for (const QByteArray &part : invalidAlternating) {
+            writeConfig(independentOtherKeys + part);
+            QVERIFY2(!readAlternatingSettings(path), part.constData());
+            checkOtherKeysRemain();
+        }
+
+        // Missing or malformed alternating entries leave their own keys in fallback.
+        for (const QByteArray &part : {
+                 QByteArray("alternating_existence = true\nvisible_phase_duration = 1\nimperceptible_phase_duration = 1 extra\n"),
+                 QByteArray("visible_phase_duration 1\nalternating_existence = true\nimperceptible_phase_duration = 1\n"),
+                 QByteArray("alternating_existence = true\nvisible_phase_duration = 1\nimperceptible_phase_duration\n"),
+             }) {
+            writeConfig(independentOtherKeys + part);
+            QCOMPARE(readAlternatingSettings(path), false);
+            checkOtherKeysRemain();
+        }
+
+        // Valid alternating forms, including quoted keys, comments and malformed
+        // unrelated lines, enable the fixed 1/1 schedule independently.
+        for (const QByteArray &part : {
+                 QByteArray("alternating_existence = true\nvisible_phase_duration = 1\nimperceptible_phase_duration = 1\n"),
+                 QByteArray("alternating_existence = true\nvisible_phase_duration = 1.0\nimperceptible_phase_duration = 1.0\n"),
+                 QByteArray("# alternating\nalternating_existence = true # on\n\"visible_phase_duration\" = 1\n'imperceptible_phase_duration' = 1\n"),
+                 QByteArray("  alternating_existence = true\n  visible_phase_duration = 1\n  imperceptible_phase_duration = 1\n"),
+                 QByteArray("broken line without equals\nalternating_existence = true\nvisible_phase_duration = 1\nimperceptible_phase_duration = 1\nmalformed = x = y\n"),
+             }) {
+            writeConfig(independentOtherKeys + part);
+            QCOMPARE(readAlternatingSettings(path), true);
+            checkOtherKeysRemain();
+        }
+
+        // Complementary display validates independently: only exact true enables it;
+        // missing, invalid, quoted, non-boolean or duplicate values fall back to false.
+        const QByteArray validAlternating =
+            "alternating_existence = true\n"
+            "visible_phase_duration = 1\n"
+            "imperceptible_phase_duration = 1\n";
+        const auto checkValidAlternatingKeysRemain = [&] {
+            QCOMPARE(readFrameHandling(path), FrameHandling::Slowdown);
+            QCOMPARE(readPreviewCount(path), 3);
+            QCOMPARE(readResolution(path), 10);
+            QCOMPARE(readAlternatingSettings(path), true);
+        };
+        for (const QByteArray &part : {
+                 QByteArray(""),
+                 QByteArray("complementary_display = false\n"),
+                 QByteArray("complementary_display = True\n"),
+                 QByteArray("complementary_display = \"true\"\n"),
+                 QByteArray("complementary_display = 1\n"),
+                 QByteArray("complementary_display = yes\n"),
+                 QByteArray("complementary_display = true trailing\n"),
+                 QByteArray("complementary_display = true\ncomplementary_display = true\n"),
+                 QByteArray("complementary_display = false\ncomplementary_display = true\n"),
+                 QByteArray("complementary_display = true\ncomplementary_display = false\n"),
+                 QByteArray("complementary_display true\n"),
+             }) {
+            writeConfig(QByteArray("frame_handling = \"slowdown\"\n"
+                                   "preview_count = 3\n"
+                                   "resolution = 10\n") +
+                        validAlternating + part);
+            QCOMPARE(readComplementaryDisplay(path), false);
+            checkValidAlternatingKeysRemain();
+        }
+        for (const QByteArray &part : {
+                 QByteArray("complementary_display = true\n"),
+                 QByteArray("  complementary_display = true # on\n"),
+                 QByteArray("\"complementary_display\" = true\n"),
+                 QByteArray("'complementary_display' = true\n"),
+                 QByteArray("malformed line\ncomplementary_display = true\n"),
+             }) {
+            writeConfig(QByteArray("frame_handling = \"slowdown\"\n"
+                                   "preview_count = 3\n"
+                                   "resolution = 10\n") +
+                        validAlternating + part);
+            QCOMPARE(readComplementaryDisplay(path), true);
+            checkValidAlternatingKeysRemain();
+        }
+
+        // Invalid config keys validate independently without cross-key fallback;
+        // malformed lines are ignored by every reader.
+        writeConfig("frame_handling = \"bogus\"\n"
+                    "preview_count = 99\n"
+                    "resolution = 3\n"
+                    "alternating_existence = true\n"
+                    "visible_phase_duration = 2\n"
+                    "imperceptible_phase_duration = 1\n"
+                    "complementary_display = maybe\n"
+                    "malformed line without equals\n"
+                    "another = a = b\n");
+        QCOMPARE(readFrameHandling(path), FrameHandling::Drop);
+        QCOMPARE(readPreviewCount(path), 4);
+        QCOMPARE(readResolution(path), 1);
+        QCOMPARE(readAlternatingSettings(path), false);
+        QCOMPARE(readComplementaryDisplay(path), false);
+
+        writeConfig("frame_handling = \"slowdown\"\n"
+                    "preview_count = 5\n"
+                    "resolution = 5\n"
+                    "alternating_existence = true\n"
+                    "visible_phase_duration = 1\n"
+                    "imperceptible_phase_duration = 1\n"
+                    "complementary_display = true\n"
+                    "malformed line without equals\n");
+        QCOMPARE(readFrameHandling(path), FrameHandling::Slowdown);
+        QCOMPARE(readPreviewCount(path), 5);
+        QCOMPARE(readResolution(path), 5);
+        QCOMPARE(readAlternatingSettings(path), true);
+        QCOMPARE(readComplementaryDisplay(path), true);
+
+        // Readers never write to the config file.
+        QVERIFY(config.open(QIODevice::ReadOnly));
+        const QByteArray configured = config.readAll();
+        config.close();
+        QCOMPARE(readAlternatingSettings(path), true);
+        QCOMPARE(readComplementaryDisplay(path), true);
+        QVERIFY(config.open(QIODevice::ReadOnly));
+        QCOMPARE(config.readAll(), configured);
+        config.close();
+
+        // The shipped file is untouched by all test operations.
+        QVERIFY(shipped.open(QIODevice::ReadOnly));
+        QCOMPARE(shipped.readAll(), shippedBefore);
         shipped.close();
     }
 
@@ -2264,6 +2576,462 @@ private slots:
                 projectLogical(paired, QVector3D(static_cast<float>(newest.centerX), 0.0f, 0.0f)) +
                 QPointF(0, -0.5 * newest.radius * 60.0);
             verifyColorOnly(pairedImage, chosenImage, sample, dpr);
+        }
+    }
+
+    void alternatingBoundariesGapsAndMotion()
+    {
+        const int levels[]{1, 2, 5, 10};
+        constexpr int chosenIndex = 1; // Sky blue chosen, Orange paired complementary
+        const QColor chosen = Colors::chosenColor(chosenIndex);
+        const QColor complementary = Colors::complementaryColor(chosenIndex);
+        QVERIFY(chosen != complementary);
+
+        QList<qint64> sampleFrames;
+        for (int unit = 0; unit < 10; ++unit) {
+            const qint64 base = unit * framesPerSecond;
+            sampleFrames << base << base + 15 << base + 30 << base + 45 << base + 59;
+        }
+        sampleFrames << finalFrame;
+
+        // Fixed schedule and routing at every phase across t = 0..10 for every level:
+        // visible impulses [0,1], [2,3], ... and complementary impulses [1,2], [3,4], ...
+        for (int level : levels) {
+            for (qint64 frame : sampleFrames) {
+                const double av = 0.75;
+                checkGeometryAtFrame(frame, av, level);
+                const auto geometry = simulationGeometry(frame, av, level);
+                const double time = std::clamp<qint64>(frame, 0, finalFrame) / double(framesPerSecond);
+                for (const auto &wave : geometry.waves) {
+                    QCOMPARE(wave.resolution, level);
+                    QVERIFY(near(wave.emissionTime, double(wave.emission) / double(level)));
+                    QVERIFY(near(wave.centerX, av * wave.emissionTime));
+                    QVERIFY(near(wave.radius, time - wave.emissionTime));
+                    QVERIFY(wave.radius > 0.0);
+                }
+                RenderedTotals offTotals;
+                RenderedTotals onTotals;
+                checkRenderedImpulses(geometry, true, chosenIndex, false, &offTotals);
+                checkRenderedImpulses(geometry, true, chosenIndex, true, &onTotals);
+                QCOMPARE(offTotals.chosen, offTotals.rendered);
+                QCOMPARE(offTotals.complementary, 0);
+                QCOMPARE(onTotals.rendered, int(geometry.waves.size()));
+                QCOMPARE(onTotals.chosen + onTotals.complementary, onTotals.rendered);
+                if (frame == 0) {
+                    QVERIFY(geometry.waves.empty());
+                    QCOMPARE(offTotals.rendered, 0);
+                }
+                // Explicit shared integer boundary check: each boundary belongs to both
+                // adjacent impulses and renders once in the starting impulse's color.
+                for (qint64 boundary = 0;
+                     boundary * level < qint64(geometry.waves.size()); ++boundary) {
+                    const auto &wave =
+                        geometry.waves[static_cast<std::size_t>(boundary * level)];
+                    QVERIFY(near(wave.emissionTime, double(boundary)));
+                    const ImpulseRendering off =
+                        impulseRendering(wave, true, chosenIndex, false);
+                    QVERIFY(off.rendered);
+                    QCOMPARE(off.color, chosen);
+                    const ImpulseRendering on =
+                        impulseRendering(wave, true, chosenIndex, true);
+                    QVERIFY(on.rendered);
+                    QCOMPARE(on.color, boundary % 2 == 0 ? chosen : complementary);
+                }
+            }
+
+            // t = 10: exactly 10N positive-radius shells, every shared integer boundary
+            // once; each impulse [a, a+1] is represented by N + 1 spheres at a + j/N.
+            const double av = 0.75;
+            const auto held = simulationGeometry(finalFrame, av, level);
+            QCOMPARE(int(held.waves.size()), 10 * level);
+            QSet<qint64> emissions;
+            for (int k = 0; k < 10 * level; ++k) {
+                const auto &wave = held.waves[static_cast<std::size_t>(k)];
+                QCOMPARE(wave.emission, qint64(k));
+                QCOMPARE(wave.resolution, level);
+                QVERIFY(near(wave.emissionTime, double(k) / level));
+                QVERIFY(near(wave.centerX, av * wave.emissionTime));
+                QVERIFY(near(wave.radius, 10.0 - wave.emissionTime));
+                QVERIFY(wave.radius > 0.0);
+                QVERIFY(!emissions.contains(wave.emission));
+                emissions.insert(wave.emission);
+            }
+            QVERIFY(!emissions.contains(qint64(10 * level)));
+
+            for (int a = 0; a < 10; ++a) {
+                double previousRadius = std::numeric_limits<double>::infinity();
+                for (int j = 0; j <= level; ++j) {
+                    const double emissionTime = double(a) + double(j) / level;
+                    const double expectedRadius = 10.0 - emissionTime;
+                    const double expectedCenter = av * emissionTime;
+                    const qint64 k = qint64(a) * level + j;
+                    if (k < qint64(10 * level)) {
+                        const auto &wave = held.waves[static_cast<std::size_t>(k)];
+                        QCOMPARE(wave.emission, k);
+                        QVERIFY(near(wave.emissionTime, emissionTime));
+                        QVERIFY(near(wave.centerX, expectedCenter));
+                        QVERIFY(near(wave.radius, expectedRadius));
+                        QVERIFY(wave.radius > 0.0);
+                    } else {
+                        // Only the radius-0 boundary at t = 10 is excluded from the positive set.
+                        QCOMPARE(k, qint64(10 * level));
+                        QCOMPARE(a, 9);
+                        QCOMPARE(j, level);
+                        QVERIFY(near(emissionTime, 10.0));
+                        QVERIFY(near(expectedRadius, 0.0));
+                    }
+                    QVERIFY(previousRadius > expectedRadius);
+                    previousRadius = expectedRadius;
+                }
+            }
+
+            RenderedTotals offTotals;
+            checkRenderedImpulses(held, true, chosenIndex, false, &offTotals);
+            QCOMPARE(offTotals.rendered, 5 * (level + 1));
+            QCOMPARE(offTotals.chosen, offTotals.rendered);
+            QCOMPARE(offTotals.complementary, 0);
+            for (int a = 0; a < 10; a += 2) {
+                for (int j = 0; j <= level; ++j) {
+                    const auto &wave = held.waves[static_cast<std::size_t>(a * level + j)];
+                    const ImpulseRendering rendering =
+                        impulseRendering(wave, true, chosenIndex, false);
+                    QVERIFY(rendering.rendered);
+                    QCOMPARE(rendering.color, chosen);
+                }
+            }
+            for (int a = 1; a < 10; a += 2) {
+                for (int j = 1; j < level; ++j) {
+                    const auto &wave = held.waves[static_cast<std::size_t>(a * level + j)];
+                    QVERIFY(!impulseRendering(wave, true, chosenIndex, false).rendered);
+                }
+            }
+            RenderedTotals onTotals;
+            checkRenderedImpulses(held, true, chosenIndex, true, &onTotals);
+            QCOMPARE(onTotals.rendered, 10 * level);
+            QCOMPARE(onTotals.chosen, 5 * level);
+            QCOMPARE(onTotals.complementary, 5 * level);
+
+            for (double avVariant : {0.0, 0.5, 1.0, 2.0}) {
+                const auto heldVariant = simulationGeometry(finalFrame, avVariant, level);
+                QCOMPARE(int(heldVariant.waves.size()), 10 * level);
+                RenderedTotals variantTotals;
+                checkRenderedImpulses(heldVariant, true, chosenIndex, false, &variantTotals);
+                QCOMPARE(variantTotals.rendered, 5 * (level + 1));
+                for (const auto &wave : heldVariant.waves) {
+                    QVERIFY(near(wave.centerX, avVariant * wave.emissionTime));
+                    QVERIFY(near(wave.radius, 10.0 - wave.emissionTime));
+                }
+            }
+
+            // Already rendered visible waves keep expanding across phase boundaries;
+            // the shared boundary at e = 1 appears once after t = 1 and stays chosen.
+            const double growthAv = 0.5;
+            const qint64 beforeFrame = 54; // t = 0.9
+            const double outerBefore = simulationGeometry(beforeFrame, growthAv, level).waves.front().radius;
+            for (qint64 frame : {60, 66, 90}) {
+                const auto geometry = simulationGeometry(frame, growthAv, level);
+                QVERIFY(!geometry.waves.empty());
+                const auto &outer = geometry.waves.front();
+                QCOMPARE(outer.emission, qint64(0));
+                QVERIFY(near(outer.centerX, 0.0));
+                QVERIFY(near(outer.radius, frame / double(framesPerSecond)));
+                QVERIFY(outer.radius > outerBefore);
+                const ImpulseRendering rendering =
+                    impulseRendering(outer, true, chosenIndex, false);
+                QVERIFY(rendering.rendered);
+                QCOMPARE(rendering.color, chosen);
+            }
+            const auto boundaryBefore = simulationGeometry(60, growthAv, level);
+            QCOMPARE(int(boundaryBefore.waves.size()), level);
+            for (qint64 frame : {61, 90}) {
+                const auto geometry = simulationGeometry(frame, growthAv, level);
+                const qint64 boundaryIndex = level;
+                QVERIFY(boundaryIndex < qint64(geometry.waves.size()));
+                const auto &boundary = geometry.waves[static_cast<std::size_t>(boundaryIndex)];
+                QCOMPARE(boundary.emission, boundaryIndex);
+                QVERIFY(near(boundary.emissionTime, 1.0));
+                QVERIFY(near(boundary.centerX, growthAv));
+                QVERIFY(near(boundary.radius, frame / double(framesPerSecond) - 1.0));
+                const ImpulseRendering rendering =
+                    impulseRendering(boundary, true, chosenIndex, false);
+                QVERIFY(rendering.rendered);
+                QCOMPARE(rendering.color, chosen);
+            }
+        }
+
+        // Visible gap: a complementary interior sphere is omitted with complementary
+        // display disabled, while continuous emission renders it in the same place.
+        {
+            SpaceView gapView;
+            gapView.resize(700, 400);
+            gapView.show();
+            QVERIFY(QTest::qWaitForWindowExposed(&gapView));
+            const double gapDpr = gapView.devicePixelRatioF();
+            const QColor background = gapView.frame()->background;
+            gapView.setChosenColorIndex(chosenIndex);
+            gapView.setResolution(2);
+            gapView.setAv(2.0);
+            gapView.setSimulationFrame(96); // t = 1.6, complementary interior emitted at e = 1.5
+            gapView.setPhase(RunPhase::Running);
+            gapView.setComplementaryDisplayEnabled(false);
+            gapView.setAlternatingEnabled(true);
+            const auto gapped = gapView.grab().toImage();
+            const QPointF omittedInterior =
+                projectLogical(gapView, QVector3D(3.0f, 0.0f, 0.0f));
+            QCOMPARE(colorAtLogical(gapped, omittedInterior, gapDpr), background);
+            gapView.setAlternatingEnabled(false);
+            const auto continuousGap = gapView.grab().toImage();
+            QVERIFY(colorDistance(colorAtLogical(continuousGap, omittedInterior, gapDpr),
+                                  background) > 5);
+        }
+
+        // Visible waves keep expanding at the normal rate from a visible phase boundary
+        // into the complementary phase (real rendered surface check).
+        {
+            SpaceView expansionView;
+            expansionView.resize(360, 300);
+            expansionView.show();
+            QVERIFY(QTest::qWaitForWindowExposed(&expansionView));
+            const double expansionDpr = expansionView.devicePixelRatioF();
+            const QColor expansionBackground = expansionView.frame()->background;
+            expansionView.setChosenColorIndex(chosenIndex);
+            expansionView.setResolution(2);
+            expansionView.setAlternatingEnabled(true);
+            expansionView.setComplementaryDisplayEnabled(false);
+            expansionView.setPhase(RunPhase::Running);
+            expansionView.setAv(0.0);
+            const QPointF expansionSample =
+                projectLogical(expansionView, QVector3D(0.0f, 0.98f, 0.0f));
+            expansionView.setSimulationFrame(54); // t = 0.9, outer radius 0.9
+            QCOMPARE(colorAtLogical(expansionView.grab().toImage(), expansionSample, expansionDpr),
+                     expansionBackground);
+            expansionView.setSimulationFrame(66); // t = 1.1, outer radius 1.1 in complementary phase
+            QCOMPARE(expansionView.jelenpontColor(), complementary);
+            const QColor expandedPixel =
+                colorAtLogical(expansionView.grab().toImage(), expansionSample, expansionDpr);
+            QVERIFY(shellColorMatches(expandedPixel, expansionBackground, chosen));
+        }
+
+        // Jelenpont stays visible, moving at AV x t, clickable and hit-testable in both
+        // phases; invalid AV is ignored as before.
+        {
+            SpaceView motion;
+            motion.resize(700, 400);
+            motion.show();
+            QVERIFY(QTest::qWaitForWindowExposed(&motion));
+            motion.setChosenColorIndex(chosenIndex);
+            motion.setResolution(2);
+            motion.setAlternatingEnabled(true);
+            motion.setComplementaryDisplayEnabled(false);
+            motion.setPhase(RunPhase::Running);
+            auto *sourcePopup = motion.findChild<QWidget *>("source-popup");
+            QVERIFY(sourcePopup);
+            const QColor motionBackground = motion.frame()->background;
+            for (double av : {0.0, 0.5, 1.0, 2.0}) {
+                motion.setAv(av);
+                for (qint64 frame : {0, 30, 90}) {
+                    motion.setSimulationFrame(frame);
+                    const double time = frame / double(framesPerSecond);
+                    const auto scene = motion.frame();
+                    QVERIFY(scene);
+                    QVERIFY(near(scene->pointPositionWorld.x(), float(av * time), 1e-4f));
+                    QCOMPARE(scene->pointPositionWorld.y(), 0.0f);
+                    QCOMPARE(scene->pointPositionWorld.z(), 0.0f);
+                    const bool complementaryPhase = ((frame / framesPerSecond) % 2) == 1;
+                    const QColor expected = complementaryPhase ? complementary : chosen;
+                    QCOMPARE(motion.jelenpontColor(), expected);
+                    QVERIFY(motion.previewCircles().isEmpty());
+                    const QPointF source = projectLogical(motion, scene->pointPositionWorld);
+                    const QImage image = motion.grab().toImage();
+                    const double dpr = motion.devicePixelRatioF();
+                    if (av == 0.0)
+                        QCOMPARE(image.pixelColor(qRound(image.width() / 2.0),
+                                                  qRound(image.height() / 2.0)),
+                                 expected);
+                    const QPoint sourcePixel(qRound(source.x() * dpr), qRound(source.y() * dpr));
+                    QColor nearest = motionBackground;
+                    int nearestDistance = std::numeric_limits<int>::max();
+                    for (int oy = -2; oy <= 2; ++oy) {
+                        for (int ox = -2; ox <= 2; ++ox) {
+                            const QPoint point = sourcePixel + QPoint(ox, oy);
+                            if (!image.rect().contains(point))
+                                continue;
+                            const QColor color = image.pixelColor(point);
+                            const int distance = colorDistance(color, expected);
+                            if (distance < nearestDistance) {
+                                nearestDistance = distance;
+                                nearest = color;
+                            }
+                        }
+                    }
+                    QVERIFY2(colorDistance(nearest, expected) <= 40,
+                             qPrintable(QStringLiteral("av %1 frame %2 point pixel (%3,%4,%5)")
+                                            .arg(av)
+                                            .arg(frame)
+                                            .arg(nearest.red())
+                                            .arg(nearest.green())
+                                            .arg(nearest.blue())));
+                    QTest::mouseMove(&motion, source.toPoint());
+                    QCOMPARE(motion.cursor().shape(), Qt::PointingHandCursor);
+                    motion.closeSourcePopup();
+                    QVERIFY(!sourcePopup->isVisible());
+                    QTest::mouseClick(&motion, Qt::LeftButton, {}, source.toPoint());
+                    QVERIFY(sourcePopup->isVisible());
+                    QCOMPARE(motion.jelenpontColor(), expected);
+                    motion.closeSourcePopup();
+                    QVERIFY(!sourcePopup->isVisible());
+                }
+            }
+            motion.setAv(0.5);
+            for (qint64 frame : {0, 30, 90}) {
+                motion.setSimulationFrame(frame);
+                const auto before = motion.frame()->pointPositionWorld;
+                motion.setAv(-1.0);
+                motion.setAv(std::numeric_limits<double>::quiet_NaN());
+                motion.setAv(std::numeric_limits<double>::infinity());
+                QCOMPARE(motion.av(), 0.5);
+                QCOMPARE(motion.frame()->pointPositionWorld, before);
+            }
+        }
+
+        // Alternating disabled: all 10N shells render chosen with no gaps or
+        // complementary color, regardless of the complementary-display setting.
+        SpaceView continuousView;
+        continuousView.resize(500, 400);
+        continuousView.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&continuousView));
+        const double continuousDpr = continuousView.devicePixelRatioF();
+        continuousView.resize(qCeil(3400.0 / continuousDpr), 300);
+        QCoreApplication::processEvents();
+        const QColor continuousBackground = continuousView.frame()->background;
+        continuousView.setChosenColorIndex(chosenIndex);
+        continuousView.setAlternatingEnabled(false);
+        continuousView.setPhase(RunPhase::Running);
+        continuousView.setAv(2.5);
+        for (int level : levels) {
+            continuousView.setResolution(level);
+            for (qint64 frame : {90, 600}) {
+                continuousView.setSimulationFrame(frame);
+                const auto geometry = simulationGeometry(frame, continuousView.av(), level);
+                QVERIFY(!geometry.waves.empty());
+                const auto &newest = geometry.waves.back();
+                const QPointF sample = projectLogical(
+                    continuousView, QVector3D(static_cast<float>(newest.centerX), 0.0f, 0.0f));
+                continuousView.setComplementaryDisplayEnabled(false);
+                const QImage withoutComplementary = continuousView.grab().toImage();
+                continuousView.setComplementaryDisplayEnabled(true);
+                const QImage withComplementary = continuousView.grab().toImage();
+                QCOMPARE(withComplementary, withoutComplementary);
+                for (bool display : {false, true}) {
+                    const QImage &image = display ? withComplementary : withoutComplementary;
+                    const QColor samplePixel = colorAtLogical(image, sample, continuousDpr);
+                    QVERIFY2(colorDistance(samplePixel, continuousBackground) > 5,
+                             qPrintable(QStringLiteral("level %1 frame %2 shell pixel (%3,%4,%5)")
+                                            .arg(level)
+                                            .arg(frame)
+                                            .arg(samplePixel.red())
+                                            .arg(samplePixel.green())
+                                            .arg(samplePixel.blue())));
+                    QVERIFY2(shellColorMatches(samplePixel, continuousBackground, chosen),
+                             qPrintable(QStringLiteral("level %1 frame %2 chosen shell pixel (%3,%4,%5)")
+                                            .arg(level)
+                                            .arg(frame)
+                                            .arg(samplePixel.red())
+                                            .arg(samplePixel.green())
+                                            .arg(samplePixel.blue())));
+                    RenderedTotals totals;
+                    checkRenderedImpulses(geometry, false, chosenIndex, display, &totals);
+                    QCOMPARE(totals.rendered, int(geometry.waves.size()));
+                    QCOMPARE(totals.chosen, totals.rendered);
+                    QCOMPARE(totals.complementary, 0);
+                }
+                if (frame == finalFrame) {
+                    RenderedTotals totals;
+                    checkRenderedImpulses(geometry, false, chosenIndex, true, &totals);
+                    QCOMPARE(totals.rendered, 10 * level);
+                    QCOMPARE(totals.chosen, 10 * level);
+                    QCOMPARE(totals.complementary, 0);
+                }
+            }
+        }
+
+        // Stopped t = 0 source preview stays the chosen-color continuous circle set
+        // and rendered scene under alternating existence with complementary display on/off.
+        {
+            SpaceView previewView;
+            previewView.resize(500, 400);
+            previewView.show();
+            QVERIFY(QTest::qWaitForWindowExposed(&previewView));
+            const double previewDpr = previewView.devicePixelRatioF();
+            const QColor previewBackground = previewView.frame()->background;
+            previewView.setChosenColorIndex(chosenIndex);
+            previewView.setResolution(2);
+            previewView.setAv(0.5);
+            previewView.setSimulationFrame(0);
+            previewView.setPhase(RunPhase::Stopped);
+            previewView.setAlternatingEnabled(false);
+            previewView.setComplementaryDisplayEnabled(false);
+            const QList<PreviewCircle> referenceCircles = previewView.previewCircles();
+            QCOMPARE(referenceCircles.size(), 4);
+            const QImage referencePreview = previewView.grab().toImage();
+            const QPointF previewPoint = previewTopPoint(previewView, 0.5);
+            for (int level : levels) {
+                previewView.setResolution(level);
+                for (bool alternating : {true, false}) {
+                    for (bool display : {false, true}) {
+                        if (!alternating && !display)
+                            continue; // the alternating-disabled reference is already captured
+                        previewView.setAlternatingEnabled(alternating);
+                        previewView.setComplementaryDisplayEnabled(display);
+                        const auto circles = previewView.previewCircles();
+                        QCOMPARE(circles.size(), referenceCircles.size());
+                        for (int i = 0; i < circles.size(); ++i) {
+                            QVERIFY(near(circles[i].center.x(), referenceCircles[i].center.x()));
+                            QVERIFY(near(circles[i].center.y(), referenceCircles[i].center.y()));
+                            QVERIFY(near(circles[i].radius, referenceCircles[i].radius));
+                        }
+                        const QImage image = previewView.grab().toImage();
+                        QCOMPARE(image, referencePreview);
+                        const QColor peak = strongestPixelNear(image, previewPoint, previewDpr,
+                                                               previewBackground);
+                        QVERIFY(colorDistance(peak, previewBackground) > 5);
+                        QVERIFY2(shellColorMatches(peak, previewBackground, chosen, 3.0, 0.7),
+                                 qPrintable(QStringLiteral("preview pixel (%1,%2,%3)")
+                                                .arg(peak.red())
+                                                .arg(peak.green())
+                                                .arg(peak.blue())));
+                    }
+                }
+            }
+        }
+
+        // Schedule and phase depend only on simulation time, not AV or resolution.
+        SpaceView scheduleView;
+        scheduleView.resize(400, 300);
+        scheduleView.setChosenColorIndex(chosenIndex);
+        scheduleView.setAlternatingEnabled(true);
+        for (qint64 frame : {0, 30, 60, 61, 90, 120, 180, 300, 599, 600}) {
+            const qint64 bounded = std::clamp<qint64>(frame, 0, finalFrame);
+            const bool complementaryPhase = ((bounded / framesPerSecond) % 2) == 1;
+            const QColor expected = complementaryPhase ? complementary : chosen;
+            for (double av : {0.0, 0.5, 1.0, 2.0, 7.25}) {
+                scheduleView.setAv(av);
+                for (int level : levels) {
+                    scheduleView.setResolution(level);
+                    scheduleView.setSimulationFrame(frame);
+                    QCOMPARE(scheduleView.jelenpontColor(), expected);
+                    QVERIFY(scheduleView.alternatingEnabled());
+                }
+            }
+        }
+        for (double av : {0.0, 0.5, 1.0, 2.0}) {
+            const auto geometry = simulationGeometry(finalFrame, av, 2);
+            for (int boundary = 0; boundary < 10; ++boundary) {
+                const auto &wave = geometry.waves[static_cast<std::size_t>(boundary * 2)];
+                QVERIFY(impulseRendering(wave, true, chosenIndex, false).rendered);
+                QCOMPARE(impulseRendering(wave, true, chosenIndex, true).color,
+                         boundary % 2 == 0 ? chosen : complementary);
+            }
         }
     }
 
@@ -6244,6 +7012,198 @@ private slots:
                 QCOMPARE(view.simulationFrame(), qint64(0));
                 QCOMPARE(view.resolution(), level);
             }
+        }
+    }
+
+    void alternatingTimingModes()
+    {
+        const int levels[]{1, 2, 5, 10};
+        constexpr int chosenIndex = 4; // Rose chosen, Mint paired complementary
+        const QColor chosen = Colors::chosenColor(chosenIndex);
+        const QColor complementary = Colors::complementaryColor(chosenIndex);
+        QVERIFY(chosen != complementary);
+        const auto frameDeadline = [](qint64 frame) {
+            return std::chrono::nanoseconds(
+                (frame * 1'000'000'000 + framesPerSecond - 1) / framesPerSecond);
+        };
+
+        // Drop skips elapsed timing slots while Slowdown displays frame-by-frame, but
+        // both converge on the same simulation frame and hold the exact endpoint.
+        FrameSchedule drop(FrameHandling::Drop);
+        drop.advance(std::chrono::seconds(1));
+        QCOMPARE(drop.frame(), qint64(60));
+        FrameSchedule slowStep(FrameHandling::Slowdown);
+        slowStep.advance(std::chrono::seconds(1));
+        QCOMPARE(slowStep.frame(), qint64(1));
+        FrameSchedule slow(FrameHandling::Slowdown);
+        for (qint64 frame = 1; frame <= 60; ++frame) {
+            slow.advance(frameDeadline(frame));
+            QCOMPARE(slow.frame(), frame);
+        }
+        QCOMPARE(slow.frame(), drop.frame());
+        FrameSchedule dropHeld(FrameHandling::Drop);
+        dropHeld.advance(std::chrono::seconds(12));
+        QCOMPARE(dropHeld.frame(), finalFrame);
+        FrameSchedule slowHeld(FrameHandling::Slowdown);
+        for (qint64 frame = 1; frame <= finalFrame; ++frame) {
+            slowHeld.advance(frameDeadline(frame));
+            QCOMPARE(slowHeld.frame(), frame);
+        }
+        QCOMPARE(slowHeld.frame(), finalFrame);
+        slowHeld.advance(std::chrono::seconds(20));
+        QCOMPARE(slowHeld.frame(), finalFrame);
+
+        // The schedule and cadence at a simulation frame are identical whichever timing
+        // mode delivered that frame; animation depends only on simulation time.
+        const qint64 timingFrames[]{0, 30, 59, 60, 61, 90, 119, 120, 180, 300, 599, 600};
+        for (int level : levels) {
+            for (qint64 frame : timingFrames) {
+                for (double av : {0.0, 0.5, 1.0, 2.0}) {
+                    checkGeometryAtFrame(frame, av, level);
+                    const auto geometry = simulationGeometry(frame, av, level);
+                    RenderedTotals off;
+                    RenderedTotals on;
+                    checkRenderedImpulses(geometry, true, chosenIndex, false, &off);
+                    checkRenderedImpulses(geometry, true, chosenIndex, true, &on);
+                    QCOMPARE(off.rendered, off.chosen);
+                    QCOMPARE(off.complementary, 0);
+                    QCOMPARE(on.rendered, int(geometry.waves.size()));
+                    QCOMPARE(on.chosen + on.complementary, on.rendered);
+                    if (frame == finalFrame) {
+                        QCOMPARE(int(geometry.waves.size()), 10 * level);
+                        QCOMPARE(off.rendered, 5 * (level + 1));
+                        QCOMPARE(on.chosen, 5 * level);
+                        QCOMPARE(on.complementary, 5 * level);
+                    }
+                }
+            }
+        }
+
+        // One bounded real-clock scenario per timing mode with alternating existence
+        // enabled; both cross the t = 1 phase boundary and advance in simulation time.
+        for (auto mode : {FrameHandling::Drop, FrameHandling::Slowdown}) {
+            SpaceView view;
+            view.resize(360, 280);
+            EmissionClock clock(view, mode);
+            QObject::connect(&clock, &EmissionClock::phaseChanged, &view, &SpaceView::setPhase);
+            view.setChosenColorIndex(chosenIndex);
+            view.setResolution(2);
+            view.setAlternatingEnabled(true);
+            view.setComplementaryDisplayEnabled(false);
+            view.setAv(0.5);
+            view.show();
+            QVERIFY(QTest::qWaitForWindowExposed(&view));
+            const double dpr = view.devicePixelRatioF();
+            const int effectiveLevel = view.resolution();
+            auto *timer = clock.findChild<QChronoTimer *>();
+            QVERIFY(timer);
+
+            QList<qint64> paintedFrames;
+            bool previewLeaked = false;
+            bool phaseColorMismatch = false;
+            bool frameWentBackwards = false;
+            const auto connection = connect(&view, &SpaceView::framePainted, &view, [&] {
+                if (clock.phase() != RunPhase::Running)
+                    return;
+                const qint64 frame = view.simulationFrame();
+                if (!paintedFrames.isEmpty() && paintedFrames.last() == frame)
+                    return;
+                if (!paintedFrames.isEmpty() && frame < paintedFrames.last())
+                    frameWentBackwards = true;
+                paintedFrames.append(frame);
+                const qint64 bounded = std::clamp<qint64>(frame, 0, finalFrame);
+                const bool complementaryPhase = ((bounded / framesPerSecond) % 2) == 1;
+                const QColor expected = complementaryPhase ? complementary : chosen;
+                if (view.jelenpontColor() != expected)
+                    phaseColorMismatch = true;
+                if (!view.previewCircles().isEmpty())
+                    previewLeaked = true;
+            });
+            clock.toggle();
+            QCOMPARE(clock.phase(), RunPhase::Running);
+            QCOMPARE(view.phase(), RunPhase::Running);
+            QCOMPARE(view.simulationFrame(), qint64(0));
+            QVERIFY(view.previewCircles().isEmpty());
+            QTRY_VERIFY_WITH_TIMEOUT(view.simulationFrame() >= 61, 10000);
+            clock.toggle();
+            QCOMPARE(clock.phase(), RunPhase::Paused);
+            QCOMPARE(view.phase(), RunPhase::Paused);
+            disconnect(connection);
+            QVERIFY(!paintedFrames.isEmpty());
+            QVERIFY(!previewLeaked);
+            QVERIFY(!phaseColorMismatch);
+            QVERIFY(!frameWentBackwards);
+
+            const qint64 pausedFrame = view.simulationFrame();
+            QVERIFY(pausedFrame >= 61 && pausedFrame < finalFrame);
+            const bool pausedComplementary =
+                ((std::clamp<qint64>(pausedFrame, 0, finalFrame) / framesPerSecond) % 2) == 1;
+            QCOMPARE(view.jelenpontColor(), pausedComplementary ? complementary : chosen);
+            QCOMPARE(view.chosenColor(), chosen);
+            QCOMPARE(view.complementaryColor(), complementary);
+            QCOMPARE(view.resolution(), effectiveLevel);
+            QVERIFY(view.alternatingEnabled());
+            QVERIFY(!view.complementaryDisplayEnabled());
+            QVERIFY(view.previewCircles().isEmpty());
+            checkGeometryAtFrame(pausedFrame, 0.5, effectiveLevel);
+            RenderedTotals pausedTotals;
+            checkRenderedImpulses(simulationGeometry(pausedFrame, 0.5, effectiveLevel), true,
+                                  chosenIndex, false, &pausedTotals);
+            QVERIFY(pausedTotals.rendered > 0);
+            QCOMPARE(pausedTotals.chosen, pausedTotals.rendered);
+            QCOMPARE(pausedTotals.complementary, 0);
+
+            // Every actually displayed frame followed the pure simulation-time schedule
+            // and impulse cadence/routing at the view's effective resolution.
+            for (qint64 frame : paintedFrames) {
+                QVERIFY(frame >= 0 && frame <= pausedFrame);
+                checkGeometryAtFrame(frame, 0.5, effectiveLevel);
+                RenderedTotals paintedTotals;
+                checkRenderedImpulses(simulationGeometry(frame, 0.5, effectiveLevel), true,
+                                      chosenIndex, false, &paintedTotals);
+                QVERIFY(paintedTotals.rendered > 0 || frame == 0);
+                QCOMPARE(paintedTotals.chosen, paintedTotals.rendered);
+                QCOMPARE(paintedTotals.complementary, 0);
+            }
+
+            // Paused freezes time and the alternating phase; the rendered scene matches
+            // the reference state at that frozen frame.
+            const QImage pausedImage = view.grab().toImage();
+            QTest::qWait(60);
+            view.repaint();
+            QCOMPARE(view.simulationFrame(), pausedFrame);
+            QCOMPARE(view.phase(), RunPhase::Paused);
+            QCOMPARE(view.grab().toImage(), pausedImage);
+            QCOMPARE(sceneRegion(pausedImage, dpr, 80),
+                     referenceScene(view.size(), pausedFrame, 0.5, dpr, effectiveLevel, true,
+                                    chosenIndex, false, RunPhase::Paused));
+
+            // Resume continues from the frozen time and phase, then Stop restarts the
+            // alternating schedule at the visible t = 0 start with the preview restored.
+            clock.toggle();
+            QCOMPARE(clock.phase(), RunPhase::Running);
+            QCOMPARE(view.phase(), RunPhase::Running);
+            QCOMPARE(view.simulationFrame(), pausedFrame);
+            QTRY_VERIFY_WITH_TIMEOUT(view.simulationFrame() > pausedFrame, 5000);
+            clock.toggle();
+            QCOMPARE(clock.phase(), RunPhase::Paused);
+            const qint64 resumedPausedFrame = view.simulationFrame();
+            QVERIFY(resumedPausedFrame > pausedFrame);
+            checkGeometryAtFrame(resumedPausedFrame, 0.5, effectiveLevel);
+            RenderedTotals resumedTotals;
+            checkRenderedImpulses(simulationGeometry(resumedPausedFrame, 0.5, effectiveLevel), true,
+                                  chosenIndex, false, &resumedTotals);
+            QCOMPARE(resumedTotals.chosen, resumedTotals.rendered);
+            QCOMPARE(resumedTotals.complementary, 0);
+
+            clock.stop();
+            QCOMPARE(clock.phase(), RunPhase::Stopped);
+            QCOMPARE(view.phase(), RunPhase::Stopped);
+            QCOMPARE(view.simulationFrame(), qint64(0));
+            QCOMPARE(view.jelenpontColor(), chosen);
+            QVERIFY(view.alternatingEnabled());
+            QVERIFY(!view.previewCircles().isEmpty());
+            QVERIFY(!timer->isActive());
         }
     }
 

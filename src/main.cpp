@@ -12,20 +12,28 @@
 int main(int argc, char *argv[])
 {
     QApplication app(argc, argv);
+    QString configPath = QStringLiteral(CHAOS_CONFIG_PATH);
+#ifdef CHAOS_SESSION_PROBE
+    const auto arguments = app.arguments();
+    const QString configPrefix = QStringLiteral("--session-probe-config=");
+    for (const auto &argument : arguments) {
+        if (argument.startsWith(configPrefix) && argument.size() > configPrefix.size())
+            configPath = argument.mid(configPrefix.size());
+    }
+#endif
     SpaceView view;
-    view.setPreviewCount(readPreviewCount(CHAOS_CONFIG_PATH));
-    view.setResolution(readResolution(CHAOS_CONFIG_PATH));
-    view.setAlternatingEnabled(readAlternatingSettings(CHAOS_CONFIG_PATH));
-    view.setComplementaryDisplayEnabled(readComplementaryDisplay(CHAOS_CONFIG_PATH));
+    view.setPreviewCount(readPreviewCount(configPath));
+    view.setResolution(readResolution(configPath));
+    view.setAlternatingEnabled(readAlternatingSettings(configPath));
+    view.setComplementaryDisplayEnabled(readComplementaryDisplay(configPath));
     view.setWindowTitle("Chaos");
     view.setMinimumSize(SpaceView::minimumPreviewViewSize());
     view.resize(960, 640);
-    EmissionClock clock(view, readFrameHandling(CHAOS_CONFIG_PATH));
+    EmissionClock clock(view, readFrameHandling(configPath));
     QObject::connect(&clock, &EmissionClock::phaseChanged, &view, &SpaceView::setPhase);
     RunControls controls(view, clock);
     view.show();
 #ifdef CHAOS_SESSION_PROBE
-    const auto arguments = app.arguments();
     const bool probe = arguments.contains(QStringLiteral("--session-probe"));
     const bool reportColor = arguments.contains(QStringLiteral("--session-probe-color"));
     const bool setAv = std::any_of(arguments.cbegin(), arguments.cend(), [](const QString &argument) {
@@ -34,7 +42,9 @@ int main(int argc, char *argv[])
     const bool setColor = std::any_of(arguments.cbegin(), arguments.cend(), [](const QString &argument) {
         return argument.startsWith(QStringLiteral("--session-probe-set-color="));
     });
-    if (probe || reportColor || setAv || setColor) {
+    const bool reportAlternating =
+        arguments.contains(QStringLiteral("--session-probe-alternating"));
+    if (probe || reportColor || setAv || setColor || reportAlternating) {
         const QString avPrefix = QStringLiteral("--session-probe-set-av=");
         const QString colorPrefix = QStringLiteral("--session-probe-set-color=");
         for (const auto &argument : arguments) {
@@ -55,6 +65,11 @@ int main(int argc, char *argv[])
             stdoutStream << "av=" << QString::number(view.av(), 'g', 17) << '\n';
         if (reportColor)
             stdoutStream << "color=" << view.chosenColorIndex() << '\n';
+        if (reportAlternating) {
+            stdoutStream << "alternating=" << (view.alternatingEnabled() ? "true" : "false") << '\n';
+            stdoutStream << "complementary=" << (view.complementaryDisplayEnabled() ? "true" : "false")
+                         << '\n';
+        }
         return 0;
     }
 #endif
