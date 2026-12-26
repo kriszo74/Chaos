@@ -1,4 +1,5 @@
 // Created by GPT-6.3 Astra.
+// Ticket 6.3 integration tests by DeepSeek V4.1 Flash 1214 (opencode-go/deepseek-v4.1-flash).
 #include "colors.h"
 #include "emission.h"
 #include "run-controls.h"
@@ -342,16 +343,101 @@ QImage referenceScene(const QSize &size, qint64 frame, double av, double scale)
     return sceneRegion(reference.grab().toImage(), scale, 80);
 }
 
+QImage referenceScene(const QSize &size, qint64 frame, double av, double scale, int resolution,
+                      bool alternating, int chosenIndex, bool complementaryDisplay, RunPhase phase)
+{
+    SpaceView reference;
+    reference.resize(size);
+    reference.setChosenColorIndex(chosenIndex);
+    reference.setAlternatingEnabled(alternating);
+    reference.setComplementaryDisplayEnabled(complementaryDisplay);
+    reference.setResolution(resolution);
+    reference.setAv(av);
+    reference.setSimulationFrame(frame);
+    reference.setPhase(phase);
+    return sceneRegion(reference.grab().toImage(), scale, 80);
+}
+
+void checkGeometryAtFrame(qint64 frame, double av, int resolution)
+{
+    const auto geometry = simulationGeometry(frame, av, resolution);
+    const qint64 bounded = std::clamp<qint64>(frame, 0, finalFrame);
+    const double time = double(bounded) / framesPerSecond;
+    QVERIFY(near(geometry.sourceX, av * time));
+    const qint64 emitted =
+        (qint64(resolution) * bounded + framesPerSecond - 1) / framesPerSecond;
+    QCOMPARE(int(geometry.waves.size()), int(emitted));
+    if (bounded == finalFrame)
+        QCOMPARE(int(geometry.waves.size()), 10 * resolution);
+    for (qint64 k = 0; k < emitted; ++k) {
+        const auto &wave = geometry.waves[static_cast<std::size_t>(k)];
+        const double emissionTime = double(k) / double(resolution);
+        QCOMPARE(wave.emission, k);
+        QCOMPARE(wave.resolution, resolution);
+        QVERIFY(near(wave.emissionTime, emissionTime));
+        QVERIFY(near(wave.centerX, av * emissionTime));
+        QVERIFY(near(wave.radius, time - emissionTime));
+        QVERIFY(wave.radius > 0.0);
+        QVERIFY(wave.emissionTime < time);
+    }
+}
+
+struct RenderedTotals
+{
+    int rendered = 0;
+    int chosen = 0;
+    int complementary = 0;
+};
+
+void checkRenderedImpulses(const SimulationGeometry &geometry, bool alternating, int chosenIndex,
+                           bool complementaryDisplay, RenderedTotals *out = nullptr)
+{
+    const QColor chosen = Colors::chosenColor(chosenIndex);
+    const QColor complementary = Colors::complementaryColor(chosenIndex);
+    RenderedTotals totals;
+    for (const auto &wave : geometry.waves) {
+        const int level = wave.resolution >= 1 ? wave.resolution : 1;
+        const qint64 impulse = wave.emission / level;
+        const bool sharedBoundary = wave.emission % level == 0;
+        const ImpulseRendering rendering =
+            impulseRendering(wave, alternating, chosenIndex, complementaryDisplay);
+        bool expectedRendered = false;
+        QColor expectedColor;
+        if (!alternating) {
+            expectedRendered = true;
+            expectedColor = chosen;
+        } else if (complementaryDisplay) {
+            expectedRendered = true;
+            expectedColor = impulse % 2 == 0 ? chosen : complementary;
+        } else {
+            expectedRendered = impulse % 2 == 0 || sharedBoundary;
+            expectedColor = chosen;
+        }
+        QCOMPARE(rendering.rendered, expectedRendered);
+        if (!expectedRendered)
+            continue;
+        QCOMPARE(rendering.color, expectedColor);
+        ++totals.rendered;
+        if (rendering.color == chosen)
+            ++totals.chosen;
+        else if (rendering.color == complementary)
+            ++totals.complementary;
+        if (sharedBoundary && alternating && complementaryDisplay)
+            QCOMPARE(rendering.color, impulse % 2 == 0 ? chosen : complementary);
+    }
+    if (out)
+        *out = totals;
+}
+
+void checkHeldGeometry(double av, int resolution)
+{
+    checkGeometryAtFrame(600, av, resolution);
+    QCOMPARE(int(simulationGeometry(600, av, resolution).waves.size()), 10 * resolution);
+}
+
 void checkHeldGeometry(double av)
 {
-    const auto state = simulationGeometry(600, av);
-    QVERIFY(near(state.sourceX, av * 10.0));
-    QCOMPARE(state.waves.size(), std::size_t(10));
-    for (std::size_t i = 0; i < state.waves.size(); ++i) {
-        QCOMPARE(state.waves[i].emission, qint64(i));
-        QVERIFY(near(state.waves[i].centerX, av * double(i)));
-        QVERIFY(near(state.waves[i].radius, 10.0 - double(i)));
-    }
+    checkHeldGeometry(av, 1);
 }
 } // namespace
 
@@ -5347,6 +5433,1185 @@ private slots:
             QCOMPARE(view.av(), 1.25);
             QCOMPARE(toggle->accessibleName(), QStringLiteral("Play"));
             QVERIFY(maxGreenNear(view.grab().toImage(), previewTopPoint(view, 1.25), dpr) > background.green() + 10);
+        }
+    }
+
+    void resolutionPauseAvAndStoppedLifecycle()
+    {
+        const int levels[]{1, 2, 5, 10};
+        constexpr int chosenIndex = 4;
+        const QColor chosen = Colors::chosenColor(chosenIndex);
+        const QColor complementary = Colors::complementaryColor(chosenIndex);
+        for (int level : levels) {
+            SpaceView view;
+            view.resize(640, 480);
+            EmissionClock clock(view, FrameHandling::Drop);
+            QObject::connect(&clock, &EmissionClock::phaseChanged, &view, &SpaceView::setPhase);
+            RunControls controls(view, clock);
+            view.show();
+            QVERIFY(QTest::qWaitForWindowExposed(&view));
+            auto *toggle = controls.findChild<QToolButton *>("play");
+            auto *stop = controls.findChild<QToolButton *>("stop");
+            auto *sourcePopup = view.findChild<QWidget *>("source-popup");
+            auto *resolutionPopup = view.findChild<QWidget *>("resolution-popup");
+            auto *field = view.findChild<QLineEdit *>("av-field");
+            QVERIFY(toggle && stop && sourcePopup && resolutionPopup && field);
+            const double dpr = view.devicePixelRatioF();
+            const QColor background = view.frame()->background;
+
+            view.setChosenColorIndex(chosenIndex);
+            view.setResolution(level);
+            view.setAlternatingEnabled(true);
+            view.setComplementaryDisplayEnabled(false);
+            QCOMPARE(clock.phase(), RunPhase::Stopped);
+            QCOMPARE(view.phase(), RunPhase::Stopped);
+            QCOMPARE(view.resolution(), level);
+            QCOMPARE(toggle->accessibleName(), QStringLiteral("Play"));
+            QCOMPARE(stop->accessibleName(), QStringLiteral("Stop"));
+            checkIndicator(*toggle, false);
+            checkIndicator(*stop, true);
+            QCOMPARE(view.previewCircles().size(), 4);
+            const auto previewStopped = view.previewCircles();
+
+            view.setAv(0.5);
+            QCOMPARE(view.av(), 0.5);
+            QCOMPARE(view.simulationFrame(), qint64(0));
+            QCOMPARE(view.phase(), RunPhase::Stopped);
+            checkGeometryAtFrame(0, 0.5, level);
+            const auto previewHalf = view.previewCircles();
+            QCOMPARE(previewHalf.size(), previewStopped.size());
+            for (int i = 0; i < previewHalf.size(); ++i) {
+                QVERIFY(previewHalf[i].center != previewStopped[i].center);
+                QVERIFY(near(previewHalf[i].radius, previewStopped[i].radius));
+            }
+            view.setAv(-1.0);
+            view.setAv(std::numeric_limits<double>::quiet_NaN());
+            QCOMPARE(view.av(), 0.5);
+            const QImage stoppedImage = view.grab().toImage();
+            QVERIFY(maxGreenNear(stoppedImage, previewTopPoint(view, 0.5), dpr) >
+                    background.green() + 10);
+            const int stoppedOtherLevel = level == 2 ? 5 : 2;
+            view.setResolution(stoppedOtherLevel);
+            QCOMPARE(view.resolution(), stoppedOtherLevel);
+            QCOMPARE(view.simulationFrame(), qint64(0));
+            QCOMPARE(view.phase(), RunPhase::Stopped);
+            const auto previewOtherLevel = view.previewCircles();
+            QCOMPARE(previewOtherLevel.size(), previewHalf.size());
+            for (int i = 0; i < previewOtherLevel.size(); ++i) {
+                QVERIFY(near(previewOtherLevel[i].center.x(), previewHalf[i].center.x()));
+                QVERIFY(near(previewOtherLevel[i].center.y(), previewHalf[i].center.y()));
+                QVERIFY(near(previewOtherLevel[i].radius, previewHalf[i].radius));
+            }
+            QCOMPARE(view.grab().toImage(), stoppedImage);
+            view.setResolution(level);
+            QCOMPARE(view.resolution(), level);
+
+            QTest::mouseClick(toggle, Qt::LeftButton);
+            QCOMPARE(clock.phase(), RunPhase::Running);
+            QCOMPARE(view.phase(), RunPhase::Running);
+            QCOMPARE(view.simulationFrame(), qint64(0));
+            QCOMPARE(toggle->accessibleName(), QStringLiteral("Pause"));
+            checkIndicator(*toggle, true);
+            checkIndicator(*stop, false);
+            QVERIFY(view.previewCircles().isEmpty());
+            QVERIFY(maxGreenNear(view.grab().toImage(), previewTopPoint(view, 0.5), dpr) <=
+                    background.green() + 2);
+            QTRY_VERIFY_WITH_TIMEOUT(view.simulationFrame() >= 8, 2000);
+            const QPointF runningSource = projectLogical(view, view.frame()->pointPositionWorld);
+            QTest::mouseClick(&view, Qt::LeftButton, {}, runningSource.toPoint());
+            QVERIFY(sourcePopup->isVisible());
+            const qint64 runningAtChange = view.simulationFrame();
+            const QPoint runningPopupPos = sourcePopup->pos();
+            field->setText("1.25");
+            QTest::keyClick(field, Qt::Key_Return);
+            QCOMPARE(view.av(), 1.25);
+            QCOMPARE(field->text(), QStringLiteral("1.25"));
+            QCOMPARE(clock.phase(), RunPhase::Running);
+            QCOMPARE(view.phase(), RunPhase::Running);
+            QVERIFY(view.simulationFrame() >= runningAtChange);
+            QVERIFY(sourcePopup->isVisible());
+            QCOMPARE(sourcePopup->pos(), runningPopupPos);
+            QVERIFY(view.previewCircles().isEmpty());
+            checkGeometryAtFrame(view.simulationFrame(), 1.25, level);
+            QVERIFY(near(view.frame()->pointPositionWorld.x(),
+                         float(1.25 * view.simulationFrame() / double(framesPerSecond)), 1e-3f));
+            const bool runningComplementary =
+                ((std::clamp<qint64>(view.simulationFrame(), 0, finalFrame) / framesPerSecond) % 2) ==
+                1;
+            QCOMPARE(view.jelenpontColor(), runningComplementary ? complementary : chosen);
+            QCOMPARE(view.chosenColor(), chosen);
+            QCOMPARE(view.complementaryColor(), complementary);
+            RenderedTotals runningTotals;
+            checkRenderedImpulses(simulationGeometry(view.simulationFrame(), 1.25, level), true,
+                                  chosenIndex, false, &runningTotals);
+            QVERIFY(runningTotals.rendered > 0);
+            QCOMPARE(runningTotals.chosen, runningTotals.rendered);
+            QCOMPARE(runningTotals.complementary, 0);
+            field->setText("0.5");
+            QTest::keyClick(field, Qt::Key_Return);
+            QCOMPARE(view.av(), 0.5);
+            QCOMPARE(field->text(), QStringLiteral("0.5"));
+            QCOMPARE(clock.phase(), RunPhase::Running);
+            checkGeometryAtFrame(view.simulationFrame(), 0.5, level);
+            QTest::keyClick(sourcePopup, Qt::Key_Escape);
+            QVERIFY(!sourcePopup->isVisible());
+            const qint64 runningReferenceFrame = view.simulationFrame();
+            QCOMPARE(sceneRegion(view.grab().toImage(), dpr, 80),
+                     referenceScene(view.size(), runningReferenceFrame, 0.5, dpr, level, true,
+                                    chosenIndex, false, RunPhase::Running));
+            const QPointF restoredRunningSource =
+                projectLogical(view, view.frame()->pointPositionWorld);
+            QTest::mouseClick(&view, Qt::LeftButton, {}, restoredRunningSource.toPoint());
+            QVERIFY(sourcePopup->isVisible());
+            QTest::mouseClick(&view, Qt::RightButton, {}, {600, 80});
+            QVERIFY(sourcePopup->isVisible() && resolutionPopup->isVisible());
+            const qint64 runningAtOpen = view.simulationFrame();
+            QTRY_VERIFY(view.simulationFrame() > runningAtOpen);
+            QTest::mouseClick(toggle, Qt::LeftButton);
+            QCOMPARE(clock.phase(), RunPhase::Paused);
+            QCOMPARE(view.phase(), RunPhase::Paused);
+            QVERIFY(!sourcePopup->isVisible() && !resolutionPopup->isVisible());
+            QCOMPARE(toggle->accessibleName(), QStringLiteral("Resume"));
+            checkIndicator(*toggle, true);
+            checkIndicator(*stop, false);
+
+            const qint64 pausedFrame = view.simulationFrame();
+            QVERIFY(pausedFrame > 0);
+            const double pausedTime = pausedFrame / double(framesPerSecond);
+            checkGeometryAtFrame(pausedFrame, 0.5, level);
+            const bool pausedComplementary =
+                ((std::clamp<qint64>(pausedFrame, 0, finalFrame) / framesPerSecond) % 2) == 1;
+            const QColor pausedPhaseColor = pausedComplementary ? complementary : chosen;
+            QCOMPARE(view.jelenpontColor(), pausedPhaseColor);
+            QVERIFY(view.previewCircles().isEmpty());
+            const auto pausedView = *view.frame();
+            const QImage pausedImage = view.grab().toImage();
+            QCOMPARE(sceneRegion(pausedImage, dpr, 80),
+                     referenceScene(view.size(), pausedFrame, 0.5, dpr, level, true, chosenIndex,
+                                    false, RunPhase::Paused));
+            QTest::qWait(80);
+            view.repaint();
+            QCOMPARE(clock.phase(), RunPhase::Paused);
+            QCOMPARE(view.simulationFrame(), pausedFrame);
+            QCOMPARE(view.grab().toImage(), pausedImage);
+
+            QTest::mousePress(&view, Qt::LeftButton, {}, {20, 20});
+            QTest::mouseMove(&view, {90, 55});
+            QTest::mouseRelease(&view, Qt::LeftButton, {}, {90, 55});
+            QVERIFY(view.frame()->worldToView != pausedView.worldToView);
+            QCOMPARE(view.simulationFrame(), pausedFrame);
+            const auto afterOrbit = *view.frame();
+            scroll(view, {0, 120});
+            QVERIFY(view.frame()->projection != pausedView.projection);
+            QCOMPARE(view.simulationFrame(), pausedFrame);
+            QCOMPARE(view.frame()->worldToView, afterOrbit.worldToView);
+            const auto afterZoom = *view.frame();
+            QCOMPARE(clock.phase(), RunPhase::Paused);
+            QVERIFY(view.previewCircles().isEmpty());
+
+            const QPointF pausedSource = projectLogical(view, view.frame()->pointPositionWorld);
+            QTest::mouseClick(&view, Qt::LeftButton, {}, pausedSource.toPoint());
+            QVERIFY(sourcePopup->isVisible());
+            const QPoint pausedPopupPos = sourcePopup->pos();
+            field->setText("2.5");
+            QTest::keyClick(field, Qt::Key_Return);
+            QCOMPARE(view.av(), 2.5);
+            QCOMPARE(field->text(), QStringLiteral("2.5"));
+            QCOMPARE(clock.phase(), RunPhase::Paused);
+            QCOMPARE(view.simulationFrame(), pausedFrame);
+            QCOMPARE(view.jelenpontColor(), pausedPhaseColor);
+            QCOMPARE(view.chosenColorIndex(), chosenIndex);
+            QVERIFY(sourcePopup->isVisible());
+            QCOMPARE(sourcePopup->pos(), pausedPopupPos);
+            QVERIFY(near(view.frame()->pointPositionWorld.x(), float(2.5 * pausedTime), 1e-4f));
+            checkGeometryAtFrame(pausedFrame, 2.5, level);
+            RenderedTotals pausedTotals;
+            checkRenderedImpulses(simulationGeometry(pausedFrame, 2.5, level), true, chosenIndex, false,
+                                  &pausedTotals);
+            QCOMPARE(pausedTotals.rendered, pausedTotals.chosen);
+            QCOMPARE(pausedTotals.complementary, 0);
+            QVERIFY(pausedTotals.rendered > 0);
+            QTest::keyClick(sourcePopup, Qt::Key_Escape);
+            QVERIFY(!sourcePopup->isVisible());
+            QCOMPARE(view.simulationFrame(), pausedFrame);
+            QVERIFY(view.grab().toImage() != pausedImage);
+
+            const int pausedNewLevel = level == 5 ? 10 : level == 10 ? 2 : level == 2 ? 5 : 2;
+            QTest::mouseClick(&view, Qt::RightButton, {}, {620, 80});
+            QVERIFY(resolutionPopup->isVisible());
+            const QPoint resolutionPopupPos = resolutionPopup->pos();
+            auto *segment = resolutionSegment(resolutionPopup, pausedNewLevel);
+            QVERIFY(segment);
+            QTest::mouseClick(segment, Qt::LeftButton);
+            QCOMPARE(view.resolution(), pausedNewLevel);
+            QCOMPARE(view.av(), 2.5);
+            QCOMPARE(view.simulationFrame(), pausedFrame);
+            QCOMPARE(clock.phase(), RunPhase::Paused);
+            QCOMPARE(view.phase(), RunPhase::Paused);
+            QCOMPARE(view.jelenpontColor(), pausedPhaseColor);
+            QCOMPARE(view.chosenColorIndex(), chosenIndex);
+            QCOMPARE(view.chosenColor(), chosen);
+            QCOMPARE(view.complementaryColor(), complementary);
+            QVERIFY(view.previewCircles().isEmpty());
+            QVERIFY(resolutionPopup->isVisible());
+            QCOMPARE(resolutionPopup->pos(), resolutionPopupPos);
+            checkGeometryAtFrame(pausedFrame, 2.5, pausedNewLevel);
+            RenderedTotals resTotals;
+            checkRenderedImpulses(simulationGeometry(pausedFrame, 2.5, pausedNewLevel), true,
+                                  chosenIndex, false, &resTotals);
+            QCOMPARE(resTotals.rendered, resTotals.chosen);
+            QCOMPARE(resTotals.complementary, 0);
+            QVERIFY(resTotals.rendered > 0);
+            QTest::keyClick(resolutionPopup, Qt::Key_Escape);
+            QVERIFY(!resolutionPopup->isVisible());
+            QCOMPARE(view.simulationFrame(), pausedFrame);
+            QCOMPARE(clock.phase(), RunPhase::Paused);
+            QCOMPARE(view.phase(), RunPhase::Paused);
+            const int activeLevel = pausedNewLevel;
+
+            QTest::mouseClick(toggle, Qt::LeftButton);
+            QCOMPARE(clock.phase(), RunPhase::Running);
+            QCOMPARE(view.phase(), RunPhase::Running);
+            QCOMPARE(toggle->accessibleName(), QStringLiteral("Pause"));
+            checkIndicator(*toggle, true);
+            checkIndicator(*stop, false);
+            QVERIFY(view.previewCircles().isEmpty());
+            QVERIFY(view.simulationFrame() >= pausedFrame);
+            QCOMPARE(view.frame()->worldToView, afterZoom.worldToView);
+            QCOMPARE(view.frame()->projection, afterZoom.projection);
+            QTRY_VERIFY(view.simulationFrame() > pausedFrame + 2);
+            QCOMPARE(view.av(), 2.5);
+            QCOMPARE(view.resolution(), activeLevel);
+            QVERIFY(near(view.frame()->pointPositionWorld.x(),
+                         float(2.5 * view.simulationFrame() / double(framesPerSecond)), 1e-3f));
+            checkGeometryAtFrame(view.simulationFrame(), 2.5, activeLevel);
+            RenderedTotals resumedTotals;
+            checkRenderedImpulses(simulationGeometry(view.simulationFrame(), 2.5, activeLevel), true,
+                                  chosenIndex, false, &resumedTotals);
+            QVERIFY(resumedTotals.rendered > 0);
+            QCOMPARE(resumedTotals.chosen, resumedTotals.rendered);
+
+            const auto beforeStop = *view.frame();
+            QTest::mouseClick(stop, Qt::LeftButton);
+            QCOMPARE(clock.phase(), RunPhase::Stopped);
+            QCOMPARE(view.phase(), RunPhase::Stopped);
+            QCOMPARE(view.simulationFrame(), qint64(0));
+            QCOMPARE(view.av(), 2.5);
+            QCOMPARE(view.resolution(), activeLevel);
+            QCOMPARE(view.chosenColorIndex(), chosenIndex);
+            QCOMPARE(view.chosenColor(), chosen);
+            QCOMPARE(view.complementaryColor(), complementary);
+            QCOMPARE(view.frame()->pointPositionWorld, QVector3D(0, 0, 0));
+            QCOMPARE(view.frame()->worldToView, beforeStop.worldToView);
+            QCOMPARE(view.frame()->projection, beforeStop.projection);
+            checkGeometryAtFrame(0, 2.5, activeLevel);
+            QCOMPARE(toggle->accessibleName(), QStringLiteral("Play"));
+            checkIndicator(*toggle, false);
+            checkIndicator(*stop, true);
+            QCOMPARE(view.previewCircles().size(), 4);
+            QVERIFY(maxGreenNear(view.grab().toImage(), previewTopPoint(view, 2.5), dpr) >
+                    background.green() + 10);
+
+            const auto stoppedView = *view.frame();
+            QTest::mouseClick(toggle, Qt::LeftButton);
+            QCOMPARE(clock.phase(), RunPhase::Running);
+            QCOMPARE(view.phase(), RunPhase::Running);
+            QCOMPARE(view.simulationFrame(), qint64(0));
+            QCOMPARE(view.resolution(), activeLevel);
+            QCOMPARE(view.av(), 2.5);
+            QCOMPARE(view.chosenColorIndex(), chosenIndex);
+            QVERIFY(view.previewCircles().isEmpty());
+            QCOMPARE(view.frame()->worldToView, stoppedView.worldToView);
+            QCOMPARE(view.frame()->projection, stoppedView.projection);
+            QTRY_VERIFY(view.simulationFrame() >= 5);
+            checkGeometryAtFrame(view.simulationFrame(), 2.5, activeLevel);
+            QVERIFY(!simulationGeometry(view.simulationFrame(), 2.5, activeLevel).waves.empty());
+            QCOMPARE(view.jelenpontColor(), chosen);
+            QTest::mouseClick(stop, Qt::LeftButton);
+            QCOMPARE(clock.phase(), RunPhase::Stopped);
+            QCOMPARE(view.simulationFrame(), qint64(0));
+            QCOMPARE(view.resolution(), activeLevel);
+            QVERIFY(!view.previewCircles().isEmpty());
+
+            const auto stoppedBeforeStop = *view.frame();
+            QTest::mouseClick(&view, Qt::LeftButton, {}, {view.width() / 2, view.height() / 2});
+            QVERIFY(sourcePopup->isVisible());
+            QTest::mouseClick(&view, Qt::RightButton, {}, {600, 80});
+            QVERIFY(sourcePopup->isVisible() && resolutionPopup->isVisible());
+            QTest::mouseClick(stop, Qt::LeftButton);
+            QCOMPARE(clock.phase(), RunPhase::Stopped);
+            QCOMPARE(view.phase(), RunPhase::Stopped);
+            QCOMPARE(view.simulationFrame(), qint64(0));
+            QCOMPARE(view.av(), 2.5);
+            QCOMPARE(view.resolution(), activeLevel);
+            QCOMPARE(view.chosenColorIndex(), chosenIndex);
+            QCOMPARE(view.frame()->worldToView, stoppedBeforeStop.worldToView);
+            QCOMPARE(view.frame()->projection, stoppedBeforeStop.projection);
+            QVERIFY(!sourcePopup->isVisible() && !resolutionPopup->isVisible());
+            QCOMPARE(toggle->accessibleName(), QStringLiteral("Play"));
+            checkIndicator(*toggle, false);
+            checkIndicator(*stop, true);
+            QVERIFY(!view.previewCircles().isEmpty());
+            QVERIFY(maxGreenNear(view.grab().toImage(), previewTopPoint(view, 2.5), dpr) >
+                    background.green() + 10);
+
+            const auto pausedRestartView = *view.frame();
+            QTest::mouseClick(toggle, Qt::LeftButton);
+            QCOMPARE(clock.phase(), RunPhase::Running);
+            QTRY_VERIFY(view.simulationFrame() >= 5);
+            QTest::mouseClick(toggle, Qt::LeftButton);
+            QCOMPARE(clock.phase(), RunPhase::Paused);
+            QCOMPARE(view.phase(), RunPhase::Paused);
+            QCOMPARE(toggle->accessibleName(), QStringLiteral("Resume"));
+            const qint64 stopPausedFrame = view.simulationFrame();
+            QVERIFY(stopPausedFrame >= 5);
+            QVERIFY(view.previewCircles().isEmpty());
+            const QImage stopPausedImage = view.grab().toImage();
+            QTest::qWait(40);
+            view.repaint();
+            QCOMPARE(view.simulationFrame(), stopPausedFrame);
+            QCOMPARE(view.grab().toImage(), stopPausedImage);
+            QTest::mouseClick(stop, Qt::LeftButton);
+            QCOMPARE(clock.phase(), RunPhase::Stopped);
+            QCOMPARE(view.phase(), RunPhase::Stopped);
+            QCOMPARE(view.simulationFrame(), qint64(0));
+            QCOMPARE(view.av(), 2.5);
+            QCOMPARE(view.resolution(), activeLevel);
+            QCOMPARE(view.chosenColorIndex(), chosenIndex);
+            QCOMPARE(view.chosenColor(), chosen);
+            QCOMPARE(view.complementaryColor(), complementary);
+            QCOMPARE(view.frame()->pointPositionWorld, QVector3D(0, 0, 0));
+            QCOMPARE(view.frame()->worldToView, pausedRestartView.worldToView);
+            QCOMPARE(view.frame()->projection, pausedRestartView.projection);
+            checkGeometryAtFrame(0, 2.5, activeLevel);
+            QCOMPARE(toggle->accessibleName(), QStringLiteral("Play"));
+            checkIndicator(*toggle, false);
+            checkIndicator(*stop, true);
+            QVERIFY(!view.previewCircles().isEmpty());
+            QVERIFY(maxGreenNear(view.grab().toImage(), previewTopPoint(view, 2.5), dpr) >
+                    background.green() + 10);
+        }
+    }
+
+    void resolutionHeldCompositionAndRecalculation()
+    {
+        const int levels[]{1, 2, 5, 10};
+        const int visibleCounts[]{10, 15, 30, 55};
+        constexpr int chosenIndex = 3;
+        const QColor chosen = Colors::chosenColor(chosenIndex);
+        struct ModeCase
+        {
+            bool alternating;
+            bool complementaryDisplay;
+        };
+        const ModeCase modes[]{{false, false}, {false, true}, {true, true}, {true, false}};
+        const double avStart = 2.5;
+        const double avChanged = 0.75;
+
+        for (int levelIndex = 0; levelIndex < 4; ++levelIndex) {
+            const int level = levels[levelIndex];
+            for (const ModeCase &mode : modes) {
+                SpaceView view;
+                view.resize(320, 240);
+                view.show();
+                QVERIFY(QTest::qWaitForWindowExposed(&view));
+                const double dpr = view.devicePixelRatioF();
+
+                view.setChosenColorIndex(chosenIndex);
+                view.setAv(avStart);
+                view.setAlternatingEnabled(mode.alternating);
+                view.setComplementaryDisplayEnabled(mode.complementaryDisplay);
+                view.setResolution(level);
+                view.setSimulationFrame(600);
+                view.setPhase(RunPhase::Held);
+
+                checkHeldGeometry(avStart, level);
+                const auto held = simulationGeometry(600, avStart, level);
+                RenderedTotals totals;
+                checkRenderedImpulses(held, mode.alternating, chosenIndex, mode.complementaryDisplay,
+                                      &totals);
+                if (!mode.alternating) {
+                    QCOMPARE(totals.rendered, 10 * level);
+                    QCOMPARE(totals.chosen, 10 * level);
+                    QCOMPARE(totals.complementary, 0);
+                } else if (mode.complementaryDisplay) {
+                    QCOMPARE(totals.rendered, 10 * level);
+                    QCOMPARE(totals.chosen, 5 * level);
+                    QCOMPARE(totals.complementary, 5 * level);
+                } else {
+                    QCOMPARE(totals.rendered, 5 * (level + 1));
+                    QCOMPARE(totals.rendered, visibleCounts[levelIndex]);
+                    QCOMPARE(totals.chosen, totals.rendered);
+                    QCOMPARE(totals.complementary, 0);
+                }
+                QCOMPARE(view.phase(), RunPhase::Held);
+                QCOMPARE(view.simulationFrame(), qint64(600));
+                QCOMPARE(view.jelenpontColor(), chosen);
+                QVERIFY(view.previewCircles().isEmpty());
+                QVERIFY(near(view.frame()->pointPositionWorld.x(), float(avStart * 10.0), 1e-4f));
+
+                QCOMPARE(sceneRegion(view.grab().toImage(), dpr, 80),
+                         referenceScene(view.size(), 600, avStart, dpr, level, mode.alternating,
+                                        chosenIndex, mode.complementaryDisplay, RunPhase::Held));
+
+                view.setAv(avChanged);
+                QCOMPARE(view.av(), avChanged);
+                QCOMPARE(view.resolution(), level);
+                QCOMPARE(view.simulationFrame(), qint64(600));
+                QCOMPARE(view.phase(), RunPhase::Held);
+                QCOMPARE(view.jelenpontColor(), chosen);
+                QCOMPARE(view.chosenColorIndex(), chosenIndex);
+                QVERIFY(view.previewCircles().isEmpty());
+                checkHeldGeometry(avChanged, level);
+                const auto recomputed = simulationGeometry(600, avChanged, level);
+                QCOMPARE(int(recomputed.waves.size()), 10 * level);
+                for (int k = 0; k < 10 * level; ++k) {
+                    const auto index = static_cast<std::size_t>(k);
+                    QVERIFY(near(recomputed.waves[index].radius, held.waves[index].radius));
+                    QVERIFY(near(recomputed.waves[index].centerX,
+                                 avChanged * held.waves[index].emissionTime));
+                    QCOMPARE(recomputed.waves[index].emission, qint64(k));
+                    QCOMPARE(recomputed.waves[index].resolution, level);
+                }
+                RenderedTotals avTotals;
+                checkRenderedImpulses(recomputed, mode.alternating, chosenIndex,
+                                      mode.complementaryDisplay, &avTotals);
+                QCOMPARE(avTotals.rendered, totals.rendered);
+                QCOMPARE(avTotals.chosen, totals.chosen);
+                QCOMPARE(avTotals.complementary, totals.complementary);
+                QVERIFY(near(view.frame()->pointPositionWorld.x(), float(avChanged * 10.0), 1e-4f));
+                view.setAv(-1.0);
+                view.setAv(std::numeric_limits<double>::infinity());
+                QCOMPARE(view.av(), avChanged);
+
+                const int nextLevel = level == 1 ? 2 : level == 2 ? 5 : level == 5 ? 10 : 1;
+                view.setResolution(nextLevel);
+                QCOMPARE(view.resolution(), nextLevel);
+                QCOMPARE(view.av(), avChanged);
+                QCOMPARE(view.simulationFrame(), qint64(600));
+                QCOMPARE(view.phase(), RunPhase::Held);
+                QCOMPARE(view.jelenpontColor(), chosen);
+                QCOMPARE(view.chosenColorIndex(), chosenIndex);
+                QVERIFY(view.previewCircles().isEmpty());
+                checkHeldGeometry(avChanged, nextLevel);
+                const auto resized = simulationGeometry(600, avChanged, nextLevel);
+                QCOMPARE(int(resized.waves.size()), 10 * nextLevel);
+                QVERIFY(resized.waves.back().emissionTime < 10.0);
+                RenderedTotals resizedTotals;
+                checkRenderedImpulses(resized, mode.alternating, chosenIndex,
+                                      mode.complementaryDisplay, &resizedTotals);
+                if (!mode.alternating) {
+                    QCOMPARE(resizedTotals.rendered, 10 * nextLevel);
+                    QCOMPARE(resizedTotals.chosen, 10 * nextLevel);
+                    QCOMPARE(resizedTotals.complementary, 0);
+                } else if (mode.complementaryDisplay) {
+                    QCOMPARE(resizedTotals.rendered, 10 * nextLevel);
+                    QCOMPARE(resizedTotals.chosen, 5 * nextLevel);
+                    QCOMPARE(resizedTotals.complementary, 5 * nextLevel);
+                } else {
+                    QCOMPARE(resizedTotals.rendered, 5 * (nextLevel + 1));
+                    QCOMPARE(resizedTotals.chosen, resizedTotals.rendered);
+                    QCOMPARE(resizedTotals.complementary, 0);
+                }
+                QVERIFY(near(view.frame()->pointPositionWorld.x(), float(avChanged * 10.0), 1e-4f));
+            }
+        }
+    }
+
+    void resolutionAlternatingCadenceAndRecalculation()
+    {
+        const int levels[]{1, 2, 5, 10};
+        constexpr int chosenIndex = 4;
+        const QColor chosen = Colors::chosenColor(chosenIndex);
+        const QColor complementary = Colors::complementaryColor(chosenIndex);
+        struct ModeCase
+        {
+            bool alternating;
+            bool complementaryDisplay;
+        };
+        const ModeCase modes[]{{false, false}, {false, true}, {true, true}, {true, false}};
+        const qint64 frames[]={0, 30, 59, 60, 61, 89, 90, 91, 179, 180, 599, 600};
+        const double probeAv = 0.75;
+
+        SpaceView probe;
+        probe.resize(400, 300);
+        for (int level : levels) {
+            probe.setChosenColorIndex(chosenIndex);
+            probe.setResolution(level);
+            probe.setAv(probeAv);
+            for (const ModeCase &mode : modes) {
+                probe.setAlternatingEnabled(mode.alternating);
+                probe.setComplementaryDisplayEnabled(mode.complementaryDisplay);
+                for (qint64 frame : frames) {
+                    probe.setSimulationFrame(frame);
+                    const RunPhase phase = frame == 0 ? RunPhase::Stopped
+                                                      : frame == finalFrame ? RunPhase::Held
+                                                                            : RunPhase::Running;
+                    probe.setPhase(phase);
+                    checkGeometryAtFrame(frame, probeAv, level);
+                    const auto geometry = simulationGeometry(frame, probeAv, level);
+                    RenderedTotals totals;
+                    checkRenderedImpulses(geometry, mode.alternating, chosenIndex,
+                                          mode.complementaryDisplay, &totals);
+                    if (!mode.alternating || mode.complementaryDisplay)
+                        QCOMPARE(totals.rendered, int(geometry.waves.size()));
+                    if (frame == 0) {
+                        QCOMPARE(totals.rendered, 0);
+                        QVERIFY(!probe.previewCircles().isEmpty());
+                    } else {
+                        QVERIFY(probe.previewCircles().isEmpty());
+                    }
+                    if (frame == finalFrame) {
+                        QCOMPARE(int(geometry.waves.size()), 10 * level);
+                        if (mode.alternating && !mode.complementaryDisplay) {
+                            QCOMPARE(totals.rendered, 5 * (level + 1));
+                            QCOMPARE(totals.chosen, totals.rendered);
+                            QCOMPARE(totals.complementary, 0);
+                        } else if (mode.alternating && mode.complementaryDisplay) {
+                            QCOMPARE(totals.rendered, 10 * level);
+                            QCOMPARE(totals.chosen, 5 * level);
+                            QCOMPARE(totals.complementary, 5 * level);
+                        } else {
+                            QCOMPARE(totals.rendered, 10 * level);
+                            QCOMPARE(totals.chosen, 10 * level);
+                            QCOMPARE(totals.complementary, 0);
+                        }
+                    }
+                    const qint64 impulse =
+                        std::clamp<qint64>(frame, 0, finalFrame) / framesPerSecond;
+                    const QColor expectedPoint =
+                        mode.alternating && impulse % 2 == 1 ? complementary : chosen;
+                    QCOMPARE(probe.jelenpontColor(), expectedPoint);
+                }
+            }
+        }
+
+        struct StateCase
+        {
+            RunPhase phase;
+            qint64 frame;
+        };
+        const StateCase states[]{
+            {RunPhase::Stopped, 0},
+            {RunPhase::Running, 30},
+            {RunPhase::Paused, 90},
+            {RunPhase::Held, 600},
+        };
+        const double avStart = 0.5;
+        const double avChanged = 2.0;
+        for (int level : levels) {
+            SpaceView view;
+            view.resize(600, 400);
+            view.show();
+            QVERIFY(QTest::qWaitForWindowExposed(&view));
+            const double dpr = view.devicePixelRatioF();
+            view.setChosenColorIndex(chosenIndex);
+            view.setAlternatingEnabled(true);
+            const bool complementaryDisplay = level == 1 || level == 5;
+            view.setComplementaryDisplayEnabled(complementaryDisplay);
+            for (const StateCase &state : states) {
+                view.setResolution(level);
+                view.setSimulationFrame(0);
+                view.setPhase(RunPhase::Stopped);
+                view.setAv(avStart);
+                view.setSimulationFrame(state.frame);
+                view.setPhase(state.phase);
+                const auto initialPreview = view.previewCircles();
+                const bool complementaryPhase =
+                    ((std::clamp<qint64>(state.frame, 0, finalFrame) / framesPerSecond) % 2) == 1;
+                const QColor phaseColor = complementaryPhase ? complementary : chosen;
+                QCOMPARE(view.jelenpontColor(), phaseColor);
+                const auto beforeFrame = *view.frame();
+                const qint64 beforeFrameIndex = view.simulationFrame();
+                const RunPhase beforePhase = view.phase();
+
+                view.setAv(avChanged);
+                QCOMPARE(view.av(), avChanged);
+                QCOMPARE(view.resolution(), level);
+                QCOMPARE(view.simulationFrame(), beforeFrameIndex);
+                QCOMPARE(view.phase(), beforePhase);
+                QCOMPARE(view.jelenpontColor(), phaseColor);
+                QCOMPARE(view.chosenColorIndex(), chosenIndex);
+                QCOMPARE(view.chosenColor(), chosen);
+                QCOMPARE(view.complementaryColor(), complementary);
+                QCOMPARE(view.frame()->worldToView, beforeFrame.worldToView);
+                QCOMPARE(view.frame()->projection, beforeFrame.projection);
+                QVERIFY(near(view.frame()->pointPositionWorld.x(),
+                             float(avChanged * state.frame / double(framesPerSecond)), 1e-4f));
+                checkGeometryAtFrame(state.frame, avChanged, level);
+                const auto afterAvGeometry = simulationGeometry(state.frame, avChanged, level);
+                RenderedTotals afterAvTotals;
+                checkRenderedImpulses(afterAvGeometry, true, chosenIndex, complementaryDisplay,
+                                      &afterAvTotals);
+                if (state.phase == RunPhase::Held) {
+                    QCOMPARE(int(afterAvGeometry.waves.size()), 10 * level);
+                    if (complementaryDisplay) {
+                        QCOMPARE(afterAvTotals.rendered, 10 * level);
+                        QCOMPARE(afterAvTotals.chosen, 5 * level);
+                        QCOMPARE(afterAvTotals.complementary, 5 * level);
+                    } else {
+                        QCOMPARE(afterAvTotals.rendered, 5 * (level + 1));
+                        QCOMPARE(afterAvTotals.chosen, afterAvTotals.rendered);
+                        QCOMPARE(afterAvTotals.complementary, 0);
+                    }
+                }
+                const auto afterAvPreview = view.previewCircles();
+                if (state.phase == RunPhase::Stopped && state.frame == 0) {
+                    QCOMPARE(afterAvPreview.size(), initialPreview.size());
+                    for (int i = 0; i < afterAvPreview.size(); ++i) {
+                        QVERIFY(afterAvPreview[i].center != initialPreview[i].center);
+                        QVERIFY(near(afterAvPreview[i].radius, initialPreview[i].radius));
+                    }
+                } else {
+                    QVERIFY(afterAvPreview.isEmpty());
+                }
+                view.setAv(-1.0);
+                view.setAv(std::numeric_limits<double>::infinity());
+                QCOMPARE(view.av(), avChanged);
+                QCOMPARE(sceneRegion(view.grab().toImage(), dpr, 80),
+                         referenceScene(view.size(), state.frame, avChanged, dpr, level, true,
+                                        chosenIndex, complementaryDisplay, state.phase));
+
+                const int nextLevel = level == 2 ? 5 : level == 5 ? 10 : level == 10 ? 1 : 2;
+                view.setResolution(nextLevel);
+                QCOMPARE(view.resolution(), nextLevel);
+                QCOMPARE(view.av(), avChanged);
+                QCOMPARE(view.simulationFrame(), beforeFrameIndex);
+                QCOMPARE(view.phase(), beforePhase);
+                QCOMPARE(view.jelenpontColor(), phaseColor);
+                QCOMPARE(view.chosenColorIndex(), chosenIndex);
+                QCOMPARE(view.chosenColor(), chosen);
+                QCOMPARE(view.complementaryColor(), complementary);
+                checkGeometryAtFrame(state.frame, avChanged, nextLevel);
+                const auto afterResGeometry = simulationGeometry(state.frame, avChanged, nextLevel);
+                RenderedTotals afterResTotals;
+                checkRenderedImpulses(afterResGeometry, true, chosenIndex, complementaryDisplay,
+                                      &afterResTotals);
+                if (state.phase == RunPhase::Held) {
+                    QCOMPARE(int(afterResGeometry.waves.size()), 10 * nextLevel);
+                    if (complementaryDisplay) {
+                        QCOMPARE(afterResTotals.rendered, 10 * nextLevel);
+                        QCOMPARE(afterResTotals.chosen, 5 * nextLevel);
+                        QCOMPARE(afterResTotals.complementary, 5 * nextLevel);
+                    } else {
+                        QCOMPARE(afterResTotals.rendered, 5 * (nextLevel + 1));
+                        QCOMPARE(afterResTotals.chosen, afterResTotals.rendered);
+                        QCOMPARE(afterResTotals.complementary, 0);
+                    }
+                }
+                const auto afterResPreview = view.previewCircles();
+                QCOMPARE(afterResPreview.size(), afterAvPreview.size());
+                for (int i = 0; i < afterResPreview.size(); ++i) {
+                    QVERIFY(near(afterResPreview[i].center.x(), afterAvPreview[i].center.x()));
+                    QVERIFY(near(afterResPreview[i].center.y(), afterAvPreview[i].center.y()));
+                    QVERIFY(near(afterResPreview[i].radius, afterAvPreview[i].radius));
+                }
+                QCOMPARE(sceneRegion(view.grab().toImage(), dpr, 80),
+                         referenceScene(view.size(), state.frame, avChanged, dpr, nextLevel, true,
+                                        chosenIndex, complementaryDisplay, state.phase));
+            }
+        }
+    }
+
+    void resolutionTimingModesAndLoad()
+    {
+        const int levels[]{1, 2, 5, 10};
+        constexpr int chosenIndex = 2;
+        const qint64 denseLoadFrame = 90;
+        std::chrono::nanoseconds baselineDeadline{0};
+        for (auto mode : {FrameHandling::Drop, FrameHandling::Slowdown}) {
+            for (int level : levels) {
+                SpaceView view;
+                view.resize(480, 360);
+                EmissionClock clock(view, mode);
+                QObject::connect(&clock, &EmissionClock::phaseChanged, &view,
+                                 &SpaceView::setPhase);
+                view.setResolution(level);
+                view.setAlternatingEnabled(true);
+                view.setComplementaryDisplayEnabled(true);
+                view.setChosenColorIndex(chosenIndex);
+                view.setAv(0.5);
+                view.show();
+                QVERIFY(QTest::qWaitForWindowExposed(&view));
+                auto *timer = clock.findChild<QChronoTimer *>();
+                QVERIFY(timer);
+                QList<qint64> painted;
+                bool delayInjected = false;
+                bool resolutionDropped = false;
+                bool shellSetDropped = false;
+                bool timerActiveAtPaint = false;
+                bool firstPaintCaptured = false;
+                int loadedCountAfter = -1;
+                std::chrono::nanoseconds deadline{0};
+                QElapsedTimer cadenceWatch;
+                QObject::connect(&clock, &EmissionClock::runStarted, &view,
+                                 [&cadenceWatch] { cadenceWatch.start(); });
+                const auto connection = connect(&view, &SpaceView::framePainted, &view, [&] {
+                    if (clock.phase() != RunPhase::Running)
+                        return;
+                    const qint64 frame = view.simulationFrame();
+                    if (!painted.isEmpty() && painted.last() == frame)
+                        return;
+                    painted.append(frame);
+                    if (mode == FrameHandling::Slowdown && !firstPaintCaptured) {
+                        firstPaintCaptured = true;
+                        timerActiveAtPaint = timer->isActive();
+                        if (timerActiveAtPaint) {
+                            const auto sinceStart =
+                                std::chrono::nanoseconds(cadenceWatch.nsecsElapsed());
+                            const auto remaining = timer->remainingTime();
+                            const auto firstDeadline = std::chrono::ceil<std::chrono::nanoseconds>(
+                                std::chrono::duration<qint64, std::ratio<1, framesPerSecond>>(1));
+                            if (remaining > std::chrono::nanoseconds{0})
+                                deadline = sinceStart + remaining;
+                            else if (sinceStart >= firstDeadline)
+                                deadline = firstDeadline;
+                            else
+                                deadline = sinceStart;
+                        }
+                    }
+                    if (!delayInjected && frame >= denseLoadFrame) {
+                        delayInjected = true;
+                        loadedCountAfter = int(painted.size());
+                        QTest::qSleep(120);
+                    }
+                    if (view.resolution() != level)
+                        resolutionDropped = true;
+                    if (frame > 0) {
+                        const qint64 expected =
+                            (qint64(level) * frame + framesPerSecond - 1) / framesPerSecond;
+                        if (int(simulationGeometry(frame, view.av(), level).waves.size()) !=
+                            int(expected))
+                            shellSetDropped = true;
+                    }
+                });
+                clock.toggle();
+                QCOMPARE(clock.phase(), RunPhase::Running);
+                QCOMPARE(view.simulationFrame(), qint64(0));
+                if (mode == FrameHandling::Drop) {
+                    QVERIFY(timer->isActive());
+                    deadline = timer->interval();
+                }
+                QTRY_VERIFY_WITH_TIMEOUT(loadedCountAfter >= 0 &&
+                                             int(painted.size()) > loadedCountAfter,
+                                         6000);
+                disconnect(connection);
+                QVERIFY(delayInjected);
+                if (mode == FrameHandling::Slowdown)
+                    QVERIFY(timerActiveAtPaint);
+                QVERIFY(deadline >= 15ms);
+                QVERIFY(deadline <= 18ms);
+                if (baselineDeadline == std::chrono::nanoseconds{0}) {
+                    baselineDeadline = deadline;
+                } else {
+                    const auto difference =
+                        deadline > baselineDeadline ? deadline - baselineDeadline
+                                                    : baselineDeadline - deadline;
+                    QVERIFY(difference <= 3ms);
+                }
+                QVERIFY(!resolutionDropped);
+                QVERIFY(!shellSetDropped);
+                QCOMPARE(view.resolution(), level);
+                if (mode == FrameHandling::Slowdown) {
+                    QCOMPARE(painted.front(), qint64(0));
+                    for (int i = 1; i < painted.size(); ++i)
+                        QCOMPARE(painted[i], painted[i - 1] + 1);
+                } else {
+                    bool skipped = false;
+                    for (int i = 1; i < painted.size(); ++i)
+                        if (painted[i] - painted[i - 1] > 1)
+                            skipped = true;
+                    QVERIFY(skipped);
+                }
+                if (clock.phase() == RunPhase::Running)
+                    clock.toggle();
+                QCOMPARE(clock.phase(), RunPhase::Paused);
+                const qint64 loadedFrame = view.simulationFrame();
+                QVERIFY(loadedFrame >= denseLoadFrame);
+                QCOMPARE(view.resolution(), level);
+                checkGeometryAtFrame(loadedFrame, 0.5, level);
+                const auto loadedGeometry = simulationGeometry(loadedFrame, 0.5, level);
+                QVERIFY(int(loadedGeometry.waves.size()) >= level);
+                RenderedTotals loadedTotals;
+                checkRenderedImpulses(loadedGeometry, true, chosenIndex, true, &loadedTotals);
+                QCOMPARE(loadedTotals.rendered, int(loadedGeometry.waves.size()));
+                QCOMPARE(loadedTotals.chosen + loadedTotals.complementary, loadedTotals.rendered);
+                QCOMPARE(sceneRegion(view.grab().toImage(), view.devicePixelRatioF(), 80),
+                         referenceScene(view.size(), loadedFrame, 0.5, view.devicePixelRatioF(),
+                                        level, true, chosenIndex, true, RunPhase::Paused));
+                clock.stop();
+                QCOMPARE(clock.phase(), RunPhase::Stopped);
+                QCOMPARE(view.simulationFrame(), qint64(0));
+                QCOMPARE(view.resolution(), level);
+            }
+        }
+    }
+
+    void resolutionFullRunLoadAndHeldLifecycle()
+    {
+        constexpr int resolution = 10;
+        constexpr int chosenIndex = 3;
+        const QColor chosen = Colors::chosenColor(chosenIndex);
+        const double initialAv = 0.5;
+        const double changedAv = 0.25;
+        for (auto mode : {FrameHandling::Drop, FrameHandling::Slowdown}) {
+            SpaceView view;
+            view.resize(640, 480);
+            EmissionClock clock(view, mode);
+            QObject::connect(&clock, &EmissionClock::phaseChanged, &view, &SpaceView::setPhase);
+            RunControls controls(view, clock);
+            view.show();
+            QVERIFY(QTest::qWaitForWindowExposed(&view));
+            auto *toggle = controls.findChild<QToolButton *>("play");
+            auto *stop = controls.findChild<QToolButton *>("stop");
+            auto *sourcePopup = view.findChild<QWidget *>("source-popup");
+            auto *resolutionPopup = view.findChild<QWidget *>("resolution-popup");
+            auto *field = view.findChild<QLineEdit *>("av-field");
+            QVERIFY(toggle && stop && sourcePopup && resolutionPopup && field);
+            const double dpr = view.devicePixelRatioF();
+            const QColor background = view.frame()->background;
+            view.setResolution(resolution);
+            view.setAlternatingEnabled(true);
+            view.setComplementaryDisplayEnabled(false);
+            view.setChosenColorIndex(chosenIndex);
+            view.setAv(initialAv);
+            auto *timer = clock.findChild<QChronoTimer *>();
+            QVERIFY(timer);
+
+            QCOMPARE(toggle->accessibleName(), QStringLiteral("Play"));
+            QCOMPARE(stop->accessibleName(), QStringLiteral("Stop"));
+            checkIndicator(*toggle, false);
+            checkIndicator(*stop, true);
+            QCOMPARE(view.previewCircles().size(), 4);
+
+            QList<qint64> paintedFrames;
+            bool injectedDelay = false;
+            bool injectedOvershoot = false;
+            qint64 overshootTriggerFrame = -1;
+            bool resolutionDropped = false;
+            bool record = false;
+            const auto paintedConnection = connect(&view, &SpaceView::framePainted, &view, [&] {
+                if (!record)
+                    return;
+                const qint64 frame = view.simulationFrame();
+                if (paintedFrames.isEmpty() || paintedFrames.last() != frame) {
+                    paintedFrames.append(frame);
+                    if (view.resolution() != resolution)
+                        resolutionDropped = true;
+                    if (frame > 0 && frame < finalFrame) {
+                        const qint64 expected =
+                            (qint64(resolution) * frame + framesPerSecond - 1) / framesPerSecond;
+                        if (int(simulationGeometry(frame, view.av(), resolution).waves.size()) !=
+                            int(expected))
+                            resolutionDropped = true;
+                    }
+                    if (mode == FrameHandling::Slowdown && frame > 0 && frame % 100 == 0 &&
+                        frame < finalFrame) {
+                        injectedDelay = true;
+                        QTest::qSleep(35);
+                    }
+                    if (mode == FrameHandling::Drop && !injectedOvershoot && frame >= 540 &&
+                        frame < finalFrame) {
+                        injectedOvershoot = true;
+                        overshootTriggerFrame = frame;
+                        QTest::qSleep(1500);
+                    }
+                }
+            });
+            QElapsedTimer wall;
+            record = true;
+            wall.start();
+            QTest::mouseClick(toggle, Qt::LeftButton);
+            QCOMPARE(clock.phase(), RunPhase::Running);
+            QCOMPARE(view.phase(), RunPhase::Running);
+            QCOMPARE(view.simulationFrame(), qint64(0));
+            QCOMPARE(toggle->accessibleName(), QStringLiteral("Pause"));
+            checkIndicator(*toggle, true);
+            checkIndicator(*stop, false);
+            QVERIFY(view.previewCircles().isEmpty());
+
+            QTRY_VERIFY_WITH_TIMEOUT(view.simulationFrame() >= 180 &&
+                                         (mode == FrameHandling::Drop || injectedDelay),
+                                     15000);
+            QCOMPARE(view.resolution(), resolution);
+            const qint64 denseFrame = view.simulationFrame();
+            const auto denseGeometry = simulationGeometry(denseFrame, initialAv, resolution);
+            QVERIFY(!denseGeometry.waves.empty());
+            RenderedTotals denseTotals;
+            checkRenderedImpulses(denseGeometry, true, chosenIndex, false, &denseTotals);
+            QCOMPARE(denseTotals.rendered, denseTotals.chosen);
+            QVERIFY(denseTotals.rendered > 0);
+            QCOMPARE(denseTotals.complementary, 0);
+            QCOMPARE(sceneRegion(view.grab().toImage(), dpr, 80),
+                     referenceScene(view.size(), denseFrame, initialAv, dpr, resolution, true,
+                                    chosenIndex, false, RunPhase::Running));
+            const QPointF liveSource = projectLogical(view, view.frame()->pointPositionWorld);
+            QTest::mouseClick(&view, Qt::LeftButton, {}, liveSource.toPoint());
+            QVERIFY(sourcePopup->isVisible());
+            QTest::mouseClick(&view, Qt::RightButton, {}, {view.width() - 30, 60});
+            QVERIFY(sourcePopup->isVisible() && resolutionPopup->isVisible());
+            const QPoint sourcePopupPosition = sourcePopup->pos();
+            const QPoint resolutionPopupPosition = resolutionPopup->pos();
+
+            QTRY_VERIFY_WITH_TIMEOUT(clock.phase() == RunPhase::Held, 30000);
+            QTRY_VERIFY_WITH_TIMEOUT(!paintedFrames.isEmpty() &&
+                                         paintedFrames.last() == finalFrame,
+                                     2000);
+            disconnect(paintedConnection);
+            record = false;
+            const qint64 elapsedMs = wall.elapsed();
+            QVERIFY(!clock.isRunning());
+            QCOMPARE(clock.phase(), RunPhase::Held);
+            QCOMPARE(view.phase(), RunPhase::Held);
+            QCOMPARE(view.simulationFrame(), qint64(finalFrame));
+            QVERIFY(!resolutionDropped);
+            QCOMPARE(view.resolution(), resolution);
+            QCOMPARE(view.av(), initialAv);
+            if (mode == FrameHandling::Slowdown) {
+                QVERIFY(injectedDelay);
+                QVERIFY(elapsedMs > 10'000);
+                QCOMPARE(paintedFrames.size(), 601);
+                for (int frame = 0; frame <= finalFrame; ++frame)
+                    QCOMPARE(paintedFrames[frame], qint64(frame));
+            } else {
+                QVERIFY(injectedOvershoot);
+                QVERIFY(overshootTriggerFrame >= 540 && overshootTriggerFrame < finalFrame);
+                QVERIFY(paintedFrames.last() == finalFrame);
+                for (qint64 paintedFrame : paintedFrames)
+                    QVERIFY(paintedFrame <= overshootTriggerFrame || paintedFrame == finalFrame);
+                QVERIFY(paintedFrames.size() < 601);
+            }
+
+            checkHeldGeometry(initialAv, resolution);
+            const auto heldGeometry = simulationGeometry(600, initialAv, resolution);
+            QCOMPARE(int(heldGeometry.waves.size()), 100);
+            RenderedTotals heldTotals;
+            checkRenderedImpulses(heldGeometry, true, chosenIndex, false, &heldTotals);
+            QCOMPARE(heldTotals.rendered, 5 * (resolution + 1));
+            QCOMPARE(heldTotals.rendered, 55);
+            QCOMPARE(heldTotals.chosen, 55);
+            QCOMPARE(heldTotals.complementary, 0);
+            QCOMPARE(view.jelenpontColor(), chosen);
+            QVERIFY(view.previewCircles().isEmpty());
+            QVERIFY(near(view.frame()->pointPositionWorld.x(), float(initialAv * 10.0), 1e-4f));
+            QVERIFY(sourcePopup->isVisible() && resolutionPopup->isVisible());
+            QCOMPARE(sourcePopup->pos(), sourcePopupPosition);
+            QCOMPARE(resolutionPopup->pos(), resolutionPopupPosition);
+            QCOMPARE(toggle->accessibleName(), QStringLiteral("Play"));
+            QCOMPARE(stop->accessibleName(), QStringLiteral("Stop"));
+            checkIndicator(*toggle, false);
+            checkIndicator(*stop, true);
+            QVERIFY(!timer->isActive());
+            const QImage heldImage = view.grab().toImage();
+            QTest::qWait(120);
+            view.repaint();
+            QCOMPARE(clock.phase(), RunPhase::Held);
+            QCOMPARE(view.simulationFrame(), qint64(600));
+            QVERIFY(!timer->isActive());
+            QCOMPARE(view.grab().toImage(), heldImage);
+
+            field->setText("0.25");
+            QTest::keyClick(field, Qt::Key_Return);
+            QCOMPARE(view.av(), changedAv);
+            QCOMPARE(field->text(), QStringLiteral("0.25"));
+            QCOMPARE(clock.phase(), RunPhase::Held);
+            QCOMPARE(view.phase(), RunPhase::Held);
+            QCOMPARE(view.simulationFrame(), qint64(600));
+            QCOMPARE(view.resolution(), resolution);
+            QCOMPARE(view.chosenColorIndex(), chosenIndex);
+            QCOMPARE(view.jelenpontColor(), chosen);
+            QVERIFY(view.previewCircles().isEmpty());
+            QVERIFY(sourcePopup->isVisible() && resolutionPopup->isVisible());
+            QCOMPARE(sourcePopup->pos(), sourcePopupPosition);
+            QCOMPARE(resolutionPopup->pos(), resolutionPopupPosition);
+            QVERIFY(!timer->isActive());
+            checkHeldGeometry(changedAv, resolution);
+            const auto changedGeometry = simulationGeometry(600, changedAv, resolution);
+            QCOMPARE(int(changedGeometry.waves.size()), 100);
+            RenderedTotals changedTotals;
+            checkRenderedImpulses(changedGeometry, true, chosenIndex, false, &changedTotals);
+            QCOMPARE(changedTotals.rendered, 55);
+            QCOMPARE(changedTotals.chosen, 55);
+            QVERIFY(near(view.frame()->pointPositionWorld.x(), float(changedAv * 10.0), 1e-4f));
+
+            auto *segment5 = resolutionSegment(resolutionPopup, 5);
+            auto *segment10 = resolutionSegment(resolutionPopup, 10);
+            QVERIFY(segment5 && segment10);
+            QTest::mouseClick(segment5, Qt::LeftButton);
+            QCOMPARE(view.resolution(), 5);
+            QCOMPARE(view.phase(), RunPhase::Held);
+            QCOMPARE(view.simulationFrame(), qint64(600));
+            QCOMPARE(view.av(), changedAv);
+            QVERIFY(sourcePopup->isVisible() && resolutionPopup->isVisible());
+            QCOMPARE(sourcePopup->pos(), sourcePopupPosition);
+            QCOMPARE(resolutionPopup->pos(), resolutionPopupPosition);
+            checkHeldGeometry(changedAv, 5);
+            const auto resolutionFive = simulationGeometry(600, changedAv, 5);
+            QCOMPARE(int(resolutionFive.waves.size()), 50);
+            RenderedTotals fiveTotals;
+            checkRenderedImpulses(resolutionFive, true, chosenIndex, false, &fiveTotals);
+            QCOMPARE(fiveTotals.rendered, 30);
+            QCOMPARE(fiveTotals.chosen, 30);
+            QVERIFY(view.previewCircles().isEmpty());
+            QTest::mouseClick(segment10, Qt::LeftButton);
+            QCOMPARE(view.resolution(), 10);
+            QCOMPARE(view.phase(), RunPhase::Held);
+            QCOMPARE(view.simulationFrame(), qint64(600));
+            QVERIFY(near(view.frame()->pointPositionWorld.x(), float(changedAv * 10.0), 1e-4f));
+            checkHeldGeometry(changedAv, 10);
+            RenderedTotals backTotals;
+            checkRenderedImpulses(changedGeometry, true, chosenIndex, false, &backTotals);
+            QCOMPARE(backTotals.rendered, 55);
+            QCOMPARE(backTotals.chosen, 55);
+            QVERIFY(sourcePopup->isVisible() && resolutionPopup->isVisible());
+            QCOMPARE(sourcePopup->pos(), sourcePopupPosition);
+            QCOMPARE(resolutionPopup->pos(), resolutionPopupPosition);
+
+            QTest::keyClick(resolutionPopup, Qt::Key_Escape);
+            QVERIFY(!resolutionPopup->isVisible());
+            QVERIFY(sourcePopup->isVisible());
+            QTest::keyClick(sourcePopup, Qt::Key_Escape);
+            QVERIFY(!sourcePopup->isVisible());
+            QCOMPARE(sceneRegion(view.grab().toImage(), dpr, 80),
+                     referenceScene(view.size(), 600, changedAv, dpr, resolution, true,
+                                    chosenIndex, false, RunPhase::Held));
+
+            const int exitResolution = mode == FrameHandling::Drop ? 2 : 5;
+            if (mode == FrameHandling::Drop) {
+                QTest::mouseClick(&view, Qt::LeftButton, {},
+                                  projectLogical(view, view.frame()->pointPositionWorld).toPoint());
+                QVERIFY(sourcePopup->isVisible());
+                QTest::mouseClick(&view, Qt::RightButton, {}, {view.width() - 30, 60});
+                QVERIFY(sourcePopup->isVisible() && resolutionPopup->isVisible());
+                auto *exitSegment = resolutionSegment(resolutionPopup, exitResolution);
+                QVERIFY(exitSegment);
+                const QPoint exitSourcePopupPos = sourcePopup->pos();
+                const QPoint exitResolutionPopupPos = resolutionPopup->pos();
+                QTest::mouseClick(exitSegment, Qt::LeftButton);
+                QCOMPARE(view.resolution(), exitResolution);
+                QCOMPARE(view.phase(), RunPhase::Held);
+                QCOMPARE(view.simulationFrame(), qint64(finalFrame));
+                checkHeldGeometry(changedAv, exitResolution);
+                RenderedTotals exitTotals;
+                checkRenderedImpulses(simulationGeometry(finalFrame, changedAv, exitResolution),
+                                      true, chosenIndex, false, &exitTotals);
+                QCOMPARE(exitTotals.rendered, 5 * (exitResolution + 1));
+                QCOMPARE(exitTotals.chosen, exitTotals.rendered);
+                QVERIFY(sourcePopup->isVisible() && resolutionPopup->isVisible());
+                QCOMPARE(sourcePopup->pos(), exitSourcePopupPos);
+                QCOMPARE(resolutionPopup->pos(), exitResolutionPopupPos);
+                const auto heldView = *view.frame();
+                QTest::mouseClick(toggle, Qt::LeftButton);
+                QCOMPARE(clock.phase(), RunPhase::Running);
+                QCOMPARE(view.phase(), RunPhase::Running);
+                QCOMPARE(view.simulationFrame(), qint64(0));
+                QVERIFY(!sourcePopup->isVisible() && !resolutionPopup->isVisible());
+                QCOMPARE(view.resolution(), exitResolution);
+                QCOMPARE(view.av(), changedAv);
+                QCOMPARE(view.chosenColorIndex(), chosenIndex);
+                QCOMPARE(view.frame()->worldToView, heldView.worldToView);
+                QCOMPARE(view.frame()->projection, heldView.projection);
+                QCOMPARE(view.frame()->pointPositionWorld, QVector3D(0, 0, 0));
+                QVERIFY(view.previewCircles().isEmpty());
+                QCOMPARE(toggle->accessibleName(), QStringLiteral("Pause"));
+                checkIndicator(*toggle, true);
+                checkIndicator(*stop, false);
+                QTRY_VERIFY(view.simulationFrame() >= 10);
+                checkGeometryAtFrame(view.simulationFrame(), changedAv, exitResolution);
+                RenderedTotals earlyTotals;
+                checkRenderedImpulses(simulationGeometry(view.simulationFrame(), changedAv,
+                                                         exitResolution),
+                                      true, chosenIndex, false, &earlyTotals);
+                QVERIFY(earlyTotals.rendered > 0);
+                QTest::mouseClick(stop, Qt::LeftButton);
+                QCOMPARE(clock.phase(), RunPhase::Stopped);
+                QCOMPARE(view.phase(), RunPhase::Stopped);
+                QCOMPARE(view.simulationFrame(), qint64(0));
+                QCOMPARE(view.resolution(), exitResolution);
+                QCOMPARE(view.av(), changedAv);
+                QCOMPARE(view.chosenColorIndex(), chosenIndex);
+                QCOMPARE(view.frame()->pointPositionWorld, QVector3D(0, 0, 0));
+                QCOMPARE(toggle->accessibleName(), QStringLiteral("Play"));
+                checkIndicator(*toggle, false);
+                checkIndicator(*stop, true);
+                QVERIFY(!sourcePopup->isVisible() && !resolutionPopup->isVisible());
+                QVERIFY(!view.previewCircles().isEmpty());
+                QVERIFY(maxGreenNear(view.grab().toImage(), previewTopPoint(view, changedAv), dpr) >
+                        background.green() + 10);
+                QVERIFY(!timer->isActive());
+            } else {
+                QTest::mouseClick(&view, Qt::LeftButton, {},
+                                  projectLogical(view, view.frame()->pointPositionWorld).toPoint());
+                QVERIFY(sourcePopup->isVisible());
+                QTest::mouseClick(&view, Qt::RightButton, {}, {view.width() - 30, 60});
+                QVERIFY(sourcePopup->isVisible() && resolutionPopup->isVisible());
+                auto *exitSegment = resolutionSegment(resolutionPopup, exitResolution);
+                QVERIFY(exitSegment);
+                const QPoint exitSourcePopupPos = sourcePopup->pos();
+                const QPoint exitResolutionPopupPos = resolutionPopup->pos();
+                QTest::mouseClick(exitSegment, Qt::LeftButton);
+                QCOMPARE(view.resolution(), exitResolution);
+                QCOMPARE(view.phase(), RunPhase::Held);
+                QCOMPARE(view.simulationFrame(), qint64(finalFrame));
+                checkHeldGeometry(changedAv, exitResolution);
+                RenderedTotals exitTotals;
+                checkRenderedImpulses(simulationGeometry(finalFrame, changedAv, exitResolution),
+                                      true, chosenIndex, false, &exitTotals);
+                QCOMPARE(exitTotals.rendered, 5 * (exitResolution + 1));
+                QCOMPARE(exitTotals.chosen, exitTotals.rendered);
+                QVERIFY(sourcePopup->isVisible() && resolutionPopup->isVisible());
+                QCOMPARE(sourcePopup->pos(), exitSourcePopupPos);
+                QCOMPARE(resolutionPopup->pos(), exitResolutionPopupPos);
+                const auto heldView = *view.frame();
+                QTest::mouseClick(stop, Qt::LeftButton);
+                QCOMPARE(clock.phase(), RunPhase::Stopped);
+                QCOMPARE(view.phase(), RunPhase::Stopped);
+                QCOMPARE(view.simulationFrame(), qint64(0));
+                QVERIFY(!sourcePopup->isVisible() && !resolutionPopup->isVisible());
+                QCOMPARE(view.resolution(), exitResolution);
+                QCOMPARE(view.av(), changedAv);
+                QCOMPARE(view.chosenColorIndex(), chosenIndex);
+                QCOMPARE(view.frame()->pointPositionWorld, QVector3D(0, 0, 0));
+                checkGeometryAtFrame(0, changedAv, exitResolution);
+                QCOMPARE(view.frame()->worldToView, heldView.worldToView);
+                QCOMPARE(view.frame()->projection, heldView.projection);
+                QCOMPARE(toggle->accessibleName(), QStringLiteral("Play"));
+                checkIndicator(*toggle, false);
+                checkIndicator(*stop, true);
+                QVERIFY(!view.previewCircles().isEmpty());
+                QVERIFY(maxGreenNear(view.grab().toImage(), previewTopPoint(view, changedAv), dpr) >
+                        background.green() + 10);
+                QVERIFY(!timer->isActive());
+
+                const auto stoppedView = *view.frame();
+                QTest::mouseClick(toggle, Qt::LeftButton);
+                QCOMPARE(clock.phase(), RunPhase::Running);
+                QCOMPARE(view.phase(), RunPhase::Running);
+                QCOMPARE(view.simulationFrame(), qint64(0));
+                QCOMPARE(view.resolution(), exitResolution);
+                QCOMPARE(view.av(), changedAv);
+                QCOMPARE(view.chosenColorIndex(), chosenIndex);
+                QCOMPARE(view.frame()->worldToView, stoppedView.worldToView);
+                QCOMPARE(view.frame()->projection, stoppedView.projection);
+                QVERIFY(view.previewCircles().isEmpty());
+                QCOMPARE(toggle->accessibleName(), QStringLiteral("Pause"));
+                checkIndicator(*toggle, true);
+                checkIndicator(*stop, false);
+                QTRY_VERIFY(view.simulationFrame() >= 10);
+                checkGeometryAtFrame(view.simulationFrame(), changedAv, exitResolution);
+                RenderedTotals earlyTotals;
+                checkRenderedImpulses(simulationGeometry(view.simulationFrame(), changedAv,
+                                                         exitResolution),
+                                      true, chosenIndex, false, &earlyTotals);
+                QVERIFY(earlyTotals.rendered > 0);
+                QTest::mouseClick(stop, Qt::LeftButton);
+                QCOMPARE(clock.phase(), RunPhase::Stopped);
+                QCOMPARE(view.phase(), RunPhase::Stopped);
+                QCOMPARE(view.simulationFrame(), qint64(0));
+                QVERIFY(!view.previewCircles().isEmpty());
+                QCOMPARE(view.resolution(), exitResolution);
+                QCOMPARE(view.av(), changedAv);
+            }
         }
     }
 
