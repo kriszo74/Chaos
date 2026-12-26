@@ -10,6 +10,7 @@ sources: ["_bmad-output/brief-chaos-simulation/brief-chaos-simulation.md", "_bma
 companions: ["_bmad-output/program-chaos-simulation/tickets/initiative-chaos-simulation/prd-epic-colors/prd-epic-colors.md", "_bmad-output/program-chaos-simulation/tickets/initiative-chaos-simulation/ux-colors.md", "_bmad-output/program-chaos-simulation/tickets/initiative-chaos-simulation/ux-source-preview.md", "_bmad-output/program-chaos-simulation/tickets/initiative-chaos-simulation/ux-alternating-existence.md", "_bmad-output/program-chaos-simulation/tickets/initiative-chaos-simulation/arch-epic-source-preview/arch-epic-source-preview.md"]
 after: ["epic-source-preview"]
 refined: true
+status: done
 risk: medium
 model: "DeepSeek V4.1 Flash 1214 (opencode-go/deepseek-v4.1-flash)"
 ---
@@ -117,3 +118,4 @@ No target OKRs are specified.
 
 - Decision (2026-12-25): the fresh replan adopts the final v1.2.0 epic PRD and its aligned UX companions and architecture v1.3.0; the epic is refined with verbatim requirements and sliced into the stories in its breakdown.
 - Decision (2026-12-25): the build order places this epic after the completed foundation epics and the prior new capability in the chain epic-colors -> epic-resolution-increase -> epic-alternating-existence; the delivery order follows the shared code and seam dependencies.
+- Decision (2026-12-26): the user accepted closure after the closure check found the epic clean (all 37 requirements, INV-1–INV-5, companions and `Done when` verified against implementation evidence) and the retrospective verdict is `accepted`; all four stories and the epic are marked done.
