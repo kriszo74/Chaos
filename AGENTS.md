@@ -10,10 +10,6 @@
 
 Chaos is a C++17/Qt 6 Widgets simulation built with CMake. Planning artifacts and tickets live in `_bmad-output/`.
 
-## Policy
-
-- Never run git write operations (commit, push, branch, merge, …) yourself; the user reviews the changes in VS Code and commits. Read-only git commands (`status`, `diff`, `log`) are fine.
-
 ## BMad-managed repo
 
 This repository is set up with the BMad Method. Use the `bmad` skill for setup, module management, routing, and "what should I do next" questions instead of hand-editing the installation.
