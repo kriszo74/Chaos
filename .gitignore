@@ -76,6 +76,7 @@ Testing/
 .bmad-loop/cache/
 .bmad-loop/policy.toml
 .claude/
+.codex/
 
 # Local Hungarian translations
 /hu/
