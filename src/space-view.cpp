@@ -10,9 +10,11 @@
 #include <QAbstractButton>
 #include <QAccessible>
 #include <QAccessibleAnnouncementEvent>
+#include <QAccessibleWidget>
 #include <QApplication>
 #include <QEnterEvent>
 #include <QFocusEvent>
+#include <QFontMetrics>
 #include <QKeyEvent>
 #include <QLabel>
 #include <QLineEdit>
@@ -29,6 +31,7 @@
 #include <array>
 #include <cmath>
 #include <limits>
+#include <tuple>
 
 namespace {
 class PaletteSwatch : public QAbstractButton
@@ -136,6 +139,198 @@ private:
     bool keyboardFocusVisible_ = false;
 };
 
+class ResolutionSegment : public QAbstractButton
+{
+public:
+    explicit ResolutionSegment(int level, QWidget *parent)
+        : QAbstractButton(parent), level_(level)
+    {
+        setObjectName(QStringLiteral("resolution-%1").arg(level));
+        setCheckable(true);
+        setAutoExclusive(true);
+        setFixedSize(70, 32);
+        setCursor(Qt::PointingHandCursor);
+        setFocusPolicy(Qt::ClickFocus);
+    }
+
+    int resolutionLevel() const { return level_; }
+    bool keyboardFocusVisible() const { return keyboardFocusVisible_; }
+    void setKeyboardFocusVisible(bool visible)
+    {
+        if (keyboardFocusVisible_ == visible)
+            return;
+        keyboardFocusVisible_ = visible;
+        if (QWidget *parent = parentWidget()) {
+            parent->update();
+            if (QWidget *grandparent = parent->parentWidget())
+                grandparent->update();
+        }
+    }
+
+protected:
+    void paintEvent(QPaintEvent *) override
+    {
+        QPainter painter(this);
+        painter.setRenderHint(QPainter::Antialiasing);
+        const QRectF bounds(rect());
+        painter.setPen(QPen(QColor(0x4B, 0x58, 0x73), 1));
+        painter.setBrush(QColor(0x0B, 0x11, 0x20));
+        painter.drawRoundedRect(bounds.adjusted(0.5, 0.5, -0.5, -0.5), 4, 4);
+
+        if (isChecked() || hovered_) {
+            painter.setPen(QPen(Qt::white, 1));
+            painter.setBrush(Qt::NoBrush);
+            painter.drawRoundedRect(bounds.adjusted(1.5, 1.5, -1.5, -1.5), 3, 3);
+        }
+
+        QFont labelFont = font();
+        labelFont.setPixelSize(13);
+        labelFont.setWeight(QFont::DemiBold);
+        painter.setFont(labelFont);
+        const QFontMetrics metrics(labelFont);
+        const QString numeral = QString::number(level_);
+        const int textWidth = metrics.horizontalAdvance(numeral);
+        const int checkWidth = isChecked() ? 12 + 4 : 0;
+        const int startX = (width() - (textWidth + checkWidth)) / 2;
+        if (isChecked()) {
+            QPainterPath check;
+            const QPointF center(startX + 6.0, height() / 2.0);
+            check.moveTo(center.x() - 5.0, center.y());
+            check.lineTo(center.x() - 1.0, center.y() + 5.0);
+            check.lineTo(center.x() + 5.0, center.y() - 5.0);
+            painter.setPen(QPen(Qt::white, 2, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+            painter.setBrush(Qt::NoBrush);
+            painter.drawPath(check);
+        }
+        painter.setPen(QColor(0xF2, 0xF5, 0xFA));
+        painter.drawText(QRect(startX + checkWidth, 0, textWidth, height()), Qt::AlignCenter, numeral);
+    }
+
+    void enterEvent(QEnterEvent *event) override
+    {
+        hovered_ = true;
+        update();
+        QAbstractButton::enterEvent(event);
+    }
+
+    void leaveEvent(QEvent *event) override
+    {
+        hovered_ = false;
+        update();
+        QAbstractButton::leaveEvent(event);
+    }
+
+    void focusInEvent(QFocusEvent *event) override
+    {
+        if (event->reason() == Qt::MouseFocusReason)
+            setKeyboardFocusVisible(false);
+        else if (event->reason() != Qt::ActiveWindowFocusReason)
+            setKeyboardFocusVisible(true);
+        QAbstractButton::focusInEvent(event);
+    }
+
+    void focusOutEvent(QFocusEvent *event) override
+    {
+        if (event->reason() != Qt::ActiveWindowFocusReason)
+            setKeyboardFocusVisible(false);
+        QAbstractButton::focusOutEvent(event);
+    }
+
+    void mousePressEvent(QMouseEvent *event) override
+    {
+        if (event->button() == Qt::LeftButton) {
+            setKeyboardFocusVisible(false);
+            setFocus(Qt::MouseFocusReason);
+            QAbstractButton::mousePressEvent(event);
+        } else {
+            event->accept();
+        }
+    }
+
+    void mouseReleaseEvent(QMouseEvent *event) override
+    {
+        if (event->button() == Qt::LeftButton)
+            QAbstractButton::mouseReleaseEvent(event);
+        else
+            event->accept();
+    }
+
+    void nextCheckState() override {}
+
+private:
+    int level_;
+    bool hovered_ = false;
+    bool keyboardFocusVisible_ = false;
+};
+
+class ResolutionGroupAccessible : public QAccessibleWidget
+{
+public:
+    explicit ResolutionGroupAccessible(QWidget *widget)
+        : QAccessibleWidget(widget, QAccessible::Grouping)
+    {
+    }
+
+    QString text(QAccessible::Text type) const override
+    {
+        if (type == QAccessible::Name)
+            return widget()->accessibleName();
+        if (type == QAccessible::Description)
+            return widget()->accessibleDescription();
+        return QAccessibleWidget::text(type);
+    }
+};
+
+class ResolutionSegmentAccessible : public QAccessibleWidget
+{
+public:
+    explicit ResolutionSegmentAccessible(QWidget *widget)
+        : QAccessibleWidget(widget, QAccessible::RadioButton)
+    {
+    }
+
+    QString text(QAccessible::Text type) const override
+    {
+        if (type == QAccessible::Name)
+            return widget()->accessibleName();
+        if (type == QAccessible::Description)
+            return widget()->accessibleDescription();
+        return QAccessibleWidget::text(type);
+    }
+
+    QAccessible::State state() const override
+    {
+        QAccessible::State state = QAccessibleWidget::state();
+        const auto *button = static_cast<QAbstractButton *>(widget());
+        state.checkable = true;
+        state.checked = button->isChecked();
+        state.focusable = button->focusPolicy() != Qt::NoFocus;
+        state.focused = button->hasFocus();
+        state.disabled = !button->isEnabled();
+        return state;
+    }
+};
+
+QAccessibleInterface *resolutionAccessibleFactory(const QString &, QObject *object)
+{
+    if (auto *segment = dynamic_cast<ResolutionSegment *>(object))
+        return new ResolutionSegmentAccessible(segment);
+    if (auto *widget = qobject_cast<QWidget *>(object)) {
+        if (widget->objectName() == QLatin1String("resolution-group"))
+            return new ResolutionGroupAccessible(widget);
+    }
+    return nullptr;
+}
+
+void installResolutionAccessibleFactory()
+{
+    static const bool installed = [] {
+        QAccessible::installFactory(resolutionAccessibleFactory);
+        return true;
+    }();
+    Q_UNUSED(installed);
+}
+
 } // namespace
 
 class SourcePopup : public QWidget
@@ -166,7 +361,7 @@ public:
         close->setCursor(Qt::PointingHandCursor);
         close->setFocusPolicy(Qt::StrongFocus);
         close->setGeometry(208, 12, 24, 24);
-        connect(close, &QToolButton::clicked, this, &QWidget::hide);
+        connect(close, &QToolButton::clicked, this, [this] { view_->closeSourcePopup(); });
 
         auto *colorLabel = new QLabel(QString::fromUtf8("Szín"), this);
         colorLabel->setObjectName("source-color-label");
@@ -204,6 +399,7 @@ public:
         field_->setAlignment(Qt::AlignRight);
         field_->setGeometry(168, 128, 64, 28);
         field_->setFocusPolicy(Qt::StrongFocus);
+        field_->setContextMenuPolicy(Qt::NoContextMenu);
         field_->installEventFilter(this);
         auto *zero = new QLabel("0", this);
         zero->setObjectName("source-endpoint");
@@ -360,6 +556,213 @@ private:
     QLineEdit *field_;
 };
 
+class ResolutionPopup : public QWidget
+{
+public:
+    explicit ResolutionPopup(SpaceView *view) : QWidget(view), view_(view)
+    {
+        installResolutionAccessibleFactory();
+        setObjectName("resolution-popup");
+        setFixedSize(244, 136);
+        setCursor(Qt::ArrowCursor);
+        setStyleSheet("#resolution-popup { background:#171d2d; border:1px solid #38425a; border-radius:8px; }"
+                      "QLabel#resolution-title { color:#f2f5fa; font-size:13px; font-weight:600; }"
+                      "QLabel#resolution-current-label { color:#aab3c5; font-size:12px; }"
+                      "QLabel#resolution-current { color:#f2f5fa; font-size:13px; font-weight:600; }"
+                      "QLabel#resolution-helper { color:#aab3c5; font-size:12px; }"
+                      "QToolButton { color:white; border:0; border-radius:4px; font-size:18px; }"
+                      "QToolButton:hover { background:rgba(255,255,255,25); }");
+        auto *title = new QLabel(QString::fromUtf8("Felbontás"), this);
+        title->setObjectName("resolution-title");
+        title->setGeometry(12, 12, 150, 24);
+        title->setAlignment(Qt::AlignLeft | Qt::AlignVCenter);
+
+        close_ = new QToolButton(this);
+        close_->setObjectName("resolution-close");
+        close_->setText(QString::fromUtf8("×"));
+        close_->setAccessibleName("Close");
+        close_->setCursor(Qt::PointingHandCursor);
+        close_->setFocusPolicy(Qt::StrongFocus);
+        close_->setGeometry(208, 12, 24, 24);
+        connect(close_, &QToolButton::clicked, this, [this] { view_->closeResolutionPopup(); });
+
+        auto *currentLabel = new QLabel(QString::fromUtf8("Jelenlegi szint"), this);
+        currentLabel->setObjectName("resolution-current-label");
+        currentLabel->setGeometry(12, 44, 120, 18);
+        currentLabel->setAlignment(Qt::AlignLeft | Qt::AlignVCenter);
+
+        current_ = new QLabel(this);
+        current_->setObjectName("resolution-current");
+        current_->setGeometry(120, 44, 112, 18);
+        current_->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
+        current_->setFocusPolicy(Qt::NoFocus);
+        current_->setAccessibleName(QStringLiteral("Current resolution level"));
+
+        group_ = new QWidget(this);
+        group_->setObjectName("resolution-group");
+        group_->setGeometry(12, 70, 220, 32);
+        group_->setFocusPolicy(Qt::NoFocus);
+        group_->setAccessibleName(QStringLiteral("Resolution"));
+        group_->setAccessibleDescription(QString::fromUtf8("1 = alapértelmezés (nem választható)"));
+
+        const std::array<int, 3> levels{2, 5, 10};
+        for (int index = 0; index < 3; ++index) {
+            const int level = levels[static_cast<std::size_t>(index)];
+            auto *segment = new ResolutionSegment(level, group_);
+            segment->setGeometry(index * 75, 0, 70, 32);
+            segment->setAccessibleName(QStringLiteral("Resolution %1").arg(level));
+            segment->setAccessibleDescription(
+                QStringLiteral("Shells per simulation time unit: %1").arg(level));
+            segment->installEventFilter(this);
+            connect(segment, &QAbstractButton::clicked, this,
+                    [this, level] { selectResolution(level, false); });
+            segments_[static_cast<std::size_t>(index)] = segment;
+        }
+
+        auto *helper = new QLabel(QString::fromUtf8("1 = alapértelmezés (nem választható)"), this);
+        helper->setObjectName("resolution-helper");
+        helper->setGeometry(12, 110, 220, 12);
+        helper->setAlignment(Qt::AlignLeft | Qt::AlignVCenter);
+
+        sync();
+        hide();
+    }
+
+    void sync()
+    {
+        const int level = view_->resolution();
+        current_->setText(level == 1 ? QString::fromUtf8("1 (alapértelmezés)") : QString::number(level));
+        current_->setAccessibleDescription(level == 1
+                                                ? QStringLiteral("1, baseline fallback, not selectable")
+                                                : QString::number(level));
+        for (ResolutionSegment *segment : segments_) {
+            if (segment)
+                segment->setAutoExclusive(false);
+        }
+        for (ResolutionSegment *segment : segments_) {
+            if (!segment)
+                continue;
+            const int segmentLevel = segment->resolutionLevel();
+            segment->setChecked(level == segmentLevel);
+            const bool roving = (level == segmentLevel) || (level == 1 && segmentLevel == 2);
+            segment->setFocusPolicy(roving ? Qt::StrongFocus : Qt::ClickFocus);
+        }
+        for (ResolutionSegment *segment : segments_) {
+            if (segment)
+                segment->setAutoExclusive(true);
+        }
+        update();
+    }
+
+    void announceResolution() const
+    {
+        const int level = view_->resolution();
+        const QString text = level == 1 ? QStringLiteral("Resolution 1, baseline fallback")
+                                        : QStringLiteral("Resolution %1").arg(level);
+        QAccessibleAnnouncementEvent event(group_, text);
+        QAccessible::updateAccessibility(&event);
+    }
+
+protected:
+    bool eventFilter(QObject *watched, QEvent *event) override
+    {
+        auto *segment = dynamic_cast<ResolutionSegment *>(watched);
+        if (segment && event->type() == QEvent::KeyPress) {
+            const auto *key = static_cast<QKeyEvent *>(event);
+            const int index = segmentIndex(segment);
+            int targetIndex = index;
+            switch (key->key()) {
+            case Qt::Key_Left:
+                targetIndex = (index + 2) % 3;
+                break;
+            case Qt::Key_Right:
+                targetIndex = (index + 1) % 3;
+                break;
+            case Qt::Key_Home:
+                targetIndex = 0;
+                break;
+            case Qt::Key_End:
+                targetIndex = 2;
+                break;
+            case Qt::Key_Space:
+            case Qt::Key_Return:
+            case Qt::Key_Enter:
+                segment->setKeyboardFocusVisible(true);
+                selectResolution(segment->resolutionLevel(), false);
+                return true;
+            case Qt::Key_Up:
+            case Qt::Key_Down:
+                return true;
+            default:
+                return QWidget::eventFilter(watched, event);
+            }
+            if (targetIndex == index) {
+                segment->setKeyboardFocusVisible(true);
+                selectResolution(segment->resolutionLevel(), false);
+                return true;
+            }
+            ResolutionSegment *target = segments_[static_cast<std::size_t>(targetIndex)];
+            target->setKeyboardFocusVisible(true);
+            selectResolution(target->resolutionLevel(), true, Qt::OtherFocusReason);
+            return true;
+        }
+        return QWidget::eventFilter(watched, event);
+    }
+
+    void mousePressEvent(QMouseEvent *event) override { event->accept(); }
+    void mouseReleaseEvent(QMouseEvent *event) override { event->accept(); }
+
+    void paintEvent(QPaintEvent *event) override
+    {
+        QWidget::paintEvent(event);
+        QPainter painter(this);
+        painter.setRenderHint(QPainter::Antialiasing);
+        painter.setBrush(Qt::NoBrush);
+        painter.setPen(QPen(QColor(0x40, 0xE0, 0xD0), 2));
+        for (auto *segment : segments_) {
+            if (!segment || !segment->hasFocus() || !segment->keyboardFocusVisible())
+                continue;
+            const QRect segmentRect(segment->mapTo(this, QPoint(0, 0)), segment->size());
+            painter.drawRoundedRect(QRectF(segmentRect).adjusted(-2, -2, 2, 2), 6, 6);
+        }
+    }
+
+private:
+    int segmentIndex(const ResolutionSegment *segment) const
+    {
+        for (int index = 0; index < 3; ++index) {
+            if (segments_[static_cast<std::size_t>(index)] == segment)
+                return index;
+        }
+        return 0;
+    }
+
+    ResolutionSegment *segmentForLevel(int level) const
+    {
+        for (auto *segment : segments_) {
+            if (segment && segment->resolutionLevel() == level)
+                return segment;
+        }
+        return nullptr;
+    }
+
+    void selectResolution(int level, bool moveFocus, Qt::FocusReason reason = Qt::OtherFocusReason)
+    {
+        ResolutionSegment *target = segmentForLevel(level);
+        if (!target)
+            return;
+        view_->setResolution(level);
+        if (moveFocus)
+            target->setFocus(reason);
+    }
+
+    SpaceView *view_;
+    QWidget *group_;
+    std::array<ResolutionSegment *, 3> segments_{};
+    QToolButton *close_;
+    QLabel *current_;
+};
+
 namespace {
 constexpr int surfaceRadius = 128;
 
@@ -385,9 +788,90 @@ QImage litHemisphere(const QVector3D &light, const QColor &color)
     }
     return image;
 }
+
+qint64 intersectionArea(const QRect &a, const QRect &b)
+{
+    const QRect intersection = a.intersected(b);
+    return intersection.isEmpty() ? 0 : qint64(intersection.width()) * intersection.height();
+}
+
+struct PlacementObstacles
+{
+    QRect controls;
+    QRect sourcePopup;
+    QRect sourceClose;
+    QRect sourceTarget;
+};
+
+using PlacementScore = std::tuple<int, qint64, int, int, qint64, int, qint64, int, qint64>;
+
+PlacementScore placementScore(const QRect &candidate, const PlacementObstacles &obstacles, int rank,
+                              qint64 distance)
+{
+    const bool controlsHit = !obstacles.controls.isNull() && candidate.intersects(obstacles.controls);
+    const qint64 controlsArea = controlsHit ? intersectionArea(candidate, obstacles.controls) : 0;
+    const bool sourceHit = !obstacles.sourcePopup.isNull() && candidate.intersects(obstacles.sourcePopup);
+    const int closeCovered = sourceHit && !obstacles.sourceClose.isNull() &&
+                             candidate.contains(obstacles.sourceClose);
+    const qint64 sourceArea = sourceHit ? intersectionArea(candidate, obstacles.sourcePopup) : 0;
+    const bool targetHit = !obstacles.sourceTarget.isNull() && candidate.intersects(obstacles.sourceTarget);
+    const qint64 targetArea = targetHit ? intersectionArea(candidate, obstacles.sourceTarget) : 0;
+    return std::make_tuple(controlsHit ? 1 : 0, controlsArea, sourceHit ? 1 : 0, closeCovered,
+                           sourceArea, targetHit ? 1 : 0, targetArea, rank, distance);
+}
+
+struct PlacementCandidate
+{
+    QPoint point;
+    int rank = 2;
+};
+
+void addPlacementCandidate(QList<PlacementCandidate> &candidates, const QPoint &raw, int rank,
+                           const QRect &bounds)
+{
+    const QPoint clamped(std::clamp(raw.x(), bounds.left(), bounds.right()),
+                         std::clamp(raw.y(), bounds.top(), bounds.bottom()));
+    for (auto &candidate : candidates) {
+        if (candidate.point == clamped) {
+            candidate.rank = std::min(candidate.rank, rank);
+            return;
+        }
+    }
+    candidates.append({clamped, rank});
+}
+
+QList<int> placementAxes(const QList<QRect> &obstacles, int current, int viewExtent, int popupExtent)
+{
+    const int minPosition = 8;
+    const int maxPosition = std::max(8, viewExtent - popupExtent - 8);
+    QList<int> positions{std::clamp(current, minPosition, maxPosition), minPosition, maxPosition};
+    for (const QRect &obstacle : obstacles) {
+        if (obstacle.isNull())
+            continue;
+        positions << std::clamp(obstacle.left() - popupExtent, minPosition, maxPosition)
+                  << std::clamp(obstacle.right() + 1, minPosition, maxPosition);
+    }
+    return positions;
+}
+
+QList<int> placementVerticalAxes(const QList<QRect> &obstacles, int current, int viewExtent,
+                                 int popupExtent)
+{
+    const int minPosition = 8;
+    const int maxPosition = std::max(8, viewExtent - popupExtent - 8);
+    QList<int> positions{std::clamp(current, minPosition, maxPosition), minPosition, maxPosition};
+    for (const QRect &obstacle : obstacles) {
+        if (obstacle.isNull())
+            continue;
+        positions << std::clamp(obstacle.top() - popupExtent, minPosition, maxPosition)
+                  << std::clamp(obstacle.bottom() + 1, minPosition, maxPosition);
+    }
+    return positions;
+}
 } // namespace
 
-SpaceView::SpaceView(QWidget *parent) : QWidget(parent), popup_(new SourcePopup(this))
+SpaceView::SpaceView(QWidget *parent)
+    : QWidget(parent), popup_(new SourcePopup(this)), resolutionPopup_(new ResolutionPopup(this))
 {
     setMouseTracking(true);
     qApp->installEventFilter(this);
@@ -430,6 +914,11 @@ void SpaceView::setResolution(int resolution)
     if (resolution_ == normalized)
         return;
     resolution_ = normalized;
+    if (resolutionPopup_) {
+        resolutionPopup_->sync();
+        if (resolutionPopup_->isVisible())
+            resolutionPopup_->announceResolution();
+    }
     update();
 }
 
@@ -475,14 +964,47 @@ void SpaceView::setPhase(RunPhase phase)
     if (phase_ == phase)
         return;
     phase_ = phase;
-    if (phase != RunPhase::Held)
+    if (phase != RunPhase::Held) {
         closeSourcePopup();
+        closeResolutionPopup();
+    }
     update();
 }
 
 void SpaceView::closeSourcePopup()
 {
+    QWidget *focusWidget = QApplication::focusWidget();
+    const bool hadFocus = popup_->isVisible() && focusWidget &&
+                          (focusWidget == popup_ || popup_->isAncestorOf(focusWidget));
     popup_->hide();
+    if (lastInteractedPopup_ == popup_)
+        lastInteractedPopup_ = resolutionPopup_->isVisible() ? static_cast<QWidget *>(resolutionPopup_) : nullptr;
+    if (hadFocus) {
+        if (resolutionPopup_->isVisible()) {
+            if (auto *close = resolutionPopup_->findChild<QToolButton *>("resolution-close"))
+                close->setFocus(Qt::OtherFocusReason);
+        } else {
+            setFocus(Qt::OtherFocusReason);
+        }
+    }
+}
+
+void SpaceView::closeResolutionPopup()
+{
+    QWidget *focusWidget = QApplication::focusWidget();
+    const bool hadFocus = resolutionPopup_->isVisible() && focusWidget &&
+                          (focusWidget == resolutionPopup_ || resolutionPopup_->isAncestorOf(focusWidget));
+    resolutionPopup_->hide();
+    if (lastInteractedPopup_ == resolutionPopup_)
+        lastInteractedPopup_ = popup_->isVisible() ? static_cast<QWidget *>(popup_) : nullptr;
+    if (hadFocus) {
+        if (popup_->isVisible()) {
+            if (auto *close = popup_->findChild<QToolButton *>("source-close"))
+                close->setFocus(Qt::OtherFocusReason);
+        } else {
+            setFocus(Qt::OtherFocusReason);
+        }
+    }
 }
 
 QPointF SpaceView::projectedPoint(const SpaceFrame &scene, const QVector3D &world) const
@@ -503,6 +1025,190 @@ QPointF SpaceView::sourcePosition() const
 bool SpaceView::sourceContains(const QPointF &position) const
 {
     return QRectF(sourcePosition() - QPointF(12, 12), QSizeF(24, 24)).contains(position);
+}
+
+QRect SpaceView::sourceTargetRect() const
+{
+    const QPointF position = sourcePosition();
+    return QRect(qRound(position.x()) - 12, qRound(position.y()) - 12, 24, 24);
+}
+
+QRect SpaceView::controlsRect() const
+{
+    const auto *controls = findChild<QWidget *>("run-controls");
+    return controls ? controls->geometry() : QRect();
+}
+
+QRect SpaceView::sourceCloseRect() const
+{
+    if (!popup_->isVisible())
+        return QRect();
+    if (auto *close = popup_->findChild<QToolButton *>("source-close"))
+        return QRect(close->mapTo(this, QPoint(0, 0)), close->size());
+    return QRect(popup_->geometry().topLeft() + QPoint(208, 12), QSize(24, 24));
+}
+
+QPoint SpaceView::placeResolutionPopup(const QPoint &anchor) const
+{
+    const int popupWidth = resolutionPopup_->width();
+    const int popupHeight = resolutionPopup_->height();
+    const int minX = 8;
+    const int maxX = std::max(minX, width() - popupWidth - 8);
+    const int minY = 8;
+    const int maxY = std::max(minY, height() - popupHeight - 8);
+    const QRect bounds(QPoint(minX, minY), QPoint(maxX, maxY));
+
+    const int centeredX = anchor.x() - popupWidth / 2;
+    const int aboveY = anchor.y() - 12 - popupHeight;
+    const int belowY = anchor.y() + 12;
+    const int aboveRank = aboveY >= minY && aboveY <= maxY ? 0 : 2;
+    const int belowRank = belowY >= minY && belowY <= maxY ? 1 : 2;
+
+    QList<PlacementCandidate> candidates;
+    addPlacementCandidate(candidates, QPoint(centeredX, aboveY), aboveRank, bounds);
+    addPlacementCandidate(candidates, QPoint(centeredX, belowY), belowRank, bounds);
+
+    const QRect controls = controlsRect();
+    const QRect sourcePopup = popup_->isVisible() ? popup_->geometry() : QRect();
+    const QRect sourceTarget = sourceTargetRect();
+    QList<QRect> obstacles;
+    if (!controls.isNull())
+        obstacles.append(controls);
+    if (!sourcePopup.isNull())
+        obstacles.append(sourcePopup);
+    if (!sourceTarget.isNull())
+        obstacles.append(sourceTarget);
+
+    const QList<int> xs = placementAxes(obstacles, centeredX, width(), popupWidth);
+    const QList<int> ys = placementVerticalAxes(obstacles, aboveY, height(), popupHeight);
+    for (int x : xs) {
+        for (int y : ys)
+            addPlacementCandidate(candidates, QPoint(x, y), 2, bounds);
+    }
+    addPlacementCandidate(candidates, QPoint(centeredX, belowY), belowRank, bounds);
+
+    const PlacementObstacles scoringObstacles{controls, sourcePopup, sourceCloseRect(), sourceTarget};
+    QPoint bestPoint;
+    PlacementScore bestScore;
+    bool hasBest = false;
+    for (const PlacementCandidate &candidate : candidates) {
+        const qint64 dx = candidate.point.x() + popupWidth / 2 - anchor.x();
+        const qint64 dy = candidate.point.y() + popupHeight / 2 - anchor.y();
+        const qint64 distance = dx * dx + dy * dy;
+        const QRect candidateRect(candidate.point, resolutionPopup_->size());
+        const PlacementScore score =
+            placementScore(candidateRect, scoringObstacles, candidate.rank, distance);
+        if (!hasBest || score < bestScore) {
+            hasBest = true;
+            bestScore = score;
+            bestPoint = candidate.point;
+        }
+    }
+    return hasBest ? bestPoint : QPoint(minX, minY);
+}
+
+QPoint SpaceView::clampResolutionPopupPosition(const QPoint &current) const
+{
+    const int popupWidth = resolutionPopup_->width();
+    const int popupHeight = resolutionPopup_->height();
+    const int minX = 8;
+    const int maxX = std::max(minX, width() - popupWidth - 8);
+    const int minY = 8;
+    const int maxY = std::max(minY, height() - popupHeight - 8);
+    const QRect bounds(QPoint(minX, minY), QPoint(maxX, maxY));
+
+    const QRect controls = controlsRect();
+    const QRect sourcePopup = popup_->isVisible() ? popup_->geometry() : QRect();
+    const QRect sourceTarget = sourceTargetRect();
+    QList<QRect> obstacles;
+    if (!controls.isNull())
+        obstacles.append(controls);
+    if (!sourcePopup.isNull())
+        obstacles.append(sourcePopup);
+    if (!sourceTarget.isNull())
+        obstacles.append(sourceTarget);
+
+    const QList<int> xs = placementAxes(obstacles, current.x(), width(), popupWidth);
+    const QList<int> ys = placementVerticalAxes(obstacles, current.y(), height(), popupHeight);
+    QList<PlacementCandidate> candidates;
+    for (int x : xs) {
+        for (int y : ys)
+            addPlacementCandidate(candidates, QPoint(x, y), 0, bounds);
+    }
+
+    const PlacementObstacles scoringObstacles{controls, sourcePopup, sourceCloseRect(), sourceTarget};
+    PlacementScore bestScore;
+    QPoint bestPoint = QPoint(std::clamp(current.x(), minX, maxX), std::clamp(current.y(), minY, maxY));
+    bool hasBest = false;
+    for (const PlacementCandidate &candidate : candidates) {
+        const qint64 dx = qint64(candidate.point.x()) - current.x();
+        const qint64 dy = qint64(candidate.point.y()) - current.y();
+        const qint64 distance = dx * dx + dy * dy;
+        const QRect candidateRect(candidate.point, resolutionPopup_->size());
+        const PlacementScore score =
+            placementScore(candidateRect, scoringObstacles, 0, distance);
+        if (!hasBest || score < bestScore) {
+            hasBest = true;
+            bestScore = score;
+            bestPoint = candidate.point;
+        }
+    }
+    return bestPoint;
+}
+
+void SpaceView::openResolutionPopup(const QPoint &anchor)
+{
+    if (!resolutionPopup_ || resolutionPopup_->isVisible())
+        return;
+    resolutionPopup_->sync();
+    resolutionPopup_->move(placeResolutionPopup(anchor));
+    resolutionPopup_->show();
+    setLastInteractedPopup(resolutionPopup_);
+}
+
+void SpaceView::setLastInteractedPopup(QWidget *popup)
+{
+    if (!popup || !popup->isVisible())
+        return;
+    lastInteractedPopup_ = popup;
+    popup->raise();
+}
+
+QWidget *SpaceView::popupContaining(QObject *watched) const
+{
+    const auto *widget = qobject_cast<QWidget *>(watched);
+    if (!widget)
+        return nullptr;
+    if (widget == resolutionPopup_ || resolutionPopup_->isAncestorOf(widget))
+        return resolutionPopup_;
+    if (widget == popup_ || popup_->isAncestorOf(widget))
+        return popup_;
+    return nullptr;
+}
+
+QWidget *SpaceView::popupAt(const QPoint &viewPoint) const
+{
+    if (lastInteractedPopup_ == resolutionPopup_ && resolutionPopup_->isVisible() &&
+        resolutionPopup_->geometry().contains(viewPoint))
+        return resolutionPopup_;
+    if (lastInteractedPopup_ == popup_ && popup_->isVisible() &&
+        popup_->geometry().contains(viewPoint))
+        return popup_;
+    if (resolutionPopup_->isVisible() && resolutionPopup_->geometry().contains(viewPoint))
+        return resolutionPopup_;
+    if (popup_->isVisible() && popup_->geometry().contains(viewPoint))
+        return popup_;
+    return nullptr;
+}
+
+bool SpaceView::rightClickIgnoredAt(const QPoint &viewPoint) const
+{
+    if (resolutionPopup_->isVisible() && resolutionPopup_->geometry().contains(viewPoint))
+        return true;
+    if (popup_->isVisible() && popup_->geometry().contains(viewPoint))
+        return true;
+    const QRect controls = controlsRect();
+    return !controls.isNull() && controls.contains(viewPoint);
 }
 
 void SpaceView::clampPopup()
@@ -564,25 +1270,201 @@ void SpaceView::resizeEvent(QResizeEvent *event)
     QWidget::resizeEvent(event);
     if (popup_->isVisible())
         clampPopup();
+    if (resolutionPopup_->isVisible())
+        resolutionPopup_->move(clampResolutionPopupPosition(resolutionPopup_->pos()));
+}
+
+void SpaceView::closeBothPopups()
+{
+    QWidget *focusWidget = QApplication::focusWidget();
+    const bool focusedInside =
+        focusWidget &&
+        ((popup_->isVisible() && (focusWidget == popup_ || popup_->isAncestorOf(focusWidget))) ||
+         (resolutionPopup_->isVisible() &&
+          (focusWidget == resolutionPopup_ || resolutionPopup_->isAncestorOf(focusWidget))));
+    popup_->hide();
+    resolutionPopup_->hide();
+    lastInteractedPopup_ = nullptr;
+    if (focusedInside)
+        setFocus(Qt::OtherFocusReason);
+}
+
+bool SpaceView::focusNextPopupStop(bool forward, QWidget *eventTarget)
+{
+    QList<QWidget *> stops;
+    const auto appendSourceStops = [&] {
+        if (auto *close = popup_->findChild<QToolButton *>("source-close"))
+            stops.append(close);
+        QAbstractButton *selected = nullptr;
+        for (auto *button : popup_->findChildren<QAbstractButton *>()) {
+            if (button->objectName().startsWith("color-swatch-") && button->isChecked()) {
+                selected = button;
+                break;
+            }
+        }
+        if (!selected)
+            selected = popup_->findChild<QAbstractButton *>("color-swatch-0");
+        if (selected)
+            stops.append(selected);
+        if (auto *slider = popup_->findChild<QSlider *>("av-slider"))
+            stops.append(slider);
+        if (auto *field = popup_->findChild<QLineEdit *>("av-field"))
+            stops.append(field);
+    };
+    const auto appendResolutionStops = [&] {
+        if (auto *close = resolutionPopup_->findChild<QToolButton *>("resolution-close"))
+            stops.append(close);
+        const int level = resolution();
+        const QString name = (level == 2 || level == 5 || level == 10)
+                                 ? QStringLiteral("resolution-%1").arg(level)
+                                 : QStringLiteral("resolution-2");
+        if (auto *segment = resolutionPopup_->findChild<QWidget *>(name))
+            stops.append(segment);
+    };
+    const bool sourceVisible = popup_->isVisible();
+    const bool resolutionVisible = resolutionPopup_->isVisible();
+    if (sourceVisible && resolutionVisible) {
+        if (lastInteractedPopup_ == popup_) {
+            appendSourceStops();
+            appendResolutionStops();
+        } else {
+            appendResolutionStops();
+            appendSourceStops();
+        }
+    } else if (resolutionVisible) {
+        appendResolutionStops();
+    } else if (sourceVisible) {
+        appendSourceStops();
+    }
+    if (stops.isEmpty())
+        return false;
+
+    QWidget *focus = QApplication::focusWidget();
+    QWidget *current = nullptr;
+    const auto belongsToOpenPopup = [&](QWidget *candidate) {
+        if (!candidate)
+            return false;
+        return (sourceVisible && (candidate == popup_ || popup_->isAncestorOf(candidate))) ||
+               (resolutionVisible &&
+                (candidate == resolutionPopup_ || resolutionPopup_->isAncestorOf(candidate)));
+    };
+    if (belongsToOpenPopup(focus))
+        current = focus;
+    else if (belongsToOpenPopup(eventTarget))
+        current = eventTarget;
+
+    int index = current ? stops.indexOf(current) : -1;
+    if (current && index < 0) {
+        if (dynamic_cast<PaletteSwatch *>(current)) {
+            for (int i = 0; i < stops.size(); ++i) {
+                if (dynamic_cast<PaletteSwatch *>(stops.at(i))) {
+                    index = i;
+                    break;
+                }
+            }
+        } else if (dynamic_cast<ResolutionSegment *>(current)) {
+            for (int i = 0; i < stops.size(); ++i) {
+                if (dynamic_cast<ResolutionSegment *>(stops.at(i))) {
+                    index = i;
+                    break;
+                }
+            }
+        }
+    }
+
+    const int count = stops.size();
+    int next = 0;
+    if (index < 0)
+        next = forward ? 0 : count - 1;
+    else
+        next = (index + (forward ? 1 : count - 1)) % count;
+    stops.at(next)->setFocus(forward ? Qt::TabFocusReason : Qt::BacktabFocusReason);
+    return true;
 }
 
 bool SpaceView::eventFilter(QObject *watched, QEvent *event)
 {
     auto *widget = qobject_cast<QWidget *>(watched);
-    if (!popup_->isVisible() || !widget || (widget != this && !isAncestorOf(widget)))
+    const bool anyPopupVisible = popup_->isVisible() || resolutionPopup_->isVisible();
+    if (!anyPopupVisible || !widget || (widget != this && !isAncestorOf(widget)))
         return QWidget::eventFilter(watched, event);
-    if (event->type() == QEvent::KeyPress && static_cast<QKeyEvent *>(event)->key() == Qt::Key_Escape) {
-        popup_->hide();
-        return true;
+
+    if (event->type() == QEvent::FocusIn) {
+        if (QWidget *popup = popupContaining(widget)) {
+            if (popup->isVisible())
+                setLastInteractedPopup(popup);
+        }
+        return QWidget::eventFilter(watched, event);
     }
+
+    if (event->type() == QEvent::KeyPress) {
+        auto *key = static_cast<QKeyEvent *>(event);
+        if (key->key() == Qt::Key_Escape) {
+            QWidget *target = nullptr;
+            QWidget *insideTarget = popupContaining(widget);
+            if (insideTarget && insideTarget->isVisible()) {
+                target = insideTarget;
+            } else {
+                QWidget *focus = QApplication::focusWidget();
+                QWidget *insideFocus = focus ? popupContaining(focus) : nullptr;
+                if (insideFocus && insideFocus->isVisible())
+                    target = insideFocus;
+                else if (lastInteractedPopup_ && lastInteractedPopup_->isVisible())
+                    target = lastInteractedPopup_;
+                else if (resolutionPopup_->isVisible())
+                    target = resolutionPopup_;
+                else if (popup_->isVisible())
+                    target = popup_;
+            }
+            if (target == popup_) {
+                closeSourcePopup();
+                return true;
+            }
+            if (target == resolutionPopup_) {
+                closeResolutionPopup();
+                return true;
+            }
+        }
+        const bool backtab = key->key() == Qt::Key_Backtab ||
+                             (key->key() == Qt::Key_Tab && (key->modifiers() & Qt::ShiftModifier));
+        if (key->key() == Qt::Key_Tab || backtab) {
+            if (focusNextPopupStop(!backtab, widget))
+                return true;
+        }
+    }
+
     if (event->type() == QEvent::MouseButtonPress) {
-        const auto *mouse = static_cast<QMouseEvent *>(event);
-        if (mouse->button() == Qt::LeftButton && widget != popup_ && !popup_->isAncestorOf(widget)) {
+        auto *mouse = static_cast<QMouseEvent *>(event);
+        if (mouse->button() == Qt::LeftButton) {
             const QPoint position = mapFromGlobal(mouse->globalPosition().toPoint());
+            QWidget *insidePopup = popupContaining(widget);
+            bool syntheticPopupClick = false;
+            if (!insidePopup && widget == this) {
+                insidePopup = popupAt(position);
+                syntheticPopupClick = insidePopup != nullptr;
+            }
+            if (insidePopup) {
+                if (insidePopup->isVisible())
+                    setLastInteractedPopup(insidePopup);
+                if (syntheticPopupClick)
+                    return true;
+                return QWidget::eventFilter(watched, event);
+            }
             const auto *controls = findChild<QWidget *>("run-controls");
-            const bool onControls = controls && (widget == controls || controls->isAncestorOf(widget));
-            if (onControls || !sourceContains(position))
-                popup_->hide();
+            const bool onControls =
+                controls && (widget == controls || controls->isAncestorOf(widget));
+            const QRect controlsGeometry = controlsRect();
+            const bool syntheticControls =
+                widget == this && !controlsGeometry.isNull() && controlsGeometry.contains(position);
+            if (onControls || syntheticControls) {
+                closeBothPopups();
+                if (syntheticControls)
+                    return true;
+                return QWidget::eventFilter(watched, event);
+            }
+            if (sourceContains(position))
+                return QWidget::eventFilter(watched, event);
+            closeBothPopups();
         }
     }
     return QWidget::eventFilter(watched, event);
@@ -734,8 +1616,15 @@ void SpaceView::mousePressEvent(QMouseEvent *event)
         dragPosition_ = event->position();
         pressPosition_ = event->position();
         sourceClick_ = sourceContains(event->position());
-    } else
+    } else if (event->button() == Qt::RightButton) {
+        const QPoint position = event->position().toPoint();
+        if (!rightClickIgnoredAt(position) &&
+            !(resolutionPopup_ && resolutionPopup_->isVisible()))
+            openResolutionPopup(position);
+        event->accept();
+    } else {
         QWidget::mousePressEvent(event);
+    }
 }
 
 void SpaceView::mouseMoveEvent(QMouseEvent *event)
@@ -762,21 +1651,27 @@ void SpaceView::mouseReleaseEvent(QMouseEvent *event)
 {
     if (event->button() == Qt::LeftButton) {
         if (sourceClick_ && sourceContains(event->position()) &&
-            (event->position() - pressPosition_).manhattanLength() < QApplication::startDragDistance() &&
-            !popup_->isVisible()) {
-            popup_->sync();
-            const auto center = sourcePosition();
-            const int above = qRound(center.y()) - 24 - popup_->height();
-            popup_->move(qRound(center.x()) - popup_->width() / 2,
-                         above >= 8 ? above : qRound(center.y()) + 24);
-            clampPopup();
-            popup_->show();
-            popup_->raise();
+            (event->position() - pressPosition_).manhattanLength() < QApplication::startDragDistance()) {
+            if (popup_->isVisible()) {
+                setLastInteractedPopup(popup_);
+            } else {
+                popup_->sync();
+                const auto center = sourcePosition();
+                const int above = qRound(center.y()) - 24 - popup_->height();
+                popup_->move(qRound(center.x()) - popup_->width() / 2,
+                             above >= 8 ? above : qRound(center.y()) + 24);
+                clampPopup();
+                popup_->show();
+                setLastInteractedPopup(popup_);
+            }
         }
         dragPosition_.reset();
         sourceClick_ = false;
-    } else
+    } else if (event->button() == Qt::RightButton) {
+        event->accept();
+    } else {
         QWidget::mouseReleaseEvent(event);
+    }
 }
 
 void SpaceView::wheelEvent(QWheelEvent *event)

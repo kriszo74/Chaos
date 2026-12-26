@@ -14,6 +14,7 @@
 #include <optional>
 
 class SourcePopup;
+class ResolutionPopup;
 
 struct SpaceFrame
 {
@@ -62,6 +63,7 @@ public:
     void selectColor(int index) { setChosenColorIndex(index); }
     void setPhase(RunPhase phase);
     void closeSourcePopup();
+    void closeResolutionPopup();
 
 signals:
     void framePainted();
@@ -86,7 +88,19 @@ private:
     QPointF projectedPoint(const SpaceFrame &scene, const QVector3D &world) const;
     QPointF sourcePosition() const;
     bool sourceContains(const QPointF &position) const;
+    QRect sourceTargetRect() const;
+    QRect controlsRect() const;
+    QRect sourceCloseRect() const;
     void clampPopup();
+    QPoint placeResolutionPopup(const QPoint &anchor) const;
+    QPoint clampResolutionPopupPosition(const QPoint &current) const;
+    void openResolutionPopup(const QPoint &anchor);
+    void setLastInteractedPopup(QWidget *popup);
+    QWidget *popupContaining(QObject *watched) const;
+    QWidget *popupAt(const QPoint &viewPoint) const;
+    bool rightClickIgnoredAt(const QPoint &viewPoint) const;
+    void closeBothPopups();
+    bool focusNextPopupStop(bool forward, QWidget *eventTarget);
     QQuaternion orientation_;
     std::optional<QPointF> dragPosition_;
     QPointF pressPosition_;
@@ -99,6 +113,8 @@ private:
     bool complementaryDisplayEnabled_ = false;
     int chosenColorIndex_ = 0;
     SourcePopup *popup_;
+    ResolutionPopup *resolutionPopup_;
+    QWidget *lastInteractedPopup_ = nullptr;
     double log2Zoom_ = 0.0;
     qint64 simulationFrame_ = 0;
     QQuaternion shadingOrientation_;

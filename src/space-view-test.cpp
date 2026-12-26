@@ -5,7 +5,9 @@
 #include "space-view.h"
 
 #include <QAbstractButton>
+#include <QAccessible>
 #include <QApplication>
+#include <QContextMenuEvent>
 #include <QDir>
 #include <QFile>
 #include <QLabel>
@@ -214,6 +216,13 @@ QAbstractButton *colorSwatch(QWidget *popup, int index)
     if (!popup)
         return nullptr;
     return popup->findChild<QAbstractButton *>(QStringLiteral("color-swatch-%1").arg(index));
+}
+
+QAbstractButton *resolutionSegment(QWidget *popup, int level)
+{
+    if (!popup)
+        return nullptr;
+    return popup->findChild<QAbstractButton *>(QStringLiteral("resolution-%1").arg(level));
 }
 
 QColor compositeOver(const QColor &background, const QColor &color, double alpha)
@@ -2978,6 +2987,930 @@ private slots:
                 }
             }
         }
+    }
+
+    void resolutionPopupLayoutAndAccessibility()
+    {
+        SpaceView view;
+        view.resize(600, 480);
+        view.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&view));
+        view.setResolution(2);
+        auto *popup = view.findChild<QWidget *>("resolution-popup");
+        auto *group = view.findChild<QWidget *>("resolution-group");
+        auto *current = view.findChild<QLabel *>("resolution-current");
+        auto *currentLabel = view.findChild<QLabel *>("resolution-current-label");
+        auto *title = view.findChild<QLabel *>("resolution-title");
+        auto *helper = view.findChild<QLabel *>("resolution-helper");
+        auto *close = view.findChild<QToolButton *>("resolution-close");
+        QVERIFY(popup && group && current && currentLabel && title && helper && close);
+        QVERIFY(!popup->isVisible());
+
+        QTest::mouseClick(&view, Qt::RightButton, {}, {520, 120});
+        QVERIFY(popup->isVisible());
+        QCOMPARE(popup->size(), QSize(244, 136));
+        QCOMPARE(popup->minimumSize(), QSize(244, 136));
+        QCOMPARE(popup->maximumSize(), QSize(244, 136));
+        QCOMPARE(title->text(), QString::fromUtf8("Felbontás"));
+        QCOMPARE(currentLabel->text(), QString::fromUtf8("Jelenlegi szint"));
+        QCOMPARE(helper->text(), QString::fromUtf8("1 = alapértelmezés (nem választható)"));
+        QCOMPARE(helper->geometry(), QRect(12, 110, 220, 12));
+        QCOMPARE(close->geometry(), QRect(208, 12, 24, 24));
+        QCOMPARE(close->accessibleName(), QStringLiteral("Close"));
+        QCOMPARE(close->cursor().shape(), Qt::PointingHandCursor);
+        QCOMPARE(group->geometry(), QRect(12, 70, 220, 32));
+        QCOMPARE(group->accessibleName(), QStringLiteral("Resolution"));
+        auto *groupInterface = QAccessible::queryAccessibleInterface(group);
+        QVERIFY(groupInterface);
+        QCOMPARE(groupInterface->role(), QAccessible::Grouping);
+        QCOMPARE(groupInterface->text(QAccessible::Name), QStringLiteral("Resolution"));
+        QCOMPARE(popup->cursor().shape(), Qt::ArrowCursor);
+        QCOMPARE(group->cursor().shape(), Qt::ArrowCursor);
+        QCOMPARE(current->cursor().shape(), Qt::ArrowCursor);
+        QCOMPARE(current->accessibleName(), QStringLiteral("Current resolution level"));
+        QCOMPARE(current->focusPolicy(), Qt::NoFocus);
+        QVERIFY(!current->hasFocus());
+        QCOMPARE(current->geometry().right() + 1, 232);
+        QCOMPARE(current->geometry().top(), 44);
+        QCOMPARE(current->geometry().height(), 18);
+        QVERIFY(popup->findChildren<QSlider *>().isEmpty());
+        QVERIFY(popup->findChildren<QLineEdit *>().isEmpty());
+        QCOMPARE(group->findChildren<QAbstractButton *>().size(), 3);
+        QVERIFY(!popup->findChild<QAbstractButton *>("resolution-1"));
+        QVERIFY(!resolutionSegment(popup, 1));
+
+        const int levels[]{2, 5, 10};
+        const int expectedX[]{12, 87, 162};
+        for (int i = 0; i < 3; ++i) {
+            auto *segment = resolutionSegment(popup, levels[i]);
+            QVERIFY(segment);
+            QCOMPARE(segment->parentWidget(), group);
+            const QRect geometry(segment->mapTo(popup, QPoint(0, 0)), segment->size());
+            QCOMPARE(geometry, QRect(expectedX[i], 70, 70, 32));
+            QCOMPARE(segment->accessibleName(), QStringLiteral("Resolution %1").arg(levels[i]));
+            QCOMPARE(segment->accessibleDescription(),
+                     QStringLiteral("Shells per simulation time unit: %1").arg(levels[i]));
+            QVERIFY(segment->isCheckable());
+            QVERIFY(segment->autoExclusive());
+            QVERIFY(segment->isEnabled());
+            QCOMPARE(segment->cursor().shape(), Qt::PointingHandCursor);
+            QCOMPARE(segment->isChecked(), levels[i] == 2);
+            auto *segmentInterface = QAccessible::queryAccessibleInterface(segment);
+            QVERIFY(segmentInterface);
+            QCOMPARE(segmentInterface->role(), QAccessible::RadioButton);
+            QCOMPARE(segmentInterface->text(QAccessible::Name),
+                     QStringLiteral("Resolution %1").arg(levels[i]));
+            QVERIFY(segmentInterface->state().checkable);
+            QCOMPARE(bool(segmentInterface->state().checked), levels[i] == 2);
+        }
+
+        const auto whitePixels = [&](const QRect &logicalRect) {
+            const QImage image = popup->grab().toImage();
+            const double scale = image.devicePixelRatio();
+            const QRect physical(qRound(logicalRect.x() * scale), qRound(logicalRect.y() * scale),
+                                 qRound(logicalRect.width() * scale),
+                                 qRound(logicalRect.height() * scale));
+            const QRect clipped = physical.intersected(image.rect());
+            int count = 0;
+            for (int y = clipped.top(); y <= clipped.bottom(); ++y) {
+                for (int x = clipped.left(); x <= clipped.right(); ++x) {
+                    const QColor color = image.pixelColor(x, y);
+                    if (color.red() >= 254 && color.green() >= 254 && color.blue() >= 254)
+                        ++count;
+                }
+            }
+            return count;
+        };
+        const auto segmentRect = [&](int level) {
+            auto *segment = resolutionSegment(popup, level);
+            return QRect(segment->mapTo(popup, QPoint(0, 0)), segment->size());
+        };
+        QCOMPARE(current->text(), QStringLiteral("2"));
+        QCOMPARE(current->accessibleDescription(), QStringLiteral("2"));
+        QVERIFY(whitePixels(segmentRect(2)) > 20);
+        QCOMPARE(whitePixels(segmentRect(5)), 0);
+        QCOMPARE(whitePixels(segmentRect(10)), 0);
+
+        view.setResolution(1);
+        QCOMPARE(current->text(), QString::fromUtf8("1 (alapértelmezés)"));
+        QCOMPARE(current->accessibleDescription(),
+                 QStringLiteral("1, baseline fallback, not selectable"));
+        for (int level : levels) {
+            QCOMPARE(resolutionSegment(popup, level)->isChecked(), false);
+            QCOMPARE(whitePixels(segmentRect(level)), 0);
+            QVERIFY(resolutionSegment(popup, level)->isEnabled());
+        }
+
+        view.setResolution(5);
+        QCOMPARE(current->text(), QStringLiteral("5"));
+        QCOMPARE(current->accessibleDescription(), QStringLiteral("5"));
+        QVERIFY(resolutionSegment(popup, 5)->isChecked());
+        QVERIFY(!resolutionSegment(popup, 2)->isChecked());
+        QVERIFY(!resolutionSegment(popup, 10)->isChecked());
+        QVERIFY(whitePixels(segmentRect(5)) > 20);
+        QCOMPARE(whitePixels(segmentRect(2)), 0);
+        QCOMPARE(whitePixels(segmentRect(10)), 0);
+
+        view.setResolution(10);
+        QCOMPARE(current->text(), QStringLiteral("10"));
+        QVERIFY(resolutionSegment(popup, 10)->isChecked());
+        QVERIFY(!resolutionSegment(popup, 2)->isChecked());
+        QVERIFY(!resolutionSegment(popup, 5)->isChecked());
+        QVERIFY(whitePixels(segmentRect(10)) > 20);
+        QCOMPARE(whitePixels(segmentRect(2)), 0);
+        QCOMPARE(whitePixels(segmentRect(5)), 0);
+    }
+
+    void resolutionPopupRightClickPlacement()
+    {
+        SpaceView view;
+        view.resize(700, 520);
+        view.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&view));
+        view.setResolution(2);
+        view.setChosenColorIndex(3);
+        view.setAlternatingEnabled(true);
+        view.setSimulationFrame(90);
+        view.setPhase(RunPhase::Paused);
+        auto *resolution = view.findChild<QWidget *>("resolution-popup");
+        auto *source = view.findChild<QWidget *>("source-popup");
+        QVERIFY(resolution && source && !resolution->isVisible() && !source->isVisible());
+        const auto beforeFrame = *view.frame();
+        const auto beforePreview = view.previewCircles();
+        const QColor expectedPhaseColor = ((std::clamp<qint64>(90, 0, finalFrame) / framesPerSecond) % 2 == 0)
+                                              ? view.chosenColor()
+                                              : view.complementaryColor();
+        QCOMPARE(view.jelenpontColor(), expectedPhaseColor);
+        const QImage before = view.grab().toImage();
+
+        const QPoint anchor(350, 260); // over the source hit target
+        QTest::mouseClick(&view, Qt::RightButton, {}, anchor);
+        QVERIFY(resolution->isVisible());
+        QVERIFY(!source->isVisible());
+        QCOMPARE(view.resolution(), 2);
+        QCOMPARE(view.phase(), RunPhase::Paused);
+        QCOMPARE(view.simulationFrame(), qint64(90));
+        QCOMPARE(view.av(), 0.0);
+        QCOMPARE(view.chosenColorIndex(), 3);
+        QCOMPARE(view.jelenpontColor(), expectedPhaseColor);
+        QCOMPARE(view.frame()->worldToView, beforeFrame.worldToView);
+        QCOMPARE(view.frame()->projection, beforeFrame.projection);
+        QCOMPARE(view.frame()->pointPositionWorld, beforeFrame.pointPositionWorld);
+        QCOMPARE(view.previewCircles().size(), beforePreview.size());
+        QCOMPARE(resolution->pos(), QPoint(anchor.x() - 122, anchor.y() - 12 - 136));
+
+        const QPoint opened = resolution->pos();
+        QTest::mouseClick(&view, Qt::RightButton, {}, {100, 100});
+        QVERIFY(resolution->isVisible());
+        QCOMPARE(resolution->pos(), opened);
+        QCOMPARE(view.resolution(), 2);
+        QTest::mouseClick(&view, Qt::RightButton, {}, {350, 450});
+        QVERIFY(resolution->isVisible());
+        QCOMPARE(resolution->pos(), opened);
+        QCOMPARE(view.frame()->worldToView, beforeFrame.worldToView);
+
+        // Right-clicks on the popup surface and control-like child widgets are ignored.
+        QTest::mouseClick(resolution, Qt::RightButton, {}, {80, 50});
+        QVERIFY(resolution->isVisible());
+        QCOMPARE(resolution->pos(), opened);
+        QCOMPARE(view.resolution(), 2);
+        auto *segment2 = resolutionSegment(resolution, 2);
+        auto *segment5 = resolutionSegment(resolution, 5);
+        QTest::mouseClick(segment5, Qt::RightButton);
+        QCOMPARE(view.resolution(), 2);
+        QVERIFY(!segment5->isChecked());
+        QVERIFY(segment2->isChecked());
+        QVERIFY(resolution->isVisible());
+        QCOMPARE(resolution->pos(), opened);
+
+        QTest::keyClick(resolution, Qt::Key_Escape);
+        QVERIFY(!resolution->isVisible());
+        QCOMPARE(view.grab().toImage(), before);
+
+        // Below placement when there is no room above.
+        QTest::mouseClick(&view, Qt::RightButton, {}, {400, 40});
+        QVERIFY(resolution->isVisible());
+        QCOMPARE(resolution->pos(), QPoint(400 - 122, 40 + 12));
+        QTest::keyClick(resolution, Qt::Key_Escape);
+
+        // Clamped inside the 8 px inset near the right edge.
+        QTest::mouseClick(&view, Qt::RightButton, {}, {690, 200});
+        QVERIFY(resolution->isVisible());
+        QVERIFY(view.rect().adjusted(8, 8, -8, -8).contains(resolution->geometry()));
+        QCOMPARE(resolution->x() + resolution->width(), view.width() - 8);
+        QTest::keyClick(resolution, Qt::Key_Escape);
+    }
+
+    void resolutionPopupSelectionPreservesState()
+    {
+        constexpr int chosenIndex = 4;
+        const QColor chosen = Colors::chosenColor(chosenIndex);
+        const QColor complementary = Colors::complementaryColor(chosenIndex);
+        QVERIFY(chosen != complementary);
+
+        struct StateCase
+        {
+            RunPhase phase;
+            qint64 frame;
+        };
+        const StateCase states[]{
+            {RunPhase::Stopped, 0},
+            {RunPhase::Running, 119},
+            {RunPhase::Paused, 59},
+            {RunPhase::Held, 600},
+        };
+        const int levels[]{2, 5, 10};
+        const double av = 2.5;
+
+        for (const StateCase &state : states) {
+            for (bool complementaryDisplay : {false, true}) {
+                SpaceView view;
+                view.resize(500, 400);
+                view.show();
+                QVERIFY(QTest::qWaitForWindowExposed(&view));
+                view.setChosenColorIndex(chosenIndex);
+                view.setAv(av);
+                view.setAlternatingEnabled(true);
+                view.setComplementaryDisplayEnabled(complementaryDisplay);
+                view.setSimulationFrame(state.frame);
+                view.setPhase(state.phase);
+                view.setResolution(1);
+
+                const qint64 boundedFrame = std::clamp<qint64>(state.frame, 0, finalFrame);
+                const bool complementaryPhase = ((boundedFrame / framesPerSecond) % 2) == 1;
+                const QColor expectedPhaseColor = complementaryPhase ? complementary : chosen;
+                const auto initialPreview = view.previewCircles();
+                const auto initialState = *view.frame();
+
+                QTest::mouseClick(&view, Qt::RightButton, {}, {470, 100});
+                auto *popup = view.findChild<QWidget *>("resolution-popup");
+                auto *current = view.findChild<QLabel *>("resolution-current");
+                QVERIFY(popup && current && popup->isVisible());
+                const QPoint opened = popup->pos();
+
+                for (int level : levels) {
+                    auto *segment = resolutionSegment(popup, level);
+                    QVERIFY(segment);
+                    QTest::mouseClick(segment, Qt::LeftButton);
+                    QCOMPARE(view.resolution(), level);
+                    QCOMPARE(current->text(), QString::number(level));
+                    QCOMPARE(current->accessibleDescription(), QString::number(level));
+                    QVERIFY(segment->isChecked());
+                    for (int other : levels)
+                        QCOMPARE(resolutionSegment(popup, other)->isChecked(), other == level);
+                    QVERIFY(popup->isVisible());
+                    QCOMPARE(popup->pos(), opened);
+
+                    QCOMPARE(view.phase(), state.phase);
+                    QCOMPARE(view.simulationFrame(), state.frame);
+                    QCOMPARE(view.av(), av);
+                    QCOMPARE(view.chosenColorIndex(), chosenIndex);
+                    QCOMPARE(view.chosenColor(), chosen);
+                    QCOMPARE(view.complementaryColor(), complementary);
+                    QCOMPARE(view.jelenpontColor(), expectedPhaseColor);
+                    const auto currentFrame = *view.frame();
+                    QCOMPARE(currentFrame.worldToView, initialState.worldToView);
+                    QCOMPARE(currentFrame.projection, initialState.projection);
+                    QCOMPARE(currentFrame.pointPositionWorld, initialState.pointPositionWorld);
+                    QCOMPARE(currentFrame.lightPositionWorld, initialState.lightPositionWorld);
+                    QCOMPARE(currentFrame.background, initialState.background);
+                    const auto preview = view.previewCircles();
+                    QCOMPARE(preview.size(), initialPreview.size());
+                    for (int i = 0; i < preview.size(); ++i) {
+                        QVERIFY(near(preview[i].center.x(), initialPreview[i].center.x()));
+                        QVERIFY(near(preview[i].center.y(), initialPreview[i].center.y()));
+                        QVERIFY(near(preview[i].radius, initialPreview[i].radius));
+                    }
+
+                    const auto geometry = simulationGeometry(state.frame, av, level);
+                    if (state.frame == 0) {
+                        QVERIFY(geometry.waves.empty());
+                    } else {
+                        QVERIFY(!geometry.waves.empty());
+                        for (const auto &wave : geometry.waves) {
+                            QCOMPARE(wave.resolution, level);
+                            QVERIFY(wave.radius > 0.0);
+                            QVERIFY(near(wave.radius, state.frame / double(framesPerSecond) -
+                                                          double(wave.emission) / level));
+                        }
+                    }
+                    int renderedCount = 0;
+                    for (const auto &wave : geometry.waves) {
+                        const ImpulseRendering rendering =
+                            impulseRendering(wave, true, chosenIndex, complementaryDisplay);
+                        if (rendering.rendered) {
+                            ++renderedCount;
+                            QCOMPARE(rendering.color,
+                                     complementaryDisplay
+                                         ? (((wave.emission / level) % 2 == 0) ? chosen : complementary)
+                                         : chosen);
+                        }
+                    }
+                    if (state.frame == 600) {
+                        QCOMPARE(int(geometry.waves.size()), 10 * level);
+                        QCOMPARE(renderedCount, complementaryDisplay ? 10 * level : 5 * (level + 1));
+                        QCOMPARE(view.phase(), RunPhase::Held);
+                        QVERIFY(view.previewCircles().isEmpty());
+                    } else if (state.frame == 0) {
+                        QCOMPARE(renderedCount, 0);
+                    } else {
+                        QVERIFY(renderedCount > 0);
+                    }
+
+                    // Selecting the current level is a no-op.
+                    QTest::mouseClick(segment, Qt::LeftButton);
+                    QCOMPARE(view.resolution(), level);
+                    QVERIFY(popup->isVisible());
+                    QCOMPARE(popup->pos(), opened);
+
+                    QTest::keyClick(popup, Qt::Key_Escape);
+                    QVERIFY(!popup->isVisible());
+                    SpaceView reference;
+                    reference.resize(view.size());
+                    reference.setChosenColorIndex(chosenIndex);
+                    reference.setAv(av);
+                    reference.setAlternatingEnabled(true);
+                    reference.setComplementaryDisplayEnabled(complementaryDisplay);
+                    reference.setResolution(level);
+                    reference.setSimulationFrame(state.frame);
+                    reference.setPhase(state.phase);
+                    reference.closeSourcePopup();
+                    QCOMPARE(view.grab().toImage(), reference.grab().toImage());
+                    QCOMPARE(view.resolution(), level);
+
+                    QTest::mouseClick(&view, Qt::RightButton, {}, {470, 100});
+                    QVERIFY(popup->isVisible());
+                    QCOMPARE(current->text(), QString::number(level));
+                }
+            }
+        }
+    }
+
+    void resolutionPopupKeyboardAndDismissal()
+    {
+        SpaceView view;
+        view.resize(600, 480);
+        view.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&view));
+        view.setResolution(2);
+        auto *popup = view.findChild<QWidget *>("resolution-popup");
+        auto *close = view.findChild<QToolButton *>("resolution-close");
+        auto *current = view.findChild<QLabel *>("resolution-current");
+        QVERIFY(popup && close && current);
+        QTest::mouseClick(&view, Qt::RightButton, {}, {550, 100});
+        QVERIFY(popup->isVisible());
+        auto *seg2 = resolutionSegment(popup, 2);
+        auto *seg5 = resolutionSegment(popup, 5);
+        auto *seg10 = resolutionSegment(popup, 10);
+        QVERIFY(seg2 && seg5 && seg10);
+        QVERIFY(!seg2->hasFocus());
+        QVERIFY(!seg5->hasFocus());
+        QVERIFY(!close->hasFocus());
+
+        const auto hasFocusRing = [&](QAbstractButton *segment) {
+            const QImage image = popup->grab().toImage();
+            const double scale = image.devicePixelRatio();
+            const QRect geometry(segment->mapTo(popup, QPoint(0, 0)), segment->size());
+            const QPoint logical(geometry.x() + geometry.width() / 2, geometry.y() - 2);
+            const QColor color = image.pixelColor(qRound(logical.x() * scale),
+                                                  qRound(logical.y() * scale));
+            return color.red() < 140 && color.green() > 160 && color.blue() > 160;
+        };
+
+        close->setFocus(Qt::TabFocusReason);
+        QTRY_VERIFY(close->hasFocus());
+        QTest::keyClick(close, Qt::Key_Tab);
+        QTRY_VERIFY(seg2->hasFocus());
+        QVERIFY(hasFocusRing(seg2));
+        QTest::keyClick(seg2, Qt::Key_Tab);
+        QTRY_VERIFY(close->hasFocus());
+        QTest::keyClick(close, Qt::Key_Backtab);
+        QTRY_VERIFY(seg2->hasFocus());
+        QTest::keyClick(seg2, Qt::Key_Backtab);
+        QTRY_VERIFY(close->hasFocus());
+        QTest::keyClick(close, Qt::Key_Tab);
+        QTRY_VERIFY(seg2->hasFocus());
+
+        QTest::keyClick(seg2, Qt::Key_Right);
+        QCOMPARE(view.resolution(), 5);
+        QCOMPARE(current->text(), QStringLiteral("5"));
+        QTRY_VERIFY(seg5->hasFocus());
+        QVERIFY(seg5->isChecked());
+        QVERIFY(!seg2->isChecked());
+        QVERIFY(hasFocusRing(seg5));
+
+        QTest::keyClick(seg5, Qt::Key_Left);
+        QCOMPARE(view.resolution(), 2);
+        QTRY_VERIFY(seg2->hasFocus());
+        QTest::keyClick(seg2, Qt::Key_Left);
+        QCOMPARE(view.resolution(), 10);
+        QTRY_VERIFY(seg10->hasFocus());
+        QTest::keyClick(seg10, Qt::Key_Right);
+        QCOMPARE(view.resolution(), 2);
+        QTRY_VERIFY(seg2->hasFocus());
+        QTest::keyClick(seg2, Qt::Key_End);
+        QCOMPARE(view.resolution(), 10);
+        QTRY_VERIFY(seg10->hasFocus());
+        QTest::keyClick(seg10, Qt::Key_Home);
+        QCOMPARE(view.resolution(), 2);
+        QTRY_VERIFY(seg2->hasFocus());
+        QTest::keyClick(seg2, Qt::Key_Down);
+        QCOMPARE(view.resolution(), 2);
+        QTRY_VERIFY(seg2->hasFocus());
+
+        view.setResolution(2);
+        seg5->setFocus(Qt::OtherFocusReason);
+        QTRY_VERIFY(seg5->hasFocus());
+        QVERIFY(!seg5->isChecked());
+        QTest::keyClick(seg5, Qt::Key_Space);
+        QCOMPARE(view.resolution(), 5);
+        QVERIFY(seg5->isChecked());
+        QCOMPARE(current->text(), QStringLiteral("5"));
+        QTRY_VERIFY(seg5->hasFocus());
+        seg10->setFocus(Qt::OtherFocusReason);
+        QTRY_VERIFY(seg10->hasFocus());
+        QTest::keyClick(seg10, Qt::Key_Return);
+        QCOMPARE(view.resolution(), 10);
+        QVERIFY(seg10->isChecked());
+        QTest::keyClick(seg10, Qt::Key_Enter);
+        QCOMPARE(view.resolution(), 10);
+        QVERIFY(popup->isVisible());
+
+        QTest::keyClick(seg10, Qt::Key_Escape);
+        QVERIFY(!popup->isVisible());
+        QCOMPARE(view.resolution(), 10);
+        QTRY_VERIFY(view.hasFocus());
+
+        QTest::mouseClick(&view, Qt::RightButton, {}, {550, 100});
+        QVERIFY(popup->isVisible());
+        QCOMPARE(current->text(), QStringLiteral("10"));
+        QVERIFY(seg10->isChecked());
+        QTest::mouseClick(close, Qt::LeftButton);
+        QVERIFY(!popup->isVisible());
+        QCOMPARE(view.resolution(), 10);
+
+        QTest::mouseClick(&view, Qt::RightButton, {}, {550, 100});
+        QVERIFY(popup->isVisible());
+        QTest::mouseClick(&view, Qt::LeftButton, {}, {10, 10});
+        QVERIFY(!popup->isVisible());
+        QCOMPARE(view.resolution(), 10);
+
+        view.setResolution(1);
+        QTest::mouseClick(&view, Qt::RightButton, {}, {550, 100});
+        QVERIFY(popup->isVisible());
+        QCOMPARE(current->text(), QString::fromUtf8("1 (alapértelmezés)"));
+        QVERIFY(!seg2->isChecked() && !seg5->isChecked() && !seg10->isChecked());
+        close->setFocus(Qt::TabFocusReason);
+        QTRY_VERIFY(close->hasFocus());
+        QTest::keyClick(close, Qt::Key_Tab);
+        QTRY_VERIFY(seg2->hasFocus());
+        QTest::keyClick(seg2, Qt::Key_Home);
+        QCOMPARE(view.resolution(), 2);
+        QVERIFY(seg2->isChecked());
+        QCOMPARE(current->text(), QStringLiteral("2"));
+        QTest::keyClick(seg2, Qt::Key_Right);
+        QCOMPARE(view.resolution(), 5);
+        QVERIFY(seg5->isChecked());
+        QCOMPARE(current->text(), QStringLiteral("5"));
+        QTest::keyClick(seg5, Qt::Key_Escape);
+        QVERIFY(!popup->isVisible());
+        QCOMPARE(view.resolution(), 5);
+    }
+
+    void resolutionPopupSessionRetentionAndConfig()
+    {
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        const QString configPath = directory.filePath("config.toml");
+        QByteArray configured("resolution = 5\nframe_handling = \"drop\"\n");
+        {
+            QFile config(configPath);
+            QVERIFY(config.open(QIODevice::WriteOnly | QIODevice::Truncate));
+            QCOMPARE(config.write(configured), configured.size());
+        }
+        QCOMPARE(readResolution(configPath), 5);
+
+        SpaceView view;
+        view.resize(640, 480);
+        EmissionClock clock(view, FrameHandling::Drop);
+        QObject::connect(&clock, &EmissionClock::phaseChanged, &view, &SpaceView::setPhase);
+        RunControls controls(view, clock);
+        view.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&view));
+        view.setResolution(readResolution(configPath));
+        QCOMPARE(view.resolution(), 5);
+        auto *popup = view.findChild<QWidget *>("resolution-popup");
+        auto *current = view.findChild<QLabel *>("resolution-current");
+        auto *play = controls.findChild<QToolButton *>("play");
+        auto *stop = controls.findChild<QToolButton *>("stop");
+        QVERIFY(popup && current && play && stop);
+
+        const auto openAt = [&] { QTest::mouseClick(&view, Qt::RightButton, {}, {560, 100}); };
+
+        openAt();
+        QVERIFY(popup->isVisible());
+        QCOMPARE(current->text(), QStringLiteral("5"));
+        QTest::mouseClick(resolutionSegment(popup, 10), Qt::LeftButton);
+        QCOMPARE(view.resolution(), 10);
+        QVERIFY(popup->isVisible());
+        {
+            QFile config(configPath);
+            QVERIFY(config.open(QIODevice::ReadOnly));
+            QCOMPARE(config.readAll(), configured);
+        }
+        QCOMPARE(readResolution(configPath), 5);
+        SpaceView fresh;
+        fresh.setResolution(readResolution(configPath));
+        QCOMPARE(fresh.resolution(), 5);
+        auto *freshPopup = fresh.findChild<QWidget *>("resolution-popup");
+        auto *freshCurrent = fresh.findChild<QLabel *>("resolution-current");
+        QVERIFY(freshPopup && freshCurrent);
+        QCOMPARE(freshCurrent->text(), QStringLiteral("5"));
+        QVERIFY(resolutionSegment(freshPopup, 5)->isChecked());
+
+        // Control-bar clicks close the popup while retaining the selected level.
+        QTest::mouseClick(play, Qt::LeftButton);
+        QCOMPARE(clock.phase(), RunPhase::Running);
+        QVERIFY(!popup->isVisible());
+        QCOMPARE(view.resolution(), 10);
+        QCOMPARE(view.simulationFrame(), qint64(0));
+
+        openAt();
+        QVERIFY(popup->isVisible());
+        QTest::mouseClick(resolutionSegment(popup, 5), Qt::LeftButton);
+        QCOMPARE(view.resolution(), 5);
+        QVERIFY(popup->isVisible());
+        QTest::mouseClick(play, Qt::LeftButton);
+        QCOMPARE(clock.phase(), RunPhase::Paused);
+        QVERIFY(!popup->isVisible());
+        QCOMPARE(view.resolution(), 5);
+
+        openAt();
+        QVERIFY(popup->isVisible());
+        QTest::mouseClick(resolutionSegment(popup, 2), Qt::LeftButton);
+        QCOMPARE(view.resolution(), 2);
+        QTest::mouseClick(play, Qt::LeftButton);
+        QCOMPARE(clock.phase(), RunPhase::Running);
+        QVERIFY(!popup->isVisible());
+        QCOMPARE(view.resolution(), 2);
+
+        openAt();
+        QVERIFY(popup->isVisible());
+        QTest::mouseClick(resolutionSegment(popup, 10), Qt::LeftButton);
+        QCOMPARE(view.resolution(), 10);
+        QTest::mouseClick(stop, Qt::LeftButton);
+        QCOMPARE(clock.phase(), RunPhase::Stopped);
+        QVERIFY(!popup->isVisible());
+        QCOMPARE(view.resolution(), 10);
+        QCOMPARE(view.simulationFrame(), qint64(0));
+        QVERIFY(!view.previewCircles().isEmpty());
+
+        // The automatic held endpoint leaves an open popup open and active.
+        view.setPhase(RunPhase::Running);
+        view.setSimulationFrame(590);
+        openAt();
+        QVERIFY(popup->isVisible());
+        view.setSimulationFrame(600);
+        view.setPhase(RunPhase::Held);
+        QVERIFY(popup->isVisible());
+        const QPoint heldPosition = popup->pos();
+        QTest::mouseClick(resolutionSegment(popup, 5), Qt::LeftButton);
+        QCOMPARE(view.resolution(), 5);
+        QCOMPARE(view.phase(), RunPhase::Held);
+        QCOMPARE(view.simulationFrame(), qint64(600));
+        QVERIFY(view.previewCircles().isEmpty());
+        QVERIFY(popup->isVisible());
+        QCOMPARE(popup->pos(), heldPosition);
+
+        // A new run and Stop close the popup and retain the session level.
+        view.setPhase(RunPhase::Running);
+        QVERIFY(!popup->isVisible());
+        QCOMPARE(view.resolution(), 5);
+        view.setPhase(RunPhase::Held);
+        view.setSimulationFrame(600);
+        openAt();
+        QVERIFY(popup->isVisible());
+        QTest::mouseClick(resolutionSegment(popup, 2), Qt::LeftButton);
+        QCOMPARE(view.resolution(), 2);
+        view.setPhase(RunPhase::Stopped);
+        QVERIFY(!popup->isVisible());
+        QCOMPARE(view.resolution(), 2);
+        openAt();
+        QVERIFY(popup->isVisible());
+        QCOMPARE(current->text(), QStringLiteral("2"));
+        QVERIFY(resolutionSegment(popup, 2)->isChecked());
+        QTest::keyClick(popup, Qt::Key_Escape);
+        QVERIFY(!popup->isVisible());
+        QCOMPARE(view.resolution(), 2);
+
+        // A new run closes the resolution popup even without phaseChanged wiring.
+        SpaceView runView;
+        runView.resize(640, 480);
+        EmissionClock runClock(runView, FrameHandling::Drop);
+        runView.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&runView));
+        runView.setResolution(2);
+        auto *runPopup = runView.findChild<QWidget *>("resolution-popup");
+        QVERIFY(runPopup);
+        QTest::mouseClick(&runView, Qt::RightButton, {}, {560, 100});
+        QVERIFY(runPopup->isVisible());
+        runClock.toggle();
+        QCOMPARE(runClock.phase(), RunPhase::Running);
+        QVERIFY(!runPopup->isVisible());
+        QCOMPARE(runView.resolution(), 2);
+        runClock.stop();
+    }
+
+    void resolutionPopupCoexistence()
+    {
+        SpaceView view;
+        view.resize(700, 520);
+        view.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&view));
+        view.setResolution(2);
+        const QPoint sourcePoint = projectLogical(view, QVector3D()).toPoint();
+        auto *source = view.findChild<QWidget *>("source-popup");
+        auto *resolution = view.findChild<QWidget *>("resolution-popup");
+        auto *field = view.findChild<QLineEdit *>("av-field");
+        auto *sourceClose = view.findChild<QToolButton *>("source-close");
+        auto *resolutionClose = view.findChild<QToolButton *>("resolution-close");
+        QVERIFY(source && resolution && field && sourceClose && resolutionClose);
+
+        QTest::mouseClick(&view, Qt::LeftButton, {}, sourcePoint);
+        QVERIFY(source->isVisible());
+        QVERIFY(!resolution->isVisible());
+        const QPoint sourceOpened = source->pos();
+        const QString sourceInitialField = field->text();
+
+        QTest::mouseClick(&view, Qt::RightButton, {}, {620, 460});
+        QVERIFY(resolution->isVisible());
+        QVERIFY(source->isVisible());
+        QCOMPARE(source->pos(), sourceOpened);
+        QCOMPARE(field->text(), sourceInitialField);
+        const QPoint resolutionOpened = resolution->pos();
+
+        QTest::mouseClick(resolutionSegment(resolution, 5), Qt::LeftButton);
+        QCOMPARE(view.resolution(), 5);
+        QVERIFY(source->isVisible());
+        QCOMPARE(source->pos(), sourceOpened);
+        QCOMPARE(view.av(), 0.0);
+        QCOMPARE(view.chosenColorIndex(), 0);
+        QVERIFY(resolution->isVisible());
+        QCOMPARE(resolution->pos(), resolutionOpened);
+
+        QTest::mouseClick(colorSwatch(source, 6), Qt::LeftButton);
+        QCOMPARE(view.chosenColorIndex(), 6);
+        QCOMPARE(view.resolution(), 5);
+        QVERIFY(resolution->isVisible());
+        QCOMPARE(resolution->pos(), resolutionOpened);
+        QVERIFY(source->isVisible());
+        QCOMPARE(source->pos(), sourceOpened);
+
+        // Tab continues across both open popups in z-order with each popup's own order.
+        field->setFocus(Qt::TabFocusReason);
+        QTRY_VERIFY(field->hasFocus());
+        QTest::keyClick(field, Qt::Key_Tab);
+        QTRY_VERIFY(resolutionClose->hasFocus());
+        auto *resSeg5 = resolutionSegment(resolution, 5);
+        auto *resSeg2 = resolutionSegment(resolution, 2);
+        QVERIFY(resSeg5 && resSeg2);
+        QTest::keyClick(resolutionClose, Qt::Key_Tab);
+        QTRY_VERIFY(resSeg5->hasFocus());
+        QTest::keyClick(resSeg5, Qt::Key_Tab);
+        QTRY_VERIFY(sourceClose->hasFocus());
+
+        field->setFocus(Qt::OtherFocusReason);
+        field->setText("1.5");
+        QTRY_VERIFY(field->hasFocus());
+        QTest::mouseClick(&view, Qt::RightButton, {}, {620, 460});
+        QVERIFY(field->hasFocus());
+        QVERIFY(resolution->isVisible());
+        QCOMPARE(resolution->pos(), resolutionOpened);
+        QCOMPARE(view.av(), 0.0);
+        field->setText("0.75");
+
+        // Escape in the focused source popup closes only the source popup.
+        QTest::keyClick(field, Qt::Key_Escape);
+        QVERIFY(!source->isVisible());
+        QVERIFY(resolution->isVisible());
+        QCOMPARE(view.resolution(), 5);
+        QCOMPARE(view.av(), 0.0);
+        QTRY_VERIFY(resolutionClose->hasFocus());
+        QTest::mouseClick(&view, Qt::LeftButton, {}, sourcePoint);
+        QVERIFY(source->isVisible());
+        QCOMPARE(field->text(), QStringLiteral("0"));
+        QCOMPARE(view.resolution(), 5);
+        QVERIFY(field->hasFocus() || resolutionClose->hasFocus() || sourceClose->hasFocus() ||
+                QApplication::focusWidget() == source);
+
+        // Right-click on the source-preview field opens no context menu and changes nothing.
+        field->setFocus(Qt::OtherFocusReason);
+        QTRY_VERIFY(field->hasFocus());
+        QTest::mouseClick(field, Qt::RightButton);
+        QVERIFY(QApplication::activePopupWidget() == nullptr);
+        QContextMenuEvent contextMenu(QContextMenuEvent::Mouse, QPoint(5, 5),
+                                      field->mapToGlobal(QPoint(5, 5)));
+        QApplication::sendEvent(field, &contextMenu);
+        QVERIFY(QApplication::activePopupWidget() == nullptr);
+        QCOMPARE(field->text(), QStringLiteral("0"));
+        QCOMPARE(view.av(), 0.0);
+        QVERIFY(source->isVisible() && resolution->isVisible());
+
+        // Escape in the focused resolution popup closes only the resolution popup.
+        auto *seg2 = resolutionSegment(resolution, 2);
+        QVERIFY(seg2);
+        seg2->setFocus(Qt::OtherFocusReason);
+        QTRY_VERIFY(seg2->hasFocus());
+        QTest::keyClick(seg2, Qt::Key_Escape);
+        QVERIFY(!resolution->isVisible());
+        QVERIFY(source->isVisible());
+        QCOMPARE(view.resolution(), 5);
+        QTRY_VERIFY(sourceClose->hasFocus());
+
+        // Clicking the visible source hit target keeps the resolution popup open
+        // and raises the source popup to the top.
+        QTest::mouseClick(&view, Qt::RightButton, {}, {620, 460});
+        QVERIFY(resolution->isVisible());
+        const QPoint resolutionSecond = resolution->pos();
+        QTest::mouseClick(&view, Qt::LeftButton, {}, sourcePoint);
+        QVERIFY(source->isVisible());
+        QVERIFY(resolution->isVisible());
+        QCOMPARE(resolution->pos(), resolutionSecond);
+        QCOMPARE(view.resolution(), 5);
+
+        // Escape with no popup focus closes the last-interacted popup first (the raised source).
+        view.setFocus(Qt::OtherFocusReason);
+        QTRY_VERIFY(view.hasFocus());
+        QTest::keyClick(&view, Qt::Key_Escape);
+        QVERIFY(!source->isVisible());
+        QVERIFY(resolution->isVisible());
+        QTest::keyClick(&view, Qt::Key_Escape);
+        QVERIFY(!resolution->isVisible());
+        QCOMPARE(view.resolution(), 5);
+        QTRY_VERIFY(view.hasFocus());
+
+        // Clicking inside one popup never counts as an outside click for the other,
+        // and raising works when the panels overlap.
+        QTest::mouseClick(&view, Qt::LeftButton, {}, sourcePoint);
+        QTest::mouseClick(&view, Qt::RightButton, {}, {620, 460});
+        QVERIFY(source->isVisible() && resolution->isVisible());
+        source->move(200, 100);
+        resolution->move(300, 200);
+        QCoreApplication::processEvents();
+        const QPoint overlap(350, 230);
+        const auto within = [](QWidget *child, QWidget *popup) {
+            return child && (child == popup || popup->isAncestorOf(child));
+        };
+        QVERIFY(within(QApplication::widgetAt(view.mapToGlobal(overlap)), resolution));
+        QTest::mouseClick(source, Qt::LeftButton, {}, {10, 20});
+        QVERIFY(source->isVisible() && resolution->isVisible());
+        QVERIFY(within(QApplication::widgetAt(view.mapToGlobal(overlap)), source));
+        QTest::mouseClick(resolution, Qt::LeftButton, {}, {235, 130});
+        QVERIFY(source->isVisible() && resolution->isVisible());
+        QVERIFY(within(QApplication::widgetAt(view.mapToGlobal(overlap)), resolution));
+
+        QTest::mouseClick(resolutionClose, Qt::LeftButton);
+        QVERIFY(!resolution->isVisible());
+        QVERIFY(source->isVisible());
+        QCOMPARE(view.resolution(), 5);
+        QTest::mouseClick(&view, Qt::RightButton, {}, {620, 460});
+        QVERIFY(resolution->isVisible());
+        QTest::mouseClick(sourceClose, Qt::LeftButton);
+        QVERIFY(!source->isVisible());
+        QVERIFY(resolution->isVisible());
+        QCOMPARE(view.resolution(), 5);
+
+        // Outside click closes both without swallowing the orbit gesture.
+        QTest::mouseClick(&view, Qt::LeftButton, {}, sourcePoint);
+        QVERIFY(source->isVisible() && resolution->isVisible());
+        const auto beforeOrbit = *view.frame();
+        QTest::mousePress(&view, Qt::LeftButton, {}, {20, 20});
+        QVERIFY(!source->isVisible() && !resolution->isVisible());
+        QTest::mouseMove(&view, {90, 55});
+        QTest::mouseRelease(&view, Qt::LeftButton, {}, {90, 55});
+        QVERIFY(view.frame()->worldToView != beforeOrbit.worldToView);
+        QCOMPARE(view.resolution(), 5);
+    }
+
+    void resolutionPopupControlsAndMinimumView()
+    {
+        for (bool fromLarger : {false, true}) {
+            SpaceView view;
+            view.setMinimumSize(SpaceView::minimumPreviewViewSize());
+            view.resize(fromLarger ? QSize(640, 600) : QSize(1, 1));
+            EmissionClock clock(view, FrameHandling::Drop);
+            QObject::connect(&clock, &EmissionClock::phaseChanged, &view, &SpaceView::setPhase);
+            RunControls controls(view, clock);
+            view.show();
+            QVERIFY(QTest::qWaitForWindowExposed(&view));
+            const QSize viewSize = fromLarger ? QSize(640, 600) : SpaceView::minimumPreviewViewSize();
+            if (fromLarger) {
+                view.resize(viewSize);
+                QCoreApplication::processEvents();
+            } else {
+                QCOMPARE(view.size(), viewSize);
+            }
+            view.setResolution(2);
+            auto *resolution = view.findChild<QWidget *>("resolution-popup");
+            auto *source = view.findChild<QWidget *>("source-popup");
+            auto *play = controls.findChild<QToolButton *>("play");
+            auto *stop = controls.findChild<QToolButton *>("stop");
+            QVERIFY(resolution && source && play && stop);
+
+            const QPoint anchor = fromLarger ? QPoint(600, 520) : QPoint(view.width() / 2, 300);
+            QTest::mouseClick(&view, Qt::RightButton, {}, anchor);
+            QVERIFY(resolution->isVisible());
+            if (fromLarger) {
+                view.resize(SpaceView::minimumPreviewViewSize());
+                QCoreApplication::processEvents();
+            }
+            QCOMPARE(view.size(), SpaceView::minimumPreviewViewSize());
+            QVERIFY(view.rect().adjusted(8, 8, -8, -8).contains(resolution->geometry()));
+            QVERIFY(!resolution->geometry().intersects(controls.geometry()));
+            for (auto *button : {play, stop}) {
+                QCOMPARE(QApplication::widgetAt(button->mapToGlobal(button->rect().center())),
+                         static_cast<QWidget *>(button));
+            }
+            const QPoint sourcePoint(view.width() / 2, view.height() / 2);
+            QCOMPARE(QApplication::widgetAt(view.mapToGlobal(sourcePoint)), static_cast<QWidget *>(&view));
+
+            const QPoint opened = resolution->pos();
+            QTest::mouseClick(play, Qt::RightButton);
+            QVERIFY(resolution->isVisible());
+            QCOMPARE(resolution->pos(), opened);
+            QCOMPARE(view.resolution(), 2);
+            QTest::mouseClick(resolution, Qt::RightButton, {}, {10, 10});
+            QVERIFY(resolution->isVisible());
+            QCOMPARE(resolution->pos(), opened);
+
+            if (!fromLarger) {
+                QTest::mouseClick(play, Qt::LeftButton);
+                QCOMPARE(clock.phase(), RunPhase::Running);
+                QVERIFY(!resolution->isVisible());
+                QCOMPARE(view.resolution(), 2);
+                clock.stop();
+            }
+
+            // Source popup remains independent and resolution opens clear of both.
+            QTest::mouseClick(&view, Qt::LeftButton, {}, sourcePoint);
+            QVERIFY(source->isVisible());
+            const QPoint sourceOpened = source->pos();
+            QTest::mouseClick(&view, Qt::RightButton, {}, {view.width() / 2, 300});
+            QVERIFY(resolution->isVisible());
+            QCOMPARE(source->pos(), sourceOpened);
+            QVERIFY(view.rect().adjusted(8, 8, -8, -8).contains(resolution->geometry()));
+            QVERIFY(!resolution->geometry().intersects(controls.geometry()));
+            QVERIFY(!resolution->geometry().intersects(source->geometry()));
+            QTest::mouseClick(play, Qt::LeftButton);
+            QVERIFY(!source->isVisible() && !resolution->isVisible());
+            QCOMPARE(clock.phase(), RunPhase::Running);
+            clock.stop();
+        }
+    }
+
+    void resolutionPopupColorIndependence()
+    {
+        SpaceView view;
+        view.resize(700, 520);
+        view.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&view));
+        view.setAlternatingEnabled(true);
+        view.setSimulationFrame(90); // complementary phase
+        view.setChosenColorIndex(1);
+        view.setResolution(2);
+        QTest::mouseClick(&view, Qt::RightButton, {}, {620, 460});
+        auto *popup = view.findChild<QWidget *>("resolution-popup");
+        auto *current = view.findChild<QLabel *>("resolution-current");
+        QVERIFY(popup && current && popup->isVisible());
+        const QColor phaseColor = view.jelenpontColor();
+        QCOMPARE(phaseColor, view.complementaryColor());
+        const QImage chrome = popup->grab().toImage();
+
+        const auto popupColor = [&](const QPoint &logical) {
+            const QImage image = popup->grab().toImage();
+            const double scale = image.devicePixelRatio();
+            return image.pixelColor(qRound(logical.x() * scale), qRound(logical.y() * scale));
+        };
+        QCOMPARE(popupColor({20, 128}), QColor(0x17, 0x1D, 0x2D));
+        QCOMPARE(popupColor({167, 86}), QColor(0x0B, 0x11, 0x20));
+
+        for (int colorIndex : {0, 4, 6, 9}) {
+            view.setChosenColorIndex(colorIndex);
+            QCOMPARE(view.resolution(), 2);
+            QCOMPARE(view.jelenpontColor(), view.complementaryColor());
+            QCOMPARE(view.jelenpontColor(), Colors::complementaryColor(colorIndex));
+            QCOMPARE(popup->grab().toImage(), chrome);
+            QCOMPARE(current->text(), QStringLiteral("2"));
+            QVERIFY(popup->isVisible());
+        }
+
+        QTest::mouseClick(resolutionSegment(popup, 5), Qt::LeftButton);
+        QCOMPARE(view.resolution(), 5);
+        QCOMPARE(view.jelenpontColor(), Colors::complementaryColor(9));
+        QCOMPARE(view.chosenColor(), Colors::chosenColor(9));
+        QCOMPARE(popup->grab().toImage().pixelColor(qRound(20 * popup->devicePixelRatioF()),
+                                                    qRound(128 * popup->devicePixelRatioF())),
+                 QColor(0x17, 0x1D, 0x2D));
     }
 
     void sourcePopup()

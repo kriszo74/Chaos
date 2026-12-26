@@ -243,7 +243,10 @@ EmissionClock::EmissionClock(SpaceView &view, FrameHandling handling)
             schedule();
         }
     });
-    QObject::connect(this, &EmissionClock::runStarted, &view, [&view] { view.closeSourcePopup(); });
+    QObject::connect(this, &EmissionClock::runStarted, &view, [&view] {
+        view.closeSourcePopup();
+        view.closeResolutionPopup();
+    });
 
     if (handling == FrameHandling::Slowdown) {
         // Wait for frame zero too. Extra paints while waiting cannot restart the timer.
