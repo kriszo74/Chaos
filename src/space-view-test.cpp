@@ -440,6 +440,193 @@ void checkHeldGeometry(double av)
 {
     checkHeldGeometry(av, 1);
 }
+
+QColor grabbedColorAt(SpaceView &view, const QPointF &logical)
+{
+    const double scale = view.devicePixelRatioF();
+    const QPoint pixel(qRound(logical.x() * scale), qRound(logical.y() * scale));
+    const int margin = std::max(2, int(std::ceil(4.0 / scale)));
+    const QRect region = QRect(qFloor(logical.x()) - margin, qFloor(logical.y()) - margin,
+                               2 * margin + 1, 2 * margin + 1)
+                             .intersected(view.rect());
+    const QImage image = view.grab(region).toImage();
+    const int localX = pixel.x() - qRound(region.left() * scale);
+    const int localY = pixel.y() - qRound(region.top() * scale);
+    if (!image.rect().contains(QPoint(localX, localY)))
+        return {};
+    return image.pixelColor(localX, localY);
+}
+
+QColor sampleImageBilinear(const QImage &image, const QPointF &point)
+{
+    // Pixel index i has its center at physical coordinate i + 0.5.
+    const double x = std::clamp(point.x() - 0.5, 0.0, double(image.width() - 1));
+    const double y = std::clamp(point.y() - 0.5, 0.0, double(image.height() - 1));
+    const int x0 = int(std::floor(x));
+    const int y0 = int(std::floor(y));
+    const int x1 = std::min(x0 + 1, image.width() - 1);
+    const int y1 = std::min(y0 + 1, image.height() - 1);
+    const double fx = x - x0;
+    const double fy = y - y0;
+    const QColor c00 = image.pixelColor(x0, y0);
+    const QColor c10 = image.pixelColor(x1, y0);
+    const QColor c01 = image.pixelColor(x0, y1);
+    const QColor c11 = image.pixelColor(x1, y1);
+    const auto blend = [&](int a00, int a10, int a01, int a11) {
+        const double top = a00 * (1.0 - fx) + a10 * fx;
+        const double bottom = a01 * (1.0 - fx) + a11 * fx;
+        return qRound(top * (1.0 - fy) + bottom * fy);
+    };
+    return QColor(blend(c00.red(), c10.red(), c01.red(), c11.red()),
+                  blend(c00.green(), c10.green(), c01.green(), c11.green()),
+                  blend(c00.blue(), c10.blue(), c01.blue(), c11.blue()));
+}
+
+bool shellShadeFactor(const QColor &pixel, const QColor &background, const QColor &color,
+                      double *factorOut = nullptr, double *residualOut = nullptr)
+{
+    const int pixelChannels[3]{pixel.red(), pixel.green(), pixel.blue()};
+    const int backgroundChannels[3]{background.red(), background.green(), background.blue()};
+    const int colorChannels[3]{color.red(), color.green(), color.blue()};
+    double dot = 0.0;
+    double norm = 0.0;
+    for (int channel = 0; channel < 3; ++channel) {
+        const double delta = double(colorChannels[channel] - backgroundChannels[channel]);
+        dot += delta * double(pixelChannels[channel] - backgroundChannels[channel]);
+        norm += delta * delta;
+    }
+    if (norm < 100.0)
+        return false;
+    const double factor = dot / norm;
+    double residual = 0.0;
+    for (int channel = 0; channel < 3; ++channel) {
+        const double predicted = backgroundChannels[channel] +
+                                 factor * double(colorChannels[channel] - backgroundChannels[channel]);
+        residual = std::max(residual, std::abs(double(pixelChannels[channel]) - predicted));
+    }
+    if (factorOut)
+        *factorOut = factor;
+    if (residualOut)
+        *residualOut = residual;
+    return true;
+}
+
+void checkRadialShellParity(const QImage &pairedImage, const QImage &chosenImage,
+                            const QPointF &center, double expectedRadius, const QColor &background,
+                            const QColor &pairedColor, const QColor &chosenColor)
+{
+    QCOMPARE(pairedImage.size(), chosenImage.size());
+    constexpr int rayCount = 24;
+    double minPairedFactor = 1.0;
+    double maxPairedFactor = 0.0;
+    for (int ray = 0; ray < rayCount; ++ray) {
+        const double angle = 2.0 * std::acos(-1.0) * ray / rayCount;
+        const QPointF direction(std::cos(angle), std::sin(angle));
+        const auto sampleRay = [&](const QImage &image, double radius) {
+            return sampleImageBilinear(image, center + direction * radius);
+        };
+        const auto extentOf = [&](const QImage &image) {
+            for (double radius = expectedRadius + 4.0; radius >= 0.0; radius -= 0.25) {
+                if (colorDistance(sampleRay(image, radius), background) > 3)
+                    return radius;
+            }
+            return -1.0;
+        };
+
+        const double pairedExtent = extentOf(pairedImage);
+        const double chosenExtent = extentOf(chosenImage);
+        QVERIFY2(pairedExtent >= 0.0,
+                 qPrintable(QStringLiteral("no paired extent along ray %1").arg(ray)));
+        QVERIFY2(std::abs(pairedExtent - expectedRadius) <= 1.5,
+                 qPrintable(QStringLiteral("paired extent %1 expected %2 ray %3")
+                                .arg(pairedExtent)
+                                .arg(expectedRadius)
+                                .arg(ray)));
+        QVERIFY2(std::abs(chosenExtent - expectedRadius) <= 1.5,
+                 qPrintable(QStringLiteral("chosen extent %1 expected %2 ray %3")
+                                .arg(chosenExtent)
+                                .arg(expectedRadius)
+                                .arg(ray)));
+        QVERIFY2(std::abs(pairedExtent - chosenExtent) <= 1.0,
+                 qPrintable(QStringLiteral("extent mismatch %1 vs %2 ray %3")
+                                .arg(pairedExtent)
+                                .arg(chosenExtent)
+                                .arg(ray)));
+
+        for (double radius = 0.0; radius <= expectedRadius - 1.0 + 1e-9; radius += 0.5) {
+            const QColor pairedPixel = sampleRay(pairedImage, radius);
+            const QColor chosenPixel = sampleRay(chosenImage, radius);
+            double pairedFactor = 0.0;
+            double chosenFactor = 0.0;
+            double pairedResidual = 0.0;
+            double chosenResidual = 0.0;
+            QVERIFY2(shellShadeFactor(pairedPixel, background, pairedColor, &pairedFactor,
+                                      &pairedResidual) &&
+                         pairedResidual <= 2.5,
+                     qPrintable(QStringLiteral("paired shading residual %1 ray %2 r %3")
+                                    .arg(pairedResidual)
+                                    .arg(ray)
+                                    .arg(radius)));
+            QVERIFY2(shellShadeFactor(chosenPixel, background, chosenColor, &chosenFactor,
+                                      &chosenResidual) &&
+                         chosenResidual <= 2.5,
+                     qPrintable(QStringLiteral("chosen shading residual %1 ray %2 r %3")
+                                    .arg(chosenResidual)
+                                    .arg(ray)
+                                    .arg(radius)));
+            QVERIFY(pairedFactor > 0.0 && pairedFactor < 0.25);
+            QVERIFY(chosenFactor > 0.0 && chosenFactor < 0.25);
+            if (radius <= expectedRadius - 2.0) {
+                QVERIFY(pairedFactor > 0.05);
+                QVERIFY(chosenFactor > 0.05);
+            }
+            QVERIFY2(std::abs(pairedFactor - chosenFactor) <= 0.012,
+                     qPrintable(QStringLiteral("factor mismatch %1 vs %2 ray %3 r %4")
+                                    .arg(pairedFactor)
+                                    .arg(chosenFactor)
+                                    .arg(ray)
+                                    .arg(radius)));
+            minPairedFactor = std::min(minPairedFactor, pairedFactor);
+            maxPairedFactor = std::max(maxPairedFactor, pairedFactor);
+        }
+
+        for (double radius = std::max(0.0, expectedRadius - 1.0);
+             radius <= expectedRadius + 0.5 + 1e-9; radius += 0.25) {
+            const QColor pairedPixel = sampleRay(pairedImage, radius);
+            const QColor chosenPixel = sampleRay(chosenImage, radius);
+            if (colorDistance(pairedPixel, background) <= 3 ||
+                colorDistance(chosenPixel, background) <= 3)
+                continue;
+            double pairedFactor = 0.0;
+            double chosenFactor = 0.0;
+            double pairedResidual = 0.0;
+            double chosenResidual = 0.0;
+            QVERIFY2(shellShadeFactor(pairedPixel, background, pairedColor, &pairedFactor,
+                                      &pairedResidual) &&
+                         pairedResidual <= 3.0,
+                     qPrintable(QStringLiteral("edge paired residual %1 ray %2 r %3")
+                                    .arg(pairedResidual)
+                                    .arg(ray)
+                                    .arg(radius)));
+            QVERIFY2(shellShadeFactor(chosenPixel, background, chosenColor, &chosenFactor,
+                                      &chosenResidual) &&
+                         chosenResidual <= 3.0,
+                     qPrintable(QStringLiteral("edge chosen residual %1 ray %2 r %3")
+                                    .arg(chosenResidual)
+                                    .arg(ray)
+                                    .arg(radius)));
+            QVERIFY2(std::abs(pairedFactor - chosenFactor) <= 0.03,
+                     qPrintable(QStringLiteral("edge factor mismatch %1 vs %2 ray %3 r %4")
+                                    .arg(pairedFactor)
+                                    .arg(chosenFactor)
+                                    .arg(ray)
+                                    .arg(radius)));
+        }
+    }
+    QVERIFY2(maxPairedFactor - minPairedFactor > 0.02,
+             qPrintable(QStringLiteral("diffuse shading range %1")
+                            .arg(maxPairedFactor - minPairedFactor)));
+}
 } // namespace
 
 class SpaceViewTest : public QObject
@@ -2231,9 +2418,11 @@ private slots:
             reference.setResolution(level);
             reference.setAlternatingEnabled(alternating);
             reference.setSimulationFrame(frame);
+            reference.setPhase(frame == finalFrame ? RunPhase::Held : RunPhase::Running);
             return reference.grab().toImage();
         };
 
+        view.setPhase(RunPhase::Running);
         for (int level : {2, 5, 10}) {
             view.setResolution(level);
             view.setAlternatingEnabled(true);
@@ -2284,6 +2473,7 @@ private slots:
         for (int level : {1, 2, 5, 10}) {
             view.setResolution(level);
             view.setSimulationFrame(600);
+            view.setPhase(RunPhase::Held);
             view.setAlternatingEnabled(false);
             const QImage continuous = view.grab().toImage();
             const QImage referenceContinuous = referenceImage(level, false, 600);
@@ -2303,6 +2493,109 @@ private slots:
                 QVERIFY(alternating != continuous);
         }
         QCOMPARE(view.jelenpontColor(), view.chosenColor());
+
+        // Every omitted complementary interior is absent (background) with complementary
+        // display disabled and paired-colored with display enabled, sampled at its freshly
+        // emitted, exposed center. Shared integer boundaries render chosen when disabled
+        // and in the starting impulse's category color when enabled (REQ-21, REQ-50).
+        {
+            SpaceView isolated;
+            isolated.show();
+            QVERIFY(QTest::qWaitForWindowExposed(&isolated));
+            const double dpr = isolated.devicePixelRatioF();
+            constexpr int isolatedIndex = 1; // Sky blue chosen, Orange paired complementary
+            const QColor chosen = Colors::chosenColor(isolatedIndex);
+            const QColor paired = Colors::complementaryColor(isolatedIndex);
+            const double av = 2.0;
+            isolated.setChosenColorIndex(isolatedIndex);
+            isolated.setAv(av);
+            isolated.setAlternatingEnabled(true);
+            isolated.setPhase(RunPhase::Running);
+            const auto configureTarget = [&](int level, qint64 frame, const WaveGeometry &target) {
+                const double radiusPhysical = target.radius * 60.0;
+                const int physicalWidth =
+                    2 * (qCeil(std::abs(target.centerX) * 60.0) + qCeil(radiusPhysical) + 24);
+                const int physicalHeight =
+                    qMax(64, 2 * (qCeil(radiusPhysical) + 24));
+                isolated.resize(qCeil(physicalWidth / dpr), qCeil(physicalHeight / dpr));
+                QCoreApplication::processEvents();
+                isolated.setResolution(level);
+                isolated.setSimulationFrame(frame);
+                isolated.setPhase(RunPhase::Running);
+            };
+
+            for (int level : {2, 5, 10}) {
+                const int intervalFrames = framesPerSecond / level;
+                const int deltaFrames = (4 * intervalFrames) / 5;
+                for (int a = 1; a < 10; a += 2) {
+                    for (int j = 1; j < level; ++j) {
+                        const qint64 frame =
+                            qint64(a) * framesPerSecond + j * intervalFrames + deltaFrames;
+                        const auto geometry = simulationGeometry(frame, av, level);
+                        const auto &target = geometry.waves.back();
+                        QCOMPARE(target.emission, qint64(a) * level + j);
+                        QCOMPARE(target.resolution, level);
+                        configureTarget(level, frame, target);
+                        const QPointF center =
+                            projectLogical(isolated, QVector3D(float(target.centerX), 0.0f, 0.0f));
+                        const QColor background = isolated.frame()->background;
+                        isolated.setComplementaryDisplayEnabled(false);
+                        QCOMPARE(grabbedColorAt(isolated, center), background);
+                        isolated.setComplementaryDisplayEnabled(true);
+                        const QColor rendered = grabbedColorAt(isolated, center);
+                        QVERIFY2(shellColorMatches(rendered, background, paired),
+                                 qPrintable(QStringLiteral("level %1 frame %2 paired pixel (%3,%4,%5)")
+                                                .arg(level)
+                                                .arg(frame)
+                                                .arg(rendered.red())
+                                                .arg(rendered.green())
+                                                .arg(rendered.blue())));
+                        QVERIFY(!shellColorMatches(rendered, background, chosen));
+                    }
+                }
+            }
+
+            for (int level : {1, 2, 5, 10}) {
+                const int intervalFrames = framesPerSecond / level;
+                const int deltaFrames = (4 * intervalFrames) / 5;
+                for (int boundary = 0; boundary < 10; ++boundary) {
+                    const qint64 frame =
+                        qint64(boundary) * framesPerSecond + deltaFrames;
+                    const auto geometry = simulationGeometry(frame, av, level);
+                    const auto &target = geometry.waves.back();
+                    QCOMPARE(target.emission, qint64(boundary) * level);
+                    QCOMPARE(target.resolution, level);
+                    QVERIFY(near(target.emissionTime, double(boundary)));
+                    configureTarget(level, frame, target);
+                    const QPointF center =
+                        projectLogical(isolated, QVector3D(float(target.centerX), 0.0f, 0.0f));
+                    const QColor background = isolated.frame()->background;
+                    isolated.setComplementaryDisplayEnabled(false);
+                    const QColor disabledPixel = grabbedColorAt(isolated, center);
+                    QVERIFY2(shellColorMatches(disabledPixel, background, chosen),
+                             qPrintable(QStringLiteral("disabled boundary level %1 a %2 (%3,%4,%5)")
+                                            .arg(level)
+                                            .arg(boundary)
+                                            .arg(disabledPixel.red())
+                                            .arg(disabledPixel.green())
+                                            .arg(disabledPixel.blue())));
+                    QVERIFY(!shellColorMatches(disabledPixel, background, paired));
+
+                    isolated.setComplementaryDisplayEnabled(true);
+                    const QColor enabledPixel = grabbedColorAt(isolated, center);
+                    const QColor expected = boundary % 2 == 0 ? chosen : paired;
+                    const QColor opposite = boundary % 2 == 0 ? paired : chosen;
+                    QVERIFY2(shellColorMatches(enabledPixel, background, expected),
+                             qPrintable(QStringLiteral("enabled boundary level %1 a %2 (%3,%4,%5)")
+                                            .arg(level)
+                                            .arg(boundary)
+                                            .arg(enabledPixel.red())
+                                            .arg(enabledPixel.green())
+                                            .arg(enabledPixel.blue())));
+                    QVERIFY(!shellColorMatches(enabledPixel, background, opposite));
+                }
+            }
+        }
     }
 
     void complementaryDisplayImpulseRendering()
@@ -2445,6 +2738,7 @@ private slots:
             view.setAv(2.0);
             view.setAlternatingEnabled(true);
             view.setSimulationFrame(90); // t = 1.5
+            view.setPhase(RunPhase::Running);
             view.setComplementaryDisplayEnabled(true);
             const QImage pairedImage = view.grab().toImage();
             const QPointF center = projectLogical(view, QVector3D(2.0f, 0.0f, 0.0f));
@@ -2473,6 +2767,7 @@ private slots:
             view.setAv(3.0);
             view.setAlternatingEnabled(true);
             view.setSimulationFrame(105); // t = 1.75
+            view.setPhase(RunPhase::Running);
             view.setComplementaryDisplayEnabled(true);
             const QImage pairedImage = view.grab().toImage();
             const QPointF center = projectLogical(view, QVector3D(4.5f, 0.0f, 0.0f));
@@ -2508,6 +2803,7 @@ private slots:
             view.setAv(2.0);
             view.setAlternatingEnabled(true);
             view.setSimulationFrame(135); // t = 2.25
+            view.setPhase(RunPhase::Running);
             view.setComplementaryDisplayEnabled(true);
             const QImage enabledImage = view.grab().toImage();
             view.setComplementaryDisplayEnabled(false);
@@ -2537,6 +2833,7 @@ private slots:
             view.setAv(0.5);
             view.setAlternatingEnabled(true);
             view.setSimulationFrame(600);
+            view.setPhase(RunPhase::Held);
             for (int level : {1, 2, 5, 10}) {
                 view.setResolution(level);
                 view.setComplementaryDisplayEnabled(false);
@@ -2548,34 +2845,91 @@ private slots:
             }
         }
 
-        // Isolated complementary interior spheres at N = 5 and N = 10 keep the
-        // same opacity, geometry and shading as chosen-colored spheres (REQ-48).
-        for (int level : {5, 10}) {
-            SpaceView paired;
-            paired.resize(1500, 400);
-            paired.show();
-            QVERIFY(QTest::qWaitForWindowExposed(&paired));
-            const double dpr = paired.devicePixelRatioF();
-            const int zoomAngle = qRound(960.0 * std::log2(dpr));
-            if (zoomAngle != 0)
-                scroll(paired, {0, zoomAngle});
-            const int frame = level == 5 ? 78 : 72;
-            paired.setChosenColorIndex(chosenIndex);
-            paired.setAv(10.0);
-            paired.setResolution(level);
-            paired.setAlternatingEnabled(true);
-            paired.setComplementaryDisplayEnabled(true);
-            paired.setSimulationFrame(frame);
-            const QImage pairedImage = paired.grab().toImage();
-            paired.setAlternatingEnabled(false);
-            const QImage chosenImage = paired.grab().toImage();
-            const auto geometry = simulationGeometry(frame, 10.0, level);
-            const auto &newest = geometry.waves.back();
-            QVERIFY(newest.emission % qint64(level) != 0);
-            const QPointF sample =
-                projectLogical(paired, QVector3D(static_cast<float>(newest.centerX), 0.0f, 0.0f)) +
-                QPointF(0, -0.5 * newest.radius * 60.0);
-            verifyColorOnly(pairedImage, chosenImage, sample, dpr);
+        // Isolated paired shells across N = 1/2/5/10: densely verify silhouette
+        // extent within 1.5 physical pixels and tight opacity/lighting parity, plus
+        // rendered chosen and paired categories at the same positive-time frame.
+        struct IsolatedCase
+        {
+            int level;
+            qint64 frame;
+            double av;
+            int targetEmission;
+        };
+        const IsolatedCase isolatedCases[]{
+            {1, 84, 4.0, 1},    // shared boundary e = 1, impulse [1, 2] pair-colored
+            {2, 114, 4.0, 3},   // complementary interior e = 1.5
+            {5, 108, 6.0, 7},   // complementary interior e = 1.4
+            {10, 102, 12.0, 13}, // complementary interior e = 1.3
+        };
+        SpaceView shellView;
+        shellView.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&shellView));
+        const double dpr = shellView.devicePixelRatioF();
+        shellView.setChosenColorIndex(chosenIndex);
+        for (const IsolatedCase &item : isolatedCases) {
+            const auto geometry = simulationGeometry(item.frame, item.av, item.level);
+            QVERIFY(item.targetEmission >= 0 &&
+                    item.targetEmission < int(geometry.waves.size()));
+            const WaveGeometry &target =
+                geometry.waves[static_cast<std::size_t>(item.targetEmission)];
+            QCOMPARE(target.emission, qint64(item.targetEmission));
+            QCOMPARE(target.resolution, item.level);
+            const ImpulseRendering targetRendering =
+                impulseRendering(target, true, chosenIndex, true);
+            QVERIFY(targetRendering.rendered);
+            QCOMPARE(targetRendering.color, complementary);
+            const double expectedRadius = target.radius * 60.0;
+            const double physicalWidth =
+                2.0 * (qCeil(std::abs(target.centerX) * 60.0) + qCeil(expectedRadius) + 28.0);
+            const double physicalHeight = 2.0 * (qCeil(expectedRadius) + 28.0);
+            shellView.resize(qCeil(physicalWidth / dpr), qCeil(physicalHeight / dpr));
+            QCoreApplication::processEvents();
+            shellView.setResolution(item.level);
+            shellView.setAv(item.av);
+            shellView.setSimulationFrame(item.frame);
+            shellView.setPhase(RunPhase::Running);
+            shellView.setAlternatingEnabled(true);
+            shellView.setComplementaryDisplayEnabled(true);
+            const QPointF center =
+                projectLogical(shellView, QVector3D(float(target.centerX), 0.0f, 0.0f));
+            const double halfLogical = (expectedRadius + 12.0) / dpr;
+            const int left = qFloor(center.x() - halfLogical);
+            const int top = qFloor(center.y() - halfLogical);
+            const int right = qCeil(center.x() + halfLogical);
+            const int bottom = qCeil(center.y() + halfLogical);
+            const QRect region(left, top, right - left + 1, bottom - top + 1);
+            QVERIFY(shellView.rect().contains(region));
+            const QImage pairedImage = shellView.grab(region).toImage();
+            // Physical coordinates relative to the grabbed image's top-left origin;
+            // pixel centers sit at i + 0.5 in this coordinate system.
+            const QPointF localCenter((center.x() - region.left()) * dpr,
+                                      (center.y() - region.top()) * dpr);
+            shellView.setAlternatingEnabled(false);
+            const QImage chosenImage = shellView.grab(region).toImage();
+            const QColor viewBackground = shellView.frame()->background;
+            checkRadialShellParity(pairedImage, chosenImage, localCenter, expectedRadius,
+                                   viewBackground, complementary, chosen);
+            shellView.setAlternatingEnabled(true);
+
+            const double time = item.frame / double(framesPerSecond);
+            const QPointF outerPoint =
+                projectLogical(shellView, QVector3D(float(-time + 0.12), 0.0f, 0.0f));
+            const QColor outerPixel = grabbedColorAt(shellView, outerPoint);
+            QVERIFY2(shellColorMatches(outerPixel, viewBackground, chosen),
+                     qPrintable(QStringLiteral("level %1 outer chosen pixel (%2,%3,%4)")
+                                    .arg(item.level)
+                                    .arg(outerPixel.red())
+                                    .arg(outerPixel.green())
+                                    .arg(outerPixel.blue())));
+            QVERIFY(!shellColorMatches(outerPixel, viewBackground, complementary));
+            const QColor pairedCenterPixel = grabbedColorAt(shellView, center);
+            QVERIFY2(shellColorMatches(pairedCenterPixel, viewBackground, complementary),
+                     qPrintable(QStringLiteral("level %1 paired center pixel (%2,%3,%4)")
+                                    .arg(item.level)
+                                    .arg(pairedCenterPixel.red())
+                                    .arg(pairedCenterPixel.green())
+                                    .arg(pairedCenterPixel.blue())));
+            QVERIFY(!shellColorMatches(pairedCenterPixel, viewBackground, chosen));
         }
     }
 
@@ -3294,6 +3648,7 @@ private slots:
     {
         SpaceView view;
         view.resize(320, 240);
+        view.setPhase(RunPhase::Running);
         view.setSimulationFrame(40);
         const QColor background = view.frame()->background;
         for (int i = 0; i < 10; ++i) {
@@ -3640,11 +3995,8 @@ private slots:
 
     void resolutionChangeColorComposition()
     {
-        constexpr int chosenIndex = 4; // Rose chosen, Mint paired complementary
-        const QColor chosen = Colors::chosenColor(chosenIndex);
-        const QColor complementary = Colors::complementaryColor(chosenIndex);
-        QVERIFY(chosen != complementary);
-
+        const int resolutionSequence[]{2, 5, 10, 1};
+        const double av = 2.5;
         struct StateCase
         {
             RunPhase phase;
@@ -3652,64 +4004,54 @@ private slots:
         };
         const StateCase states[]{
             {RunPhase::Stopped, 0},
-            {RunPhase::Running, 119}, // t = 1.9833, complementary impulse phase
-            {RunPhase::Paused, 59},   // t = 0.9833, frozen visible impulse phase
-            {RunPhase::Held, 600},    // t = 10 endpoint, visible boundary [10, 11]
+            {RunPhase::Running, 30},   // running visible phase, t = 0.5
+            {RunPhase::Running, 105},  // running complementary phase, t = 1.75
+            {RunPhase::Paused, 59},    // paused visible phase, t ~ 0.983
+            {RunPhase::Paused, 105},   // paused complementary phase, t = 1.75
+            {RunPhase::Held, 600},     // held t = 10 endpoint
         };
-        const int resolutionSequence[]{2, 5, 10, 1};
-        const double av = 2.5;
 
-        for (const StateCase &state : states) {
-            SpaceView view;
-            view.resize(500, 400);
-            view.show();
-            QVERIFY(QTest::qWaitForWindowExposed(&view));
-            const double dpr = view.devicePixelRatioF();
-            const double time = state.frame / double(framesPerSecond);
-            const double halfWorld = std::max({3.0, av * time + 1.0, time + 1.0});
-            const int physicalWidth = qCeil(2.0 * halfWorld * 60.0);
-            view.resize(qMax(240, qCeil(physicalWidth / dpr)), 240);
-            QCoreApplication::processEvents();
-            const QColor background = view.frame()->background;
+        // Geometry, view and preview invariants across resolution changes.
+        {
+            SpaceView geometryView;
+            geometryView.resize(500, 400);
+            constexpr int chosenIndex = 4; // Rose chosen, Mint paired complementary
+            const QColor chosen = Colors::chosenColor(chosenIndex);
+            const QColor complementary = Colors::complementaryColor(chosenIndex);
+            geometryView.setChosenColorIndex(chosenIndex);
+            geometryView.setAv(av);
+            geometryView.setAlternatingEnabled(true);
+            for (const StateCase &state : states) {
+                geometryView.setPhase(RunPhase::Stopped);
+                geometryView.setSimulationFrame(0);
+                geometryView.setSimulationFrame(state.frame);
+                geometryView.setPhase(state.phase);
+                geometryView.setResolution(1);
+                const auto initialState = *geometryView.frame();
+                const auto initialPreview = geometryView.previewCircles();
+                const qint64 boundedFrame = std::clamp<qint64>(state.frame, 0, finalFrame);
+                const bool complementaryPhase = ((boundedFrame / framesPerSecond) % 2) == 1;
+                const QColor expectedPhaseColor = complementaryPhase ? complementary : chosen;
+                QCOMPARE(geometryView.jelenpontColor(), expectedPhaseColor);
+                const double time = state.frame / double(framesPerSecond);
 
-            view.setChosenColorIndex(chosenIndex);
-            view.setAv(av);
-            view.setAlternatingEnabled(true);
-            view.setSimulationFrame(state.frame);
-            view.setPhase(state.phase);
-            view.setResolution(1);
-
-            const qint64 boundedFrame = std::clamp<qint64>(state.frame, 0, finalFrame);
-            const bool complementaryPhase = ((boundedFrame / framesPerSecond) % 2) == 1;
-            const QColor expectedPhaseColor = complementaryPhase ? complementary : chosen;
-            QCOMPARE(view.jelenpontColor(), expectedPhaseColor);
-            const auto initialPreview = view.previewCircles();
-            const auto initialState = *view.frame();
-            QCOMPARE(view.phase(), state.phase);
-
-            for (bool complementaryDisplay : {false, true}) {
-                view.setComplementaryDisplayEnabled(complementaryDisplay);
                 for (int level : resolutionSequence) {
-                    QCOMPARE(view.phase(), state.phase);
-                    view.setResolution(level);
-
-                    // Color pair, frame/time, run phase observables and view are unchanged.
-                    QCOMPARE(view.resolution(), level);
-                    QCOMPARE(view.phase(), state.phase);
-                    QCOMPARE(view.chosenColorIndex(), chosenIndex);
-                    QCOMPARE(view.chosenColor(), chosen);
-                    QCOMPARE(view.complementaryColor(), complementary);
-                    QCOMPARE(view.simulationFrame(), state.frame);
-                    QCOMPARE(view.av(), av);
-                    QCOMPARE(view.jelenpontColor(), expectedPhaseColor);
-                    const auto currentState = *view.frame();
+                    geometryView.setResolution(level);
+                    QCOMPARE(geometryView.resolution(), level);
+                    QCOMPARE(geometryView.phase(), state.phase);
+                    QCOMPARE(geometryView.chosenColorIndex(), chosenIndex);
+                    QCOMPARE(geometryView.chosenColor(), chosen);
+                    QCOMPARE(geometryView.complementaryColor(), complementary);
+                    QCOMPARE(geometryView.simulationFrame(), state.frame);
+                    QCOMPARE(geometryView.av(), av);
+                    QCOMPARE(geometryView.jelenpontColor(), expectedPhaseColor);
+                    const auto currentState = *geometryView.frame();
                     QCOMPARE(currentState.worldToView, initialState.worldToView);
                     QCOMPARE(currentState.projection, initialState.projection);
                     QCOMPARE(currentState.pointPositionWorld, initialState.pointPositionWorld);
                     QCOMPARE(currentState.lightPositionWorld, initialState.lightPositionWorld);
                     QCOMPARE(currentState.background, initialState.background);
-
-                    const auto currentPreview = view.previewCircles();
+                    const auto currentPreview = geometryView.previewCircles();
                     QCOMPARE(currentPreview.size(), initialPreview.size());
                     for (int i = 0; i < currentPreview.size(); ++i) {
                         QVERIFY(near(currentPreview[i].center.x(), initialPreview[i].center.x()));
@@ -3733,109 +4075,272 @@ private slots:
                             QVERIFY(wave.emissionTime < time);
                             QVERIFY(wave.emission < qint64(10 * level));
                         }
-
-                        // Integer impulse boundaries keep their emission time and geometry.
                         for (const auto &baseWave : baseline.waves) {
                             const qint64 boundaryTime = baseWave.emission;
                             const qint64 expectedIndex = boundaryTime * level;
                             QVERIFY(expectedIndex < qint64(geometry.waves.size()));
-                            const auto &boundary = geometry.waves[static_cast<std::size_t>(expectedIndex)];
+                            const auto &boundary =
+                                geometry.waves[static_cast<std::size_t>(expectedIndex)];
                             QCOMPARE(boundary.emission, expectedIndex);
                             QCOMPARE(boundary.emissionTime, double(boundaryTime));
                             QVERIFY(near(boundary.centerX, baseWave.centerX));
                             QVERIFY(near(boundary.radius, baseWave.radius));
                         }
-                    }
-
-                    // Every sphere recomputes its category and shared-boundary color at the new N.
-                    int renderedCount = 0;
-                    int chosenCount = 0;
-                    int complementaryCount = 0;
-                    for (const auto &wave : geometry.waves) {
-                        const int waveLevel = wave.resolution >= 1 ? wave.resolution : 1;
-                        QCOMPARE(waveLevel, level);
-                        const qint64 impulse = wave.emission / waveLevel;
-                        const bool sharedBoundary = wave.emission % waveLevel == 0;
-                        const ImpulseRendering rendering =
-                            impulseRendering(wave, true, chosenIndex, complementaryDisplay);
-                        bool expectedRendered = false;
-                        QColor expectedColor;
-                        if (complementaryDisplay) {
-                            expectedRendered = true;
-                            expectedColor = impulse % 2 == 0 ? chosen : complementary;
-                        } else {
-                            expectedRendered = impulse % 2 == 0 || sharedBoundary;
-                            expectedColor = chosen;
+                        if (state.frame == finalFrame) {
+                            QCOMPARE(int(geometry.waves.size()), 10 * level);
+                            QVERIFY(geometry.waves.back().emission < qint64(10 * level));
                         }
-                        QCOMPARE(rendering.rendered, expectedRendered);
-                        if (!expectedRendered)
-                            continue;
-                        ++renderedCount;
-                        QCOMPARE(rendering.color, expectedColor);
-                        if (rendering.color == chosen)
-                            ++chosenCount;
-                        else
-                            ++complementaryCount;
-                        if (sharedBoundary && complementaryDisplay)
-                            QCOMPARE(rendering.color, impulse % 2 == 0 ? chosen : complementary);
                     }
+                }
+            }
+        }
 
-                    if (state.frame == 600) {
-                        if (complementaryDisplay) {
-                            QCOMPARE(renderedCount, 10 * level);
-                            QCOMPARE(chosenCount, 5 * level);
-                            QCOMPARE(complementaryCount, 5 * level);
-                        } else {
-                            QCOMPARE(renderedCount, 5 * (level + 1));
-                            QCOMPARE(chosenCount, renderedCount);
-                            QCOMPARE(complementaryCount, 0);
+        // Full pure-seam matrix: every palette entry (both reciprocal directions),
+        // both flag modes, every state and resolution transition.
+        {
+            SpaceView stateView;
+            stateView.resize(240, 160);
+            stateView.setAv(av);
+            for (int chosenIndex = 0; chosenIndex < Colors::paletteSize; ++chosenIndex) {
+                const QColor chosen = Colors::chosenColor(chosenIndex);
+                const QColor complementary = Colors::complementaryColor(chosenIndex);
+                QVERIFY(chosen != complementary);
+                stateView.setChosenColorIndex(chosenIndex);
+                for (const StateCase &state : states) {
+                    stateView.setPhase(RunPhase::Stopped);
+                    stateView.setSimulationFrame(0);
+                    stateView.setSimulationFrame(state.frame);
+                    stateView.setPhase(state.phase);
+                    const qint64 boundedFrame = std::clamp<qint64>(state.frame, 0, finalFrame);
+                    const bool complementaryPhase =
+                        ((boundedFrame / framesPerSecond) % 2) == 1;
+                    const bool expectPreview =
+                        state.phase == RunPhase::Stopped && state.frame == 0;
+                    for (bool alternating : {false, true}) {
+                        stateView.setAlternatingEnabled(alternating);
+                        for (bool complementaryDisplay : {false, true}) {
+                            stateView.setComplementaryDisplayEnabled(complementaryDisplay);
+                            const QColor expectedPoint =
+                                alternating && complementaryPhase ? complementary : chosen;
+                            for (int level : resolutionSequence) {
+                                stateView.setResolution(level);
+                                QCOMPARE(stateView.resolution(), level);
+                                QCOMPARE(stateView.phase(), state.phase);
+                                QCOMPARE(stateView.simulationFrame(), state.frame);
+                                QCOMPARE(stateView.av(), av);
+                                QCOMPARE(stateView.chosenColorIndex(), chosenIndex);
+                                QCOMPARE(stateView.complementaryColorIndex(),
+                                         Colors::complementaryIndex(chosenIndex));
+                                QCOMPARE(stateView.chosenColor(), chosen);
+                                QCOMPARE(stateView.complementaryColor(), complementary);
+                                QCOMPARE(stateView.jelenpontColor(), expectedPoint);
+                                QCOMPARE(stateView.previewCircles().isEmpty(), !expectPreview);
+
+                                const auto geometry = simulationGeometry(state.frame, av, level);
+                                RenderedTotals totals;
+                                checkRenderedImpulses(geometry, alternating, chosenIndex,
+                                                      complementaryDisplay, &totals);
+                                const int waveCount = int(geometry.waves.size());
+                                QCOMPARE(totals.chosen + totals.complementary, totals.rendered);
+                                if (!alternating) {
+                                    QCOMPARE(totals.rendered, waveCount);
+                                    QCOMPARE(totals.chosen, totals.rendered);
+                                    QCOMPARE(totals.complementary, 0);
+                                } else if (complementaryDisplay) {
+                                    QCOMPARE(totals.rendered, waveCount);
+                                    if (state.frame == finalFrame) {
+                                        QCOMPARE(totals.chosen, 5 * level);
+                                        QCOMPARE(totals.complementary, 5 * level);
+                                    }
+                                } else {
+                                    QCOMPARE(totals.complementary, 0);
+                                    QCOMPARE(totals.chosen, totals.rendered);
+                                    if (state.frame == finalFrame)
+                                        QCOMPARE(totals.rendered, 5 * (level + 1));
+                                    else if (state.frame > 0)
+                                        QVERIFY(totals.rendered > 0);
+                                    else
+                                        QCOMPARE(totals.rendered, 0);
+                                }
+                            }
                         }
-                        // No new emission at the held endpoint after a resolution change.
-                        QCOMPARE(view.simulationFrame(), 600);
-                        QVERIFY(view.previewCircles().isEmpty());
-                        QCOMPARE(int(geometry.waves.size()), 10 * level);
-                        QVERIFY(geometry.waves.back().emission < qint64(10 * level));
-                    } else if (state.frame > 0) {
-                        QVERIFY(renderedCount > 0);
-                    } else {
-                        QCOMPARE(renderedCount, 0);
                     }
+                }
+            }
+        }
 
-                    // Immediate public render equals a freshly configured view at the new level.
-                    const QImage image = view.grab().toImage();
-                    SpaceView reference;
-                    reference.resize(view.size());
-                    reference.setChosenColorIndex(chosenIndex);
-                    reference.setAv(av);
-                    reference.setAlternatingEnabled(true);
-                    reference.setComplementaryDisplayEnabled(complementaryDisplay);
-                    reference.setResolution(level);
-                    reference.setSimulationFrame(state.frame);
-                    reference.setPhase(state.phase);
-                    reference.closeSourcePopup();
-                    const QImage referenceImage = reference.grab().toImage();
-                    QCOMPARE(image, referenceImage);
+        // Rendered palette sweep at held t = 10: all 10 palette entries show actual
+        // chosen outer-boundary and paired complementary newest spheres across
+        // representative resolution changes.
+        const int renderedLevels[]{2, 5, 10, 1};
+        const double renderedAv = 3.0;
+        {
+            SpaceView view;
+            view.show();
+            QVERIFY(QTest::qWaitForWindowExposed(&view));
+            const double dpr = view.devicePixelRatioF();
+            const double maxCenterPhysical =
+                renderedAv * (10.0 - 1.0 / 10.0) * 60.0;
+            const int physicalWidth = qCeil(2.0 * (maxCenterPhysical + 60.0));
+            const int physicalHeight = 120;
+            view.resize(qCeil(physicalWidth / dpr), qCeil(physicalHeight / dpr));
+            QCoreApplication::processEvents();
+            const QColor background = view.frame()->background;
+            view.setAv(renderedAv);
+            view.setAlternatingEnabled(true);
+            view.setComplementaryDisplayEnabled(true);
+            view.setSimulationFrame(600);
+            view.setPhase(RunPhase::Held);
 
-                    if (state.frame > 0) {
-                        // The t = 0 outer boundary is a chosen-colored visible boundary.
-                        const QPointF chosenPoint =
-                            projectLogical(view, QVector3D(float(-time + 0.15), 0.0f, 0.0f));
-                        const QColor chosenPixel = colorAtLogical(image, chosenPoint, dpr);
-                        QVERIFY(shellColorMatches(chosenPixel, background, chosen));
-                        QVERIFY(!shellColorMatches(chosenPixel, background, complementary));
+            for (int chosenIndex = 0; chosenIndex < Colors::paletteSize; ++chosenIndex) {
+                const QColor chosen = Colors::chosenColor(chosenIndex);
+                const QColor complementary = Colors::complementaryColor(chosenIndex);
+                view.setChosenColorIndex(chosenIndex);
+                for (int level : renderedLevels) {
+                    view.setResolution(level);
+                    QCOMPARE(view.phase(), RunPhase::Held);
+                    QCOMPARE(view.jelenpontColor(), chosen);
+                    const auto geometry = simulationGeometry(600, renderedAv, level);
+                    QCOMPARE(int(geometry.waves.size()), 10 * level);
 
-                        if (complementaryDisplay) {
-                            const auto &newest = geometry.waves.back();
-                            const ImpulseRendering newestRendering =
-                                impulseRendering(newest, true, chosenIndex, true);
-                            QVERIFY(newestRendering.rendered);
-                            const QPointF newestPoint = projectLogical(
-                                view, QVector3D(float(newest.centerX), 0.0f, 0.0f));
-                            const QColor newestPixel = colorAtLogical(image, newestPoint, dpr);
-                            QVERIFY(shellColorMatches(newestPixel, background, newestRendering.color));
-                            const QColor opposite =
-                                newestRendering.color == chosen ? complementary : chosen;
-                            QVERIFY(!shellColorMatches(newestPixel, background, opposite));
+                    const QPointF chosenPoint =
+                        projectLogical(view, QVector3D(-9.8f, 0.0f, 0.0f));
+                    const QColor chosenPixel = grabbedColorAt(view, chosenPoint);
+                    QVERIFY2(shellColorMatches(chosenPixel, background, chosen),
+                             qPrintable(QStringLiteral("entry %1 level %2 chosen held pixel (%3,%4,%5)")
+                                            .arg(chosenIndex)
+                                            .arg(level)
+                                            .arg(chosenPixel.red())
+                                            .arg(chosenPixel.green())
+                                            .arg(chosenPixel.blue())));
+                    QVERIFY(!shellColorMatches(chosenPixel, background, complementary));
+
+                    const auto &newest = geometry.waves.back();
+                    QCOMPARE(newest.emission, qint64(10 * level - 1));
+                    const QPointF newestPoint =
+                        projectLogical(view, QVector3D(float(newest.centerX), 0.0f, 0.0f));
+                    const QColor newestPixel = grabbedColorAt(view, newestPoint);
+                    QVERIFY2(shellColorMatches(newestPixel, background, complementary),
+                             qPrintable(QStringLiteral("entry %1 level %2 paired held pixel (%3,%4,%5)")
+                                            .arg(chosenIndex)
+                                            .arg(level)
+                                            .arg(newestPixel.red())
+                                            .arg(newestPixel.green())
+                                            .arg(newestPixel.blue())));
+                    QVERIFY(!shellColorMatches(newestPixel, background, chosen));
+                }
+            }
+        }
+
+        // Representative reciprocal pair across the remaining states and both
+        // flag combinations through resolution changes, with isolated shell-pixel
+        // checks for chosen and paired/omitted responses.
+        {
+            struct RenderedState
+            {
+                RunPhase phase;
+                qint64 frame;
+            };
+            const RenderedState renderedStates[]{
+                {RunPhase::Running, 30},
+                {RunPhase::Running, 105},
+                {RunPhase::Paused, 59},
+                {RunPhase::Paused, 105},
+                {RunPhase::Held, 600},
+            };
+            const int reciprocalPair[]{4, 9}; // Rose <-> Mint in both directions
+
+            SpaceView view;
+            view.show();
+            QVERIFY(QTest::qWaitForWindowExposed(&view));
+            const double dpr = view.devicePixelRatioF();
+            const double maxCenterPhysical =
+                renderedAv * (10.0 - 1.0 / 10.0) * 60.0;
+            const int physicalWidth = qCeil(2.0 * (maxCenterPhysical + 60.0));
+            const int physicalHeight = 120;
+            view.resize(qCeil(physicalWidth / dpr), qCeil(physicalHeight / dpr));
+            QCoreApplication::processEvents();
+            view.setAv(renderedAv);
+            const QColor background = view.frame()->background;
+
+            for (int chosenIndex : reciprocalPair) {
+                const QColor chosen = Colors::chosenColor(chosenIndex);
+                const QColor complementary = Colors::complementaryColor(chosenIndex);
+                for (const RenderedState &state : renderedStates) {
+                    const double time = state.frame / double(framesPerSecond);
+                    const qint64 boundedFrame =
+                        std::clamp<qint64>(state.frame, 0, finalFrame);
+                    const bool complementaryPhase =
+                        ((boundedFrame / framesPerSecond) % 2) == 1;
+                    for (bool alternating : {false, true}) {
+                        for (bool complementaryDisplay : {false, true}) {
+                            view.setPhase(RunPhase::Stopped);
+                            view.setSimulationFrame(0);
+                            view.setChosenColorIndex(chosenIndex);
+                            view.setAlternatingEnabled(alternating);
+                            view.setComplementaryDisplayEnabled(complementaryDisplay);
+                            view.setSimulationFrame(state.frame);
+                            view.setPhase(state.phase);
+                            const QColor expectedPoint =
+                                alternating && complementaryPhase ? complementary : chosen;
+                            for (int level : resolutionSequence) {
+                                view.setResolution(level);
+                                QCOMPARE(view.resolution(), level);
+                                QCOMPARE(view.phase(), state.phase);
+                                QCOMPARE(view.simulationFrame(), state.frame);
+                                QCOMPARE(view.av(), renderedAv);
+                                QCOMPARE(view.chosenColorIndex(), chosenIndex);
+                                QCOMPARE(view.chosenColor(), chosen);
+                                QCOMPARE(view.complementaryColor(), complementary);
+                                QCOMPARE(view.alternatingEnabled(), alternating);
+                                QCOMPARE(view.complementaryDisplayEnabled(),
+                                         complementaryDisplay);
+                                QCOMPARE(view.jelenpontColor(), expectedPoint);
+
+                                const QPointF outerPoint = projectLogical(
+                                    view, QVector3D(float(-time + 0.15), 0.0f, 0.0f));
+                                const QColor outerPixel = grabbedColorAt(view, outerPoint);
+                                QVERIFY2(shellColorMatches(outerPixel, background, chosen),
+                                         qPrintable(QStringLiteral("pair %1 state %2 mode %3/%4 level %5 chosen pixel (%6,%7,%8)")
+                                                        .arg(chosenIndex)
+                                                        .arg(int(state.phase))
+                                                        .arg(alternating)
+                                                        .arg(complementaryDisplay)
+                                                        .arg(level)
+                                                        .arg(outerPixel.red())
+                                                        .arg(outerPixel.green())
+                                                        .arg(outerPixel.blue())));
+                                QVERIFY(!shellColorMatches(outerPixel, background, complementary));
+
+                                const auto geometry =
+                                    simulationGeometry(state.frame, renderedAv, level);
+                                QVERIFY(!geometry.waves.empty());
+                                const auto &newest = geometry.waves.back();
+                                const QPointF newestPoint = projectLogical(
+                                    view, QVector3D(float(newest.centerX), 0.0f, 0.0f));
+                                const QColor newestPixel = grabbedColorAt(view, newestPoint);
+                                const ImpulseRendering rendering =
+                                    impulseRendering(newest, alternating, chosenIndex,
+                                                     complementaryDisplay);
+                                if (rendering.rendered) {
+                                    QVERIFY2(shellColorMatches(newestPixel, background,
+                                                               rendering.color),
+                                             qPrintable(QStringLiteral("pair %1 state %2 mode %3/%4 level %5 newest pixel (%6,%7,%8)")
+                                                            .arg(chosenIndex)
+                                                            .arg(int(state.phase))
+                                                            .arg(alternating)
+                                                            .arg(complementaryDisplay)
+                                                            .arg(level)
+                                                            .arg(newestPixel.red())
+                                                            .arg(newestPixel.green())
+                                                            .arg(newestPixel.blue())));
+                                    const QColor opposite =
+                                        rendering.color == chosen ? complementary : chosen;
+                                    QVERIFY(!shellColorMatches(newestPixel, background, opposite));
+                                } else {
+                                    QCOMPARE(newestPixel, background);
+                                }
+                            }
                         }
                     }
                 }
@@ -8560,6 +9065,7 @@ private slots:
         SpaceView view;
         view.resize(320, 240);
         const auto background = view.frame()->background;
+        view.setPhase(RunPhase::Running);
         view.setSimulationFrame(40);
         const auto inner = view.grab().toImage();
         const QPoint center(qRound(inner.width() / 2.0), qRound(inner.height() / 2.0));
