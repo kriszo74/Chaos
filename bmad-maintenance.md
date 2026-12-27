@@ -42,6 +42,8 @@ that `skills-lock.json` and `_bmad/config.toml` are still consistent.
   `TESTING.md` maps the CTest suites and the `space-view-test.cpp` helpers.
 - The automated suite is CTest (`chaos-simulation` Qt-free geometry suite
   owned by `tests/simulation/geometry-test.cpp`, `chaos-simulation-roles`
-  Qt-free role suite owned by `tests/simulation/roles-test.cpp`, `space-view`
-  default and `space-view-dpr2` offscreen targets); CI is not configured yet
+  Qt-free role suite owned by `tests/simulation/roles-test.cpp`,
+  `chaos-simulation-startup` Qt-free startup-decoder suite owned by
+  `tests/simulation/startup-test.cpp`, `space-view` default and
+  `space-view-dpr2` offscreen targets); CI is not configured yet
   (no workflow file).

@@ -5,9 +5,9 @@
 #include "space-view.h"
 
 #include <QFile>
-#include <QRegularExpression>
 
 #include <algorithm>
+#include <string_view>
 
 using namespace std::chrono;
 using FrameDuration = duration<qint64, std::ratio<1, framesPerSecond>>;
@@ -32,159 +32,44 @@ ImpulseRendering impulseRendering(const WaveGeometry &wave, bool alternatingEnab
     return {};
 }
 
-FrameHandling readFrameHandling(const QString &path)
+namespace {
+chaos::simulation::StartupParseResult readStartupFile(const QString &path)
 {
     QFile file(path);
-    if (!file.open(QIODevice::ReadOnly | QIODevice::Text))
-        return FrameHandling::Drop;
-
-    bool found = false;
-    while (!file.atEnd()) {
-        const auto line = file.readLine().split('#').first().trimmed();
-        if (line.isEmpty())
-            continue;
-        const auto parts = line.split('=');
-        if (parts.size() != 2)
-            continue;
-        const auto key = parts.first().trimmed();
-        if (key != "frame_handling" && key != "\"frame_handling\"" && key != "'frame_handling'")
-            continue;
-        if (found)
-            return FrameHandling::Drop;
-        const auto value = parts.last().trimmed();
-        if (value != "\"slowdown\"" && value != "'slowdown'")
-            return FrameHandling::Drop;
-        found = true;
+    QByteArray bytes;
+    bool readFailed = !file.open(QIODevice::ReadOnly | QIODevice::Text);
+    if (!readFailed) {
+        bytes = file.readAll();
+        readFailed = file.error() != QFile::NoError;
     }
-    return found && file.error() == QFile::NoError ? FrameHandling::Slowdown : FrameHandling::Drop;
+    return chaos::simulation::parseStartup(
+        std::string_view(bytes.constData(), static_cast<std::size_t>(bytes.size())), readFailed);
+}
+} // namespace
+
+FrameHandling readFrameHandling(const QString &path)
+{
+    return readStartupFile(path).settings.frameHandling;
 }
 
 int readPreviewCount(const QString &path)
 {
-    QFile file(path);
-    if (!file.open(QIODevice::ReadOnly | QIODevice::Text))
-        return 4;
-    bool found = false;
-    int count = 4;
-    while (!file.atEnd()) {
-        const auto parts = file.readLine().split('#').first().trimmed().split('=');
-        if (parts.size() != 2)
-            continue;
-        const auto key = parts.first().trimmed();
-        if (key != "preview_count" && key != "\"preview_count\"" && key != "'preview_count'")
-            continue;
-        if (found)
-            return 4;
-        found = true;
-        const QString value = QString::fromUtf8(parts.last().trimmed());
-        static const QRegularExpression integer(QStringLiteral("^[+-]?(?:0|[1-9][0-9]*)$"));
-        bool ok = false;
-        count = value.toInt(&ok);
-        if (!ok || !integer.match(value).hasMatch() || count < 3 || count > 5)
-            return 4;
-    }
-    return file.error() == QFile::NoError ? count : 4;
+    return readStartupFile(path).settings.display.previewCount;
 }
 
 int readResolution(const QString &path)
 {
-    QFile file(path);
-    if (!file.open(QIODevice::ReadOnly | QIODevice::Text))
-        return 1;
-    bool found = false;
-    int resolution = 1;
-    while (!file.atEnd()) {
-        const auto line = file.readLine().split('#').first().trimmed();
-        if (line.isEmpty())
-            continue;
-        const auto parts = line.split('=');
-        if (parts.size() != 2)
-            continue;
-        const auto key = parts.first().trimmed();
-        if (key != "resolution" && key != "\"resolution\"" && key != "'resolution'")
-            continue;
-        if (found)
-            return 1;
-        found = true;
-        const QString value = QString::fromUtf8(parts.last().trimmed());
-        static const QRegularExpression integer(QStringLiteral("^[+-]?(?:0|[1-9][0-9]*)$"));
-        bool ok = false;
-        resolution = value.toInt(&ok);
-        if (!ok || !integer.match(value).hasMatch() ||
-            (resolution != 2 && resolution != 5 && resolution != 10))
-            return 1;
-    }
-    return file.error() == QFile::NoError ? resolution : 1;
+    return readStartupFile(path).settings.simulation.resolution;
 }
 
 bool readAlternatingSettings(const QString &path)
 {
-    QFile file(path);
-    if (!file.open(QIODevice::ReadOnly | QIODevice::Text))
-        return false;
-    bool foundAlternating = false;
-    bool foundVisible = false;
-    bool foundImperceptible = false;
-    while (!file.atEnd()) {
-        const auto line = file.readLine().split('#').first().trimmed();
-        if (line.isEmpty())
-            continue;
-        const auto parts = line.split('=');
-        if (parts.size() != 2)
-            continue;
-        const auto key = parts.first().trimmed();
-        const QString value = QString::fromUtf8(parts.last().trimmed());
-        if (key == "alternating_existence" || key == "\"alternating_existence\"" ||
-            key == "'alternating_existence'") {
-            if (foundAlternating || value != "true")
-                return false;
-            foundAlternating = true;
-        } else if (key == "visible_phase_duration" || key == "\"visible_phase_duration\"" ||
-                   key == "'visible_phase_duration'") {
-            bool ok = false;
-            const double duration = value.toDouble(&ok);
-            if (foundVisible || !ok || duration != 1.0)
-                return false;
-            foundVisible = true;
-        } else if (key == "imperceptible_phase_duration" ||
-                   key == "\"imperceptible_phase_duration\"" ||
-                   key == "'imperceptible_phase_duration'") {
-            bool ok = false;
-            const double duration = value.toDouble(&ok);
-            if (foundImperceptible || !ok || duration != 1.0)
-                return false;
-            foundImperceptible = true;
-        }
-    }
-    return foundAlternating && foundVisible && foundImperceptible &&
-           file.error() == QFile::NoError;
+    return readStartupFile(path).settings.simulation.alternatingExistence;
 }
 
 bool readComplementaryDisplay(const QString &path)
 {
-    QFile file(path);
-    if (!file.open(QIODevice::ReadOnly | QIODevice::Text))
-        return false;
-    bool found = false;
-    bool enabled = false;
-    while (!file.atEnd()) {
-        const auto line = file.readLine().split('#').first().trimmed();
-        if (line.isEmpty())
-            continue;
-        const auto parts = line.split('=');
-        if (parts.size() != 2)
-            continue;
-        const auto key = parts.first().trimmed();
-        if (key != "complementary_display" && key != "\"complementary_display\"" &&
-            key != "'complementary_display'")
-            continue;
-        if (found)
-            return false;
-        found = true;
-        const QString value = QString::fromUtf8(parts.last().trimmed());
-        enabled = value == "true";
-    }
-    return found && enabled && file.error() == QFile::NoError;
+    return readStartupFile(path).settings.display.complementaryDisplay;
 }
 
 nanoseconds FrameSchedule::nextDeadline() const

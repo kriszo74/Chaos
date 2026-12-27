@@ -6,7 +6,8 @@ option(CHAOS_BUILD_GUI "Build the Qt desktop application" ON)
 
 add_library(chaos-simulation STATIC
     src/simulation/geometry.cpp src/simulation/geometry.h
-    src/simulation/roles.cpp src/simulation/roles.h)
+    src/simulation/roles.cpp src/simulation/roles.h
+    src/simulation/startup.cpp src/simulation/startup.h)
 target_compile_features(chaos-simulation PUBLIC cxx_std_17)
 target_include_directories(chaos-simulation PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/src")
 
@@ -19,6 +20,10 @@ if(BUILD_TESTING)
     add_executable(roles-test tests/simulation/roles-test.cpp)
     target_link_libraries(roles-test PRIVATE chaos-simulation)
     add_test(NAME chaos-simulation-roles COMMAND roles-test)
+
+    add_executable(startup-test tests/simulation/startup-test.cpp)
+    target_link_libraries(startup-test PRIVATE chaos-simulation)
+    add_test(NAME chaos-simulation-startup COMMAND startup-test)
 endif()
 
 if(CHAOS_BUILD_GUI)

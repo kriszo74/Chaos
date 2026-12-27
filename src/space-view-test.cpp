@@ -5,6 +5,7 @@
 #include "run-controls.h"
 #include "simulation/geometry.h"
 #include "simulation/roles.h"
+#include "simulation/startup.h"
 #include "space-view.h"
 
 #include <QAbstractButton>
@@ -2029,6 +2030,334 @@ private slots:
         QVERIFY(shipped.open(QIODevice::ReadOnly));
         QCOMPARE(shipped.readAll(), shippedBefore);
         shipped.close();
+    }
+
+    void startupDecoderLegacyParity()
+    {
+        const QString shippedPath = QFINDTESTDATA("config.toml");
+        QVERIFY2(!shippedPath.isEmpty(), "src/config.toml not found relative to test source");
+        QFile shipped(shippedPath);
+        QVERIFY(shipped.open(QIODevice::ReadOnly | QIODevice::Text));
+        const QByteArray shippedBytes = shipped.readAll();
+        shipped.close();
+
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        const QString path = directory.filePath("config.toml");
+        QFile config(path);
+        const auto parseBytes = [](const QByteArray &bytes, bool readFailed) {
+            return chaos::simulation::parseStartup(
+                std::string_view(bytes.constData(), static_cast<std::size_t>(bytes.size())),
+                readFailed);
+        };
+        const auto checkParity = [&](const QByteArray &bytes, bool readFailed,
+                                     FrameHandling handling, int previewCount, int resolution,
+                                     bool alternating, bool complementaryDisplay,
+                                     const char *context) {
+            const auto decoded = parseBytes(bytes, readFailed);
+            QVERIFY2(decoded.settings.frameHandling == handling, context);
+            QCOMPARE(decoded.settings.display.previewCount, previewCount);
+            QCOMPARE(decoded.settings.simulation.resolution, resolution);
+            QCOMPARE(decoded.settings.simulation.alternatingExistence, alternating);
+            QCOMPARE(decoded.settings.display.complementaryDisplay, complementaryDisplay);
+            QCOMPARE(readFrameHandling(path), decoded.settings.frameHandling);
+            QCOMPARE(readPreviewCount(path), decoded.settings.display.previewCount);
+            QCOMPARE(readResolution(path), decoded.settings.simulation.resolution);
+            QCOMPARE(readAlternatingSettings(path),
+                     decoded.settings.simulation.alternatingExistence);
+            QCOMPARE(readComplementaryDisplay(path),
+                     decoded.settings.display.complementaryDisplay);
+        };
+        const auto writeConfig = [&](const QByteArray &bytes) {
+            if (!config.open(QIODevice::WriteOnly | QIODevice::Truncate))
+                return false;
+            const qint64 written = config.write(bytes);
+            config.close();
+            if (written != static_cast<qint64>(bytes.size()))
+                return false;
+            if (!config.open(QIODevice::ReadOnly))
+                return false;
+            const bool matches = config.readAll() == bytes;
+            config.close();
+            return matches;
+        };
+
+        struct LegacyCase
+        {
+            const char *name;
+            QByteArray bytes;
+            FrameHandling handling;
+            int previewCount;
+            int resolution;
+            bool alternating;
+            bool complementaryDisplay;
+        };
+        const QList<LegacyCase> cases{
+            {"shipped",
+             shippedBytes,
+             FrameHandling::Drop, 4, 2, true, false},
+            {"valid quoted keys and comments",
+             QByteArray("# comment\n"
+                        "  \"frame_handling\" = \"slowdown\" # keep\n"
+                        "'preview_count' = 5\n"
+                        "resolution = 10\n"
+                        "alternating_existence = true\n"
+                        "\"visible_phase_duration\" = 1\n"
+                        "'imperceptible_phase_duration' = 1\n"
+                        "complementary_display = true\n"
+                        "unknown_key = 7\n"
+                        "malformed line without equals\n"),
+             FrameHandling::Slowdown, 5, 10, true, true},
+            {"numeric durations with invalid resolution 02",
+             QByteArray("resolution = 02\n"
+                        "preview_count = 5\n"
+                        "frame_handling = \"slowdown\"\n"
+                        "alternating_existence = true\n"
+                        "visible_phase_duration = 1.0\n"
+                        "imperceptible_phase_duration = 01\n"
+                        "complementary_display = true\n"),
+             FrameHandling::Slowdown, 5, 1, true, true},
+            {"bad duration alongside valid display and independent keys",
+             QByteArray("frame_handling = \"slowdown\"\n"
+                        "preview_count = 3\n"
+                        "resolution = 5\n"
+                        "alternating_existence = true\n"
+                        "visible_phase_duration = 2\n"
+                        "imperceptible_phase_duration = 1\n"
+                        "complementary_display = true\n"),
+             FrameHandling::Slowdown, 3, 5, false, true},
+            {"malformed and unknown lines around valid settings",
+             QByteArray("broken line without equals\n"
+                        "another = a = b\n"
+                        "resolution = 10\n"
+                        "preview_count = 3\n"
+                        "frame_handling = \"slowdown\"\n"
+                        "alternating_existence = true\n"
+                        "visible_phase_duration = 1e0\n"
+                        "imperceptible_phase_duration = 1\n"
+                        "complementary_display = true\n"),
+             FrameHandling::Slowdown, 3, 10, true, true},
+            {"duplicates affect only their own settings",
+             QByteArray("frame_handling = \"slowdown\"\n"
+                        "frame_handling = \"slowdown\"\n"
+                        "preview_count = 3\n"
+                        "preview_count = 4\n"
+                        "resolution = 5\n"
+                        "resolution = 10\n"
+                        "alternating_existence = true\n"
+                        "visible_phase_duration = 1\n"
+                        "imperceptible_phase_duration = 1\n"
+                        "complementary_display = true\n"
+                        "complementary_display = true\n"),
+             FrameHandling::Drop, 4, 1, true, false},
+            {"duplicate one key leaves others valid",
+             QByteArray("preview_count = 5\n"
+                        "preview_count = 4\n"
+                        "resolution = 5\n"
+                        "frame_handling = \"slowdown\"\n"
+                        "alternating_existence = true\n"
+                        "visible_phase_duration = 1\n"
+                        "imperceptible_phase_duration = 1\n"
+                        "complementary_display = true\n"),
+             FrameHandling::Slowdown, 4, 5, true, true},
+            {"single quotes accepted and quoted duration rejected",
+             QByteArray("frame_handling = 'slowdown'\n"
+                        "preview_count = 4\n"
+                        "resolution = \"5\"\n"
+                        "alternating_existence = true\n"
+                        "visible_phase_duration = \"1\"\n"
+                        "imperceptible_phase_duration = 1\n"
+                        "complementary_display = false\n"),
+             FrameHandling::Slowdown, 4, 1, false, false},
+            {"CRLF and final line without newline",
+             QByteArray("frame_handling = \"slowdown\"\r\n"
+                        "preview_count = 5\r\n"
+                        "resolution = 10\r\n"
+                        "alternating_existence = true\r\n"
+                        "visible_phase_duration = 1\r\n"
+                        "imperceptible_phase_duration = 1\r\n"
+                        "complementary_display = true"),
+             FrameHandling::Slowdown, 5, 10, true, true},
+            {"empty bytes",
+             QByteArray(),
+             FrameHandling::Drop, 4, 1, false, false},
+        };
+        for (const LegacyCase &c : cases) {
+            QVERIFY(writeConfig(c.bytes));
+            checkParity(c.bytes, false, c.handling, c.previewCount, c.resolution,
+                        c.alternating, c.complementaryDisplay, c.name);
+            QVERIFY(config.open(QIODevice::ReadOnly));
+            QCOMPARE(config.readAll(), c.bytes);
+            config.close();
+        }
+
+        // Absent and unreadable paths: all five wrappers return the decoder's
+        // read-failure fallbacks.
+        const QString missingPath = directory.filePath("missing.toml");
+        QVERIFY(!QFile::exists(missingPath));
+        const auto checkReadFailure = [&](const QString &candidate) {
+            const auto decoded = parseBytes(QByteArray(), true);
+            QCOMPARE(decoded.settings.frameHandling, FrameHandling::Drop);
+            QCOMPARE(decoded.settings.display.previewCount, 4);
+            QCOMPARE(decoded.settings.simulation.resolution, 1);
+            QCOMPARE(decoded.settings.simulation.alternatingExistence, false);
+            QCOMPARE(decoded.settings.display.complementaryDisplay, false);
+            QCOMPARE(readFrameHandling(candidate), decoded.settings.frameHandling);
+            QCOMPARE(readPreviewCount(candidate), decoded.settings.display.previewCount);
+            QCOMPARE(readResolution(candidate), decoded.settings.simulation.resolution);
+            QCOMPARE(readAlternatingSettings(candidate),
+                     decoded.settings.simulation.alternatingExistence);
+            QCOMPARE(readComplementaryDisplay(candidate),
+                     decoded.settings.display.complementaryDisplay);
+        };
+        checkReadFailure(missingPath);
+        checkReadFailure(directory.path());
+
+        // The shipped file is untouched by every parity check.
+        QVERIFY(shipped.open(QIODevice::ReadOnly));
+        QCOMPARE(shipped.readAll(), shippedBytes);
+        shipped.close();
+    }
+
+    void startupDecoderProbeWiring()
+    {
+        const QString probe = QCoreApplication::applicationDirPath() + "/chaos-session-probe";
+        QVERIFY2(QFile::exists(probe), qPrintable(probe));
+        const auto runProbe = [&](const QStringList &extra, QByteArray &output) {
+            QProcess process;
+            QStringList arguments{"-platform", "offscreen"};
+            arguments += extra;
+            process.start(probe, arguments);
+            if (!process.waitForStarted(5000))
+                return false;
+            if (!process.waitForFinished(15000)) {
+                process.kill();
+                process.waitForFinished();
+                return false;
+            }
+            if (process.exitStatus() != QProcess::NormalExit || process.exitCode() != 0)
+                return false;
+            output = process.readAllStandardOutput().trimmed();
+            return true;
+        };
+
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        const QString path = directory.filePath("config.toml");
+        QFile config(path);
+        const auto writeConfig = [&](const QByteArray &text) {
+            if (!config.open(QIODevice::WriteOnly | QIODevice::Truncate))
+                return false;
+            const qint64 written = config.write(text);
+            config.close();
+            return written == static_cast<qint64>(text.size());
+        };
+        const QByteArray supplied =
+            "frame_handling = \"slowdown\"\n"
+            "preview_count = 5\n"
+            "resolution = 10\n"
+            "alternating_existence = true\n"
+            "visible_phase_duration = 1\n"
+            "imperceptible_phase_duration = 1\n"
+            "complementary_display = true\n";
+        QVERIFY(writeConfig(supplied));
+
+        // The compiled shipped config applies through the same probe startup path.
+        QByteArray shippedStartup;
+        QVERIFY(runProbe({"--session-probe-startup"}, shippedStartup));
+        QCOMPARE(shippedStartup,
+                 QByteArray("frame_handling=drop\npreview_count=4\nresolution=2\n"
+                            "alternating=true\ncomplementary=false"));
+
+        // Supplied config path applies to the probe and two fresh processes
+        // reset AV and palette while keeping the supplied startup settings.
+        QByteArray first;
+        QVERIFY(runProbe({"--session-probe", "--session-probe-color", "--session-probe-alternating",
+                          "--session-probe-config=" + path, "--session-probe-set-av=7.25",
+                          "--session-probe-set-color=5"},
+                         first));
+        QCOMPARE(first, QByteArray("av=7.25\ncolor=5\nalternating=true\ncomplementary=true"));
+        QByteArray second;
+        QVERIFY(runProbe({"--session-probe", "--session-probe-color", "--session-probe-alternating",
+                          "--session-probe-config=" + path},
+                         second));
+        QCOMPARE(second, QByteArray("av=0\ncolor=0\nalternating=true\ncomplementary=true"));
+
+        // The opt-in startup report exposes every applied startup setting.
+        QByteArray suppliedStartup;
+        QVERIFY(runProbe({"--session-probe-startup", "--session-probe-config=" + path},
+                         suppliedStartup));
+        QCOMPARE(suppliedStartup,
+                 QByteArray("frame_handling=slowdown\npreview_count=5\nresolution=10\n"
+                            "alternating=true\ncomplementary=true"));
+
+        // Per-key fallback through the real startup path: invalid resolution
+        // does not change valid handling, preview, alternating or display.
+        QVERIFY(writeConfig("resolution = 02\n"
+                    "preview_count = 5\n"
+                    "frame_handling = \"slowdown\"\n"
+                    "alternating_existence = true\n"
+                    "visible_phase_duration = 1.0\n"
+                    "imperceptible_phase_duration = 01\n"
+                    "complementary_display = true\n"));
+        QByteArray independent;
+        QVERIFY(runProbe({"--session-probe-startup", "--session-probe-config=" + path},
+                         independent));
+        QCOMPARE(independent,
+                 QByteArray("frame_handling=slowdown\npreview_count=5\nresolution=1\n"
+                            "alternating=true\ncomplementary=true"));
+
+        // Invalid frame handling and preview count fall back independently.
+        QVERIFY(writeConfig("frame_handling = \"bogus\"\n"
+                    "preview_count = 99\n"
+                    "resolution = 5\n"
+                    "alternating_existence = false\n"
+                    "visible_phase_duration = 1\n"
+                    "imperceptible_phase_duration = 1\n"
+                    "complementary_display = false\n"));
+        QByteArray invalidKeys;
+        QVERIFY(runProbe({"--session-probe-startup", "--session-probe-config=" + path},
+                         invalidKeys));
+        QCOMPARE(invalidKeys,
+                 QByteArray("frame_handling=drop\npreview_count=4\nresolution=5\n"
+                            "alternating=false\ncomplementary=false"));
+
+        // Invalid phase duration disables alternating while complementary
+        // display stays independent.
+        QVERIFY(writeConfig("alternating_existence = true\n"
+                    "visible_phase_duration = 2\n"
+                    "imperceptible_phase_duration = 1\n"
+                    "complementary_display = true\n"));
+        QByteArray invalidDuration;
+        QVERIFY(runProbe({"--session-probe-startup", "--session-probe-config=" + path},
+                         invalidDuration));
+        QCOMPARE(invalidDuration,
+                 QByteArray("frame_handling=drop\npreview_count=4\nresolution=1\n"
+                            "alternating=false\ncomplementary=true"));
+
+        // Malformed lines are ignored while the valid settings still apply.
+        QVERIFY(writeConfig("broken line without equals\n"
+                    "malformed = a = b\n"
+                    "alternating_existence = true\n"
+                    "visible_phase_duration = 1\n"
+                    "imperceptible_phase_duration = 1e0\n"
+                    "complementary_display = true\n"));
+        QByteArray malformed;
+        QVERIFY(runProbe({"--session-probe-startup", "--session-probe-config=" + path},
+                         malformed));
+        QCOMPARE(malformed,
+                 QByteArray("frame_handling=drop\npreview_count=4\nresolution=1\n"
+                            "alternating=true\ncomplementary=true"));
+
+        // Missing supplied config path falls back to all defaults.
+        const QString missingPath = directory.filePath("missing.toml");
+        QVERIFY(!QFile::exists(missingPath));
+        QByteArray missing;
+        QVERIFY(runProbe({"--session-probe-startup", "--session-probe-config=" + missingPath},
+                         missing));
+        QCOMPARE(missing,
+                 QByteArray("frame_handling=drop\npreview_count=4\nresolution=1\n"
+                            "alternating=false\ncomplementary=false"));
     }
 
     void paletteDefinition()

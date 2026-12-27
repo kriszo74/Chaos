@@ -2,6 +2,7 @@
 #pragma once
 
 #include "simulation/geometry.h"
+#include "simulation/startup.h"
 
 #include <QChronoTimer>
 #include <QColor>
@@ -34,7 +35,7 @@ SimulationGeometry simulationGeometry(qint64 frame, double av, int resolution = 
 ImpulseRendering impulseRendering(const WaveGeometry &wave, bool alternatingEnabled, int chosenColorIndex,
                                   bool complementaryDisplayEnabled);
 
-enum class FrameHandling { Drop, Slowdown };
+using chaos::simulation::FrameHandling;
 enum class RunPhase { Stopped, Running, Paused, Held };
 FrameHandling readFrameHandling(const QString &path);
 int readPreviewCount(const QString &path);
@@ -64,6 +65,7 @@ class EmissionClock : public QObject
 public:
     EmissionClock(SpaceView &view, FrameHandling handling);
     RunPhase phase() const { return phase_; }
+    FrameHandling handling() const { return handling_; }
     bool isRunning() const { return phase_ == RunPhase::Running; }
     bool isPaused() const { return phase_ == RunPhase::Paused; }
     bool isHeld() const { return phase_ == RunPhase::Held; }

@@ -45,7 +45,7 @@ These are gitignored and can be regenerated. Don't edit them expecting changes t
 
 - Configure `build/space-view` and build the app: `./src/compile.sh`.
 - Build all targets, including tests: `cmake --build build/space-view --parallel 3`.
-- Run the automated suite: `ctest --test-dir build/space-view --output-on-failure` (runs the Qt-free `chaos-simulation` and `chaos-simulation-roles` suites plus the default and DPR 2 offscreen Qt suites; takes about 8–9 minutes).
+- Run the automated suite: `ctest --test-dir build/space-view --output-on-failure` (runs the Qt-free `chaos-simulation`, `chaos-simulation-roles` and `chaos-simulation-startup` suites plus the default and DPR 2 offscreen Qt suites; takes about 8–9 minutes).
 - Qt-free core gate: configure with `-DCHAOS_BUILD_GUI=OFF -DBUILD_TESTING=ON -DCMAKE_DISABLE_FIND_PACKAGE_Qt6=ON` and run the `chaos-core` CTest command in `TESTING.md`.
 - Run one test function: `./build/space-view/space-view-test <function> -platform offscreen`; prefix `QT_SCALE_FACTOR=2` for DPR 2.
 - Native GUI checks: `DISPLAY=:0 QT_QPA_PLATFORM=xcb ./src/run.sh`; run the app and native GUI tests sequentially on `DISPLAY=:0`, never concurrently (a competing app window made native widget tests fail).

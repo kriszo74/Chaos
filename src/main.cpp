@@ -1,10 +1,13 @@
 // Created by GPT-6.3 Astra.
 #include "emission.h"
 #include "run-controls.h"
+#include "simulation/startup.h"
 #include "space-view.h"
 
 #include <QApplication>
+#include <QFile>
 #include <algorithm>
+#include <string_view>
 #ifdef CHAOS_SESSION_PROBE
 #include <QTextStream>
 #endif
@@ -21,15 +24,26 @@ int main(int argc, char *argv[])
             configPath = argument.mid(configPrefix.size());
     }
 #endif
+    QFile configFile(configPath);
+    QByteArray configBytes;
+    bool configReadFailed = !configFile.open(QIODevice::ReadOnly | QIODevice::Text);
+    if (!configReadFailed) {
+        configBytes = configFile.readAll();
+        configReadFailed = configFile.error() != QFile::NoError;
+    }
+    const auto startup = chaos::simulation::parseStartup(
+        std::string_view(configBytes.constData(), static_cast<std::size_t>(configBytes.size())),
+        configReadFailed);
+    const auto &settings = startup.settings;
     SpaceView view;
-    view.setPreviewCount(readPreviewCount(configPath));
-    view.setResolution(readResolution(configPath));
-    view.setAlternatingEnabled(readAlternatingSettings(configPath));
-    view.setComplementaryDisplayEnabled(readComplementaryDisplay(configPath));
+    view.setPreviewCount(settings.display.previewCount);
+    view.setResolution(settings.simulation.resolution);
+    view.setAlternatingEnabled(settings.simulation.alternatingExistence);
+    view.setComplementaryDisplayEnabled(settings.display.complementaryDisplay);
     view.setWindowTitle("Chaos");
     view.setMinimumSize(SpaceView::minimumPreviewViewSize());
     view.resize(960, 640);
-    EmissionClock clock(view, readFrameHandling(configPath));
+    EmissionClock clock(view, settings.frameHandling);
     QObject::connect(&clock, &EmissionClock::phaseChanged, &view, &SpaceView::setPhase);
     RunControls controls(view, clock);
     view.show();
@@ -44,7 +58,8 @@ int main(int argc, char *argv[])
     });
     const bool reportAlternating =
         arguments.contains(QStringLiteral("--session-probe-alternating"));
-    if (probe || reportColor || setAv || setColor || reportAlternating) {
+    const bool reportStartup = arguments.contains(QStringLiteral("--session-probe-startup"));
+    if (probe || reportColor || setAv || setColor || reportAlternating || reportStartup) {
         const QString avPrefix = QStringLiteral("--session-probe-set-av=");
         const QString colorPrefix = QStringLiteral("--session-probe-set-color=");
         for (const auto &argument : arguments) {
@@ -66,6 +81,16 @@ int main(int argc, char *argv[])
         if (reportColor)
             stdoutStream << "color=" << view.chosenColorIndex() << '\n';
         if (reportAlternating) {
+            stdoutStream << "alternating=" << (view.alternatingEnabled() ? "true" : "false") << '\n';
+            stdoutStream << "complementary=" << (view.complementaryDisplayEnabled() ? "true" : "false")
+                         << '\n';
+        }
+        if (reportStartup) {
+            stdoutStream << "frame_handling="
+                         << (clock.handling() == FrameHandling::Slowdown ? "slowdown" : "drop")
+                         << '\n';
+            stdoutStream << "preview_count=" << view.previewCircles().size() << '\n';
+            stdoutStream << "resolution=" << view.resolution() << '\n';
             stdoutStream << "alternating=" << (view.alternatingEnabled() ? "true" : "false") << '\n';
             stdoutStream << "complementary=" << (view.complementaryDisplayEnabled() ? "true" : "false")
                          << '\n';
