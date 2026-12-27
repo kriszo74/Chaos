@@ -12,7 +12,7 @@ review: thorough
 review_source: pinned
 lenses_ran: ["blind-hunter", "edge-case-hunter", "verification-gap", "intent-alignment", "repo-rules"]
 review_loop_iteration: 0
-followup_review_recommended: true
+followup_review_recommended: false
 context:
   - "_bmad-output/program-chaos-simulation/arch-spine-chaos-modules/arch-spine-chaos-modules.md"
   - "_bmad-output/program-chaos-simulation/migration-plan-chaos-modules/migration-plan-chaos-modules.md"
@@ -92,11 +92,12 @@ model: "DeepSeek V4.1 Flash 1214 (opencode-go/deepseek-v4.1-flash)"
 
 - Added pure `chaos-simulation` core in `src/simulation/geometry.{h,cpp}` and plain C++ oracle in `tests/simulation/geometry-test.cpp`; `src/emission.h` keeps compatibility aliases/constants and `src/emission.cpp` forwards the legacy helper.
 - Added `geometryDesktopHelperForwardsCore` to `src/space-view-test.cpp` and documented the Qt-free gate in `TESTING.md`; no production GUI, role, clock or startup-config behavior changed.
-- Verification at `3d21b574e5b1a01d9d3d28e3b36a515e09cabb05`: Qt-free configure/build/CTest passed (`chaos-simulation`); desktop compile/build passed; CTest registered `chaos-simulation`, `space-view`, `space-view-dpr2` and all passed (`500.77 s`); focused geometry/adapter checks passed; `src/config.toml` unchanged.
+- Verification on the story change (`f7bae2b` on top of baseline `3d21b574e5b1a01d9d3d28e3b36a515e09cabb05`): Qt-free configure/build/CTest passed (`chaos-simulation`); desktop compile/build passed; CTest registered `chaos-simulation`, `space-view`, `space-view-dpr2` and all passed (`497.24 s`); focused geometry/adapter checks passed; `src/config.toml` unchanged.
 - S0 mapping: `geometryDerivation` and `resolutionCadenceGeometry` remain desktop compatibility checks; the full frame/AV/N matrix and independent equations now belong to `chaos-simulation` (`geometry-test`), with focused adapter parity in `geometryDesktopHelperForwardsCore`.
 - Review patch pass (thorough): rewrote the oracle count to the specification predicate, added default-argument/min-max/fallback coverage, guarded empty-vector boundary checks, removed duplicate adapter calls, documented the core API and build option, added the frame-width compatibility assertion, and added the evidence below.
 - Rollback rehearsal: detached worktree at baseline `3d21b574e5b1a01d9d3d28e3b36a515e09cabb05`; fresh desktop configure/build and sequential baseline CTest passed (`space-view` 215.54 s, `space-view-dpr2` 260.99 s, total 476.53 s); the temporary worktree was removed. The predecessor is independently recoverable.
 - Independent fixture audit: a separate read-only reviewer passed the rewritten oracle against the architecture snapshot/emission equations (full matrix, exact order/count, `1e-9`, positive radius, clamping, fallback).
+- Follow-up code review (2026-12-27): 4 documentation/record patch findings applied; post-patch Qt-free gate passed 1/1 with no Qt linkage; desktop code and suites unchanged; review closed.
 
 ### Extended test inventory (after S0)
 
@@ -174,16 +175,14 @@ Extracted the emission geometry calculation and value types into a Qt-free `chao
 - `src/emission.h`, `src/emission.cpp` — compatibility aliases/constants and forwarding implementation of the legacy desktop helper.
 - `tests/simulation/geometry-test.cpp` — independent plain-C++ predicate/equation oracle over the full frame/AV/N matrix plus boundaries, default argument, extreme clamping and resolution fallback.
 - `src/space-view-test.cpp` — added `geometryDesktopHelperForwardsCore`; retained existing geometry, projection and rendering tests.
-- `TESTING.md` — documented build options, the Qt-free gate, geometry suite ownership and direct test commands.
+- `TESTING.md` — documented build options, the Qt-free gate, geometry suite ownership, direct test commands and refreshed test-navigation notes.
+- `bmad-maintenance.md` — added the Qt-free `chaos-simulation` suite to the automated-suite roster during follow-up review.
 - `_bmad-output/program-chaos-simulation/tickets/initiative-chaos-simulation/tickets/epic-s1-geometry/tickets/story-extract-geometry-behind-the-desktop-helper-result.md` — plan, triage log, inventory, evidence and result record.
 
 ### Review findings
 
-- Breakdown: 17 findings — 0 high, 5 medium, 10 low, 2 false, 0 maybe-false.
-- Patched: 14 findings (5 medium, 9 low) across the oracle, test guards/coverage, adapter parity calls, public API docs, compatibility assertion, TESTING guidance and result evidence.
-- Deferred: 1 low finding — update `AGENTS.md` "Running and verifying" to mention the Qt-free suite and gate (`AGENTS.md:48`); recorded in frontmatter `deferred`.
-- Rejected: 2 false findings — direct full-matrix desktop oracle/projection extension (transitive adapter-plus-pure-oracle and retained projection checks satisfy the story surface and AD-18) and not consuming the S0 fixture (independent derivation does not require loading a recorded fixture).
-- Follow-up review recommendation: `true` because five medium entries were patched. Named unverified risk: the independent oracle is a separate C++ derivation with a passing read-only audit, but it was not cross-compared against an externally generated fixture; a follow-up reviewer should check for any shared interpretation assumption.
+- Initial thorough review: 17 findings — 0 high, 5 medium, 10 low, 2 false, 0 maybe-false. Patched 14 (5 medium, 9 low), deferred 1 low (`AGENTS.md` update), rejected 2 false.
+- Follow-up code review: 4 patch findings applied (verification attribution/total corrections, `bmad-maintenance.md` suite roster, `TESTING.md` navigation notes), 3 rejected, 0 deferred; review closed. `followup_review_recommended` is now `false`.
 
 ### Verification performed
 
@@ -193,9 +192,28 @@ Extracted the emission geometry calculation and value types into a Qt-free `chao
 - `git diff --exit-code 3d21b574e5b1a01d9d3d28e3b36a515e09cabb05 -- src/config.toml` remained clean.
 - Rollback rehearsal: detached baseline worktree fresh build and sequential baseline CTest passed 2/2 in 476.53 s (`space-view` 215.54 s, `space-view-dpr2` 260.99 s); worktree removed.
 - Independent fixture audit: separate read-only reviewer passed the oracle against the architecture equations.
+- Follow-up review post-patch checks: Qt-free configure/build/CTest passed 1/1 (`chaos-simulation`), `geometry-test` has no Qt linkage, `src/config.toml` unchanged; desktop suites were not rerun because follow-up changes are documentation/plan only.
 
 ### Residual risks
 
 - `AGENTS.md` documentation update is deferred (developer-only, low severity).
-- The follow-up unverified risk is external cross-checking of the independent C++ oracle; all current matrix, boundary, adapter, Qt-free and desktop gates pass.
+- The independent C++ oracle was audited and passed, but it was not cross-compared against an externally generated fixture; this is non-blocking after review closure.
 - No native X11 manual check was run because no GUI behavior, layout or minimum-size behavior changed.
+
+## Code Review
+
+### 2026-12-27 — Review pass
+
+**Code review complete.** 0 `decision-needed`, 4 `patch`, 0 `defer`, 3 rejected.
+
+- [x] [Review][Patch] Verification record attributes change verification to baseline revision [story-extract-geometry-behind-the-desktop-helper-result.md:95]
+- [x] [Review][Patch] Contradictory desktop CTest totals in verification record [story-extract-geometry-behind-the-desktop-helper-result.md:95]
+- [x] [Review][Patch] bmad-maintenance.md automated-suite roster omits chaos-simulation [bmad-maintenance.md:43]
+- [x] [Review][Patch] TESTING.md test-navigation map keeps stale size and omits shellOpacityFactor [TESTING.md:26]
+
+**Rejected appendix:**
+- Runtime gate claims cannot verify from diff: not defects; live Qt-free gate re-run passed 1/1 with no Qt linkage, desktop build registers 3 tests, `src/config.toml` unchanged; full desktop suites not rerun during review.
+- No automated Qt-free meta-gate: unrequested scope expansion; settled intent prescribes a documented manual gate and repo has no CI.
+- `--no-tests=error` needs CMake 3.25: REFUTED; added in CMake 3.17 per `/usr/share/cmake-3.28/Help/release/3.17.rst:207`, below the 3.21 minimum.
+
+Gap sweep: no additional findings. Post-patch checks: Qt-free configure/build/CTest passed 1/1 (`chaos-simulation`), `geometry-test` has no Qt linkage, `src/config.toml` unchanged.

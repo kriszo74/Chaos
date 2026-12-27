@@ -23,13 +23,13 @@ model: "DeepSeek V4.1 Flash 1214 (opencode-go/deepseek-v4.1-flash)"
 ## Test file layout
 
 - `tests/simulation/geometry-test.cpp` is the primary Qt-free owner of the emission geometry matrix, boundaries and clamping (`chaos::simulation::simulationGeometry`). It defines its own oracle constants and formulas and builds as the `geometry-test` executable registered as the `chaos-simulation` CTest case.
-- `src/space-view-test.cpp` is a single large `QTest` suite (about 4,400 lines). It loads topics in order; find a test with `grep` instead of reading the whole file:
+- `src/space-view-test.cpp` is a single large `QTest` suite. It loads topics in order; find a test with `grep` instead of reading the whole file:
 
   - geometry, config and pure rule tests: `geometryDerivation` through `configIndependenceForColors`; `geometryDesktopHelperForwardsCore` checks only that the global desktop helper forwards to the core across the matrix;
   - color tests: `paletteDefinition` through `resolutionChangeColorComposition`;
   - popup, preview, motion, run-control and held-endpoint tests: `sourcePopup` through the end of the class.
 
-Shared helpers at the top of the file: `projectLogical`, `previewTopPoint`, `colorAtLogical`, `colorDistance`, `colorSwatch`, `compositeOver`, `relativeLuminance`, `contrastRatio`, `hueDistanceDegrees`, `strongestPixelNear`, `shellColorMatches`, `sceneRegion`, `referenceScene`, `checkFixedPoint`, `checkProjection`, `checkHeldGeometry`.
+Shared helpers at the top of the file: `projectLogical`, `previewTopPoint`, `colorAtLogical`, `colorDistance`, `colorSwatch`, `compositeOver`, `relativeLuminance`, `contrastRatio`, `hueDistanceDegrees`, `strongestPixelNear`, `shellOpacityFactor`, `shellColorMatches`, `sceneRegion`, `referenceScene`, `checkFixedPoint`, `checkProjection`, `checkHeldGeometry`.
 
 ## Conventions
 

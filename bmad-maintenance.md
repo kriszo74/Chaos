@@ -40,5 +40,6 @@ that `skills-lock.json` and `_bmad/config.toml` are still consistent.
   2026-12-24; reviewed again 2026-12-26).
 - `REVIEW.md` holds the overlay, popup-control and native X11 check rules;
   `TESTING.md` maps the CTest suites and the `space-view-test.cpp` helpers.
-- The automated suite is CTest (`space-view` default and `space-view-dpr2`
-  offscreen targets); CI is not configured yet (no workflow file).
+- The automated suite is CTest (`chaos-simulation` Qt-free geometry suite,
+  `space-view` default and `space-view-dpr2` offscreen targets); CI is not
+  configured yet (no workflow file).
