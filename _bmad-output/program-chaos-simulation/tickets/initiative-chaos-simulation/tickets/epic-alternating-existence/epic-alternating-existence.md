@@ -9,9 +9,10 @@ invariants: ["INV-1", "INV-2", "INV-3", "INV-4", "INV-5"]
 sources: ["_bmad-output/brief-chaos-simulation/brief-chaos-simulation.md", "_bmad-output/program-chaos-simulation/tickets/initiative-chaos-simulation/initiative-chaos-simulation.md", "_bmad-output/program-chaos-simulation/tickets/initiative-chaos-simulation/glossary.md", "_bmad-output/program-chaos-simulation/tickets/initiative-chaos-simulation/prd-epic-alternating-existence/prd-epic-alternating-existence.md"]
 companions: ["_bmad-output/program-chaos-simulation/tickets/initiative-chaos-simulation/prd-epic-alternating-existence/prd-epic-alternating-existence.md", "_bmad-output/program-chaos-simulation/tickets/initiative-chaos-simulation/ux-alternating-existence.md", "_bmad-output/program-chaos-simulation/tickets/initiative-chaos-simulation/ux-colors.md", "_bmad-output/program-chaos-simulation/tickets/initiative-chaos-simulation/ux-resolution-increase.md", "_bmad-output/program-chaos-simulation/tickets/initiative-chaos-simulation/ux-source-preview.md", "_bmad-output/program-chaos-simulation/tickets/initiative-chaos-simulation/arch-epic-source-preview/arch-epic-source-preview.md"]
 after: ["epic-resolution-increase", "epic-colors"]
+status: done
 refined: true
 risk: medium
-model: "DeepSeek V4.1 Flash 1214 (opencode-go/deepseek-v4.1-flash)"
+model: "GPT-6.1 Terra (openai/gpt-6.1-terra)"
 ---
 
 # Alternating existence
@@ -131,3 +132,4 @@ No target OKRs are specified.
 
 - Decision (2026-12-25): the fresh replan adopts the final v1.3.0 epic PRD and its aligned UX companions and architecture v1.3.0; the epic is refined with verbatim requirements and sliced into the stories in its breakdown.
 - Decision (2026-12-25): the build order places this epic after the completed foundation epics and the prior new capability in the chain epic-colors -> epic-resolution-increase -> epic-alternating-existence; the delivery order follows the shared code and seam dependencies.
+- Decision (2026-12-27): close the epic with the retrospective verdict `accepted-with-open-items`. The closure check verified all three Done when clauses, REQ-01–REQ-50 and INV-1–INV-5 against the story receipts, implementation and companions; trace is clean, and all three stories are done. The receipts record full default and DPR 2 offscreen passes; the closure check additionally built the current code and passed ten targeted functions at both DPRs, but did not rerun the full suite or native GUI checks. DW-1 and DW-2 remain open, the retrospective's test and automation improvements and test-file split remain proposals, and the older deferred desktop-check note is not implicitly closed.
