@@ -4,7 +4,7 @@ type: feature
 ticket: 1
 created: '2026-12-27'
 model: "DeepSeek V4.1 Flash 1214 (opencode-go/deepseek-v4.1-flash)"
-status: built
+status: done
 interactive: true
 review: medium
 baseline_revision: 'f5a920b8a6fffa6357aa8e6876c4c6977bf5eeb6'
