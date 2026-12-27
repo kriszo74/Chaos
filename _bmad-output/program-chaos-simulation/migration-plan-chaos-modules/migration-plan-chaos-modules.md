@@ -154,7 +154,9 @@ These are **proposed commands once the options exist**. Use a fresh build direct
 
 ### Tools gate
 
-Run the [reference scenario](../arch-spine-chaos-modules/arch-spine-chaos-modules.md#presets-parameter-database-and-test-engine) twice in fresh processes. Compare the canonical report fields in order; require zero differences for identical builds and inputs. Exercise one failing expectation and one invalid record. Expect exit codes `0`, `1`, `2` respectively. A batch produces the same case results as isolated runs, even after a failure. Before T2 the tools owner declares the maximum cases per batch and commands per case; test each limit and reject limit + 1 before execution.
+Run the [reference scenario](../arch-spine-chaos-modules/arch-spine-chaos-modules.md#presets-parameter-database-and-test-engine) twice in fresh processes. Compare the canonical report fields in order; require zero differences for identical builds and inputs. Exercise one failing expectation and one invalid record. Expect exit codes `0`, `1`, `2` respectively. A batch produces the same case results as isolated runs, even after a failure.
+
+At T2, use the [scenario counting rules](../tickets/initiative-tools/tickets/epic-t2-scenarios/epic-t2-scenarios.md#requirements). Accept 256 cases per batch and 2,048 operations per case. Test each boundary separately. Exceeding either limit anywhere in the input must return `2` before any case runs. Process validated cases sequentially on CPU and stream their results. Large parameter searches and GPU acceleration remain future research work.
 
 **T3 preset storage ([author’s decision, 2026-12-27](../arch-spine-chaos-modules/arch-spine-chaos-modules.md#presets-parameter-database-and-test-engine)).** Use local SQLite for durable revisions and versioned TOML for preset exchange only. Keep desktop startup and the independently versioned scenario and report formats unchanged.
 

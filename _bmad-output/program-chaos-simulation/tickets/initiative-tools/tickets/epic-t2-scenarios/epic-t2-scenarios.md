@@ -9,7 +9,7 @@ companions: ["_bmad-output/program-chaos-simulation/arch-spine-chaos-modules/arc
 after: ["epic-t1-headless"]
 refined: true
 risk: high
-model: "GPT-6.1 Terra (openai/gpt-6.1-terra)"
+model: "GPT-6.1 Terra (openai/gpt-6.1-terra); GPT-6.3 Astra (openai/gpt-6.3-astra)"
 ---
 # T2 — Verify repeatable scenarios
 
@@ -35,7 +35,8 @@ No target OKRs are specified.
 - **REQ-01 — Replay:** The runner shall execute commands in ordinal order on fresh state per case.
 - **REQ-02 — Compare:** The runner shall compare exact values and ordered roles and use explicit absolute tolerances for continuous quantities.
 - **REQ-03 — Divergence:** IF an expectation fails, THEN the CLI shall report the first divergence and exit 1.
-- **REQ-04 — Limits:** The tools owner shall declare batch and command limits before T2 and reject limit plus one before execution.
+- **REQ-04 — Limits:** IF a batch exceeds 256 cases or any case exceeds 2,048 operations, THEN the runner shall reject the entire input before executing any case.
+- **REQ-04 — Counting:** The runner shall count each explicit command, virtual time sample and checkpoint as one operation. An advance of several frames counts once. A checkpoint counts once regardless of the number of fields it compares.
 - **REQ-05 — Reproducibility:** The runner shall produce identical deterministic fields for repeated identical inputs.
 - **REQ-06 — Virtual time:** The runner shall support explicit advances or injected elapsed samples without sleeping.
 
@@ -51,7 +52,7 @@ No target OKRs are specified.
 
 ## Boundaries
 
-- Non-goal: durable preset storage or Qt integration.
+- Non-goal: durable preset storage, Qt integration, runtime limit controls, automated parameter searches or GPU execution.
 
 ## References
 
@@ -60,4 +61,4 @@ No target OKRs are specified.
 
 ## Notes
 
-- Decision (2026-12-27): T2 follows T1; the owner declares batch limits before execution.
+- Decision (2026-12-27): T2 follows T1. The initial limits are engineering defaults for the CPU runner. A batch fits the 160 combinations of five AV values, four resolutions, two independent flags and two timing modes. A case fits Start, 600 advances and 600 checkpoints. Revisit the limits when a concrete workload needs more.
