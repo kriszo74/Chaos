@@ -4,25 +4,35 @@ model: "DeepSeek V4.1 Flash 1214 (opencode-go/deepseek-v4.1-flash)"
 
 # Testing
 
+## Build options
+
+- `CHAOS_BUILD_GUI` (default `ON`) gates Qt discovery (`find_package(Qt6 ...)` / `qt_standard_project_setup()`) and all GUI targets (`space-view`, `chaos`, `space-view-test`, `chaos-session-probe`). With `-DCHAOS_BUILD_GUI=OFF`, only the standard C++ `chaos-simulation` library and its non-Qt test are available.
+- `BUILD_TESTING` (CTest default `ON`) is independent of `CHAOS_BUILD_GUI`. It controls test registration: `chaos-simulation` is built and registered in Qt-free builds, while `space-view` and `space-view-dpr2` require both `BUILD_TESTING=ON` and `CHAOS_BUILD_GUI=ON`.
+
 ## Suites and commands
 
-- `ctest --test-dir build/space-view --output-on-failure` runs the default offscreen suite and the DPR 2 offscreen suite (`QT_SCALE_FACTOR=2`); both must pass before a story is done.
-- Run one test function while iterating: `./build/space-view/space-view-test <function> [-platform offscreen]`; prefix `QT_SCALE_FACTOR=2` for DPR 2.
+- `ctest --test-dir build/space-view --output-on-failure` runs the default offscreen suite, the DPR 2 offscreen suite (`QT_SCALE_FACTOR=2`) and the Qt-free `chaos-simulation` suite; all must pass before a story is done.
+- Qt-free core configure, build and test gate:
+  `cmake -S . -B build/chaos-core -DCHAOS_BUILD_GUI=OFF -DBUILD_TESTING=ON -DCMAKE_DISABLE_FIND_PACKAGE_Qt6=ON && cmake --build build/chaos-core --parallel 3 && ctest --test-dir build/chaos-core --output-on-failure --no-tests=error`.
+  It must succeed without Qt discovery; the pure `chaos-simulation` target and its tests use standard C++ only.
+- The Qt-free geometry test builds as `geometry-test`, registered in CTest as `chaos-simulation`. Run it directly with `./build/chaos-core/geometry-test` (or `./build/space-view/geometry-test` in the desktop build), or via `ctest --test-dir build/chaos-core -R chaos-simulation --output-on-failure`.
+- Run one desktop test function while iterating: `./build/space-view/space-view-test <function> [-platform offscreen]`; prefix `QT_SCALE_FACTOR=2` for DPR 2.
 - `cmake --build build/space-view --parallel 3` builds all targets, including the tests and `chaos-session-probe` (a test-only two-process probe compiled from `src/main.cpp` with `CHAOS_SESSION_PROBE=1`).
 - Native GUI checks use `DISPLAY=:0 QT_QPA_PLATFORM=xcb ./src/run.sh`; run native GUI tests sequentially on `DISPLAY=:0`, never concurrently with another app window.
 
 ## Test file layout
 
-`src/space-view-test.cpp` is a single large `QTest` suite (about 4,400 lines). It loads topics in order; find a test with `grep` instead of reading the whole file:
+- `tests/simulation/geometry-test.cpp` is the primary Qt-free owner of the emission geometry matrix, boundaries and clamping (`chaos::simulation::simulationGeometry`). It defines its own oracle constants and formulas and builds as the `geometry-test` executable registered as the `chaos-simulation` CTest case.
+- `src/space-view-test.cpp` is a single large `QTest` suite (about 4,400 lines). It loads topics in order; find a test with `grep` instead of reading the whole file:
 
-- geometry, config and pure rule tests: `geometryDerivation` through `configIndependenceForColors`;
-- color tests: `paletteDefinition` through `resolutionChangeColorComposition`;
-- popup, preview, motion, run-control and held-endpoint tests: `sourcePopup` through the end of the class.
+  - geometry, config and pure rule tests: `geometryDerivation` through `configIndependenceForColors`; `geometryDesktopHelperForwardsCore` checks only that the global desktop helper forwards to the core across the matrix;
+  - color tests: `paletteDefinition` through `resolutionChangeColorComposition`;
+  - popup, preview, motion, run-control and held-endpoint tests: `sourcePopup` through the end of the class.
 
 Shared helpers at the top of the file: `projectLogical`, `previewTopPoint`, `colorAtLogical`, `colorDistance`, `colorSwatch`, `compositeOver`, `relativeLuminance`, `contrastRatio`, `hueDistanceDegrees`, `strongestPixelNear`, `shellColorMatches`, `sceneRegion`, `referenceScene`, `checkFixedPoint`, `checkProjection`, `checkHeldGeometry`.
 
 ## Conventions
 
-- Exact counts and category rules are asserted against the production rule helpers (`simulationGeometry`, `impulseRendering`) at `N = 1/2/5/10`; rendered-surface expectations are asserted by sampling a `SpaceView` image with the helpers above, comparing against a reference scene rendered by the same public API.
+- Geometry formulas, clamping, resolution fallback and shell ordering are owned by the integer/double oracle in `tests/simulation/geometry-test.cpp`; Qt tests retain the legacy geometry checks and adapter parity (`geometryDesktopHelperForwardsCore`). Exact counts and category rules are asserted against the production rule helpers (`simulationGeometry`, `impulseRendering`) at `N = 1/2/5/10`; rendered-surface expectations are asserted by sampling a `SpaceView` image with the helpers above, comparing against a reference scene rendered by the same public API.
 - Add new tests next to their topic group in `src/space-view-test.cpp` and keep existing tests green; when a UI layout or minimum view size changes, update the geometry expectations in the same change.
 - For popup, overlay or minimum-size changes, follow `REVIEW.md` and also run the native X11 check, not only the offscreen suites.

@@ -13,21 +13,8 @@ using FrameDuration = duration<qint64, std::ratio<1, framesPerSecond>>;
 
 SimulationGeometry simulationGeometry(qint64 frame, double av, int resolution)
 {
-    const qint64 bounded = std::clamp<qint64>(frame, 0, finalFrame);
-    const int level = resolution >= 1 ? resolution : 1;
-    const double time = double(bounded) / framesPerSecond;
-    SimulationGeometry geometry;
-    geometry.sourceX = av * time;
-    const qint64 emitted = (qint64(level) * bounded + framesPerSecond - 1) / framesPerSecond;
-    geometry.waves.reserve(static_cast<std::size_t>(emitted));
-    for (qint64 emission = 0; emission < emitted; ++emission) {
-        const double emissionTime = double(emission) / double(level);
-        const double radius = time - emissionTime;
-        if (radius <= 0.0)
-            continue;
-        geometry.waves.push_back({emission, av * emissionTime, radius, level, emissionTime});
-    }
-    return geometry;
+    return chaos::simulation::simulationGeometry(
+        static_cast<chaos::simulation::Frame>(frame), av, resolution);
 }
 
 ImpulseRendering impulseRendering(const WaveGeometry &wave, bool alternatingEnabled, int chosenColorIndex,

@@ -3,6 +3,7 @@
 #include "colors.h"
 #include "emission.h"
 #include "run-controls.h"
+#include "simulation/geometry.h"
 #include "space-view.h"
 
 #include <QAbstractButton>
@@ -863,6 +864,36 @@ private slots:
             QCOMPARE(invalid.waves[i].emission, baseline.waves[i].emission);
             QVERIFY(near(invalid.waves[i].radius, baseline.waves[i].radius));
         }
+    }
+
+    void geometryDesktopHelperForwardsCore()
+    {
+        const auto verifyParity = [](qint64 frame, double av, int resolution) {
+            const auto adapter = simulationGeometry(frame, av, resolution);
+            const auto core = chaos::simulation::simulationGeometry(
+                static_cast<chaos::simulation::Frame>(frame), av, resolution);
+            QVERIFY(near(adapter.sourceX, core.sourceX));
+            QCOMPARE(adapter.waves.size(), core.waves.size());
+            for (std::size_t i = 0; i < core.waves.size(); ++i) {
+                QCOMPARE(adapter.waves[i].emission, core.waves[i].emission);
+                QCOMPARE(adapter.waves[i].resolution, core.waves[i].resolution);
+                QVERIFY(near(adapter.waves[i].emissionTime, core.waves[i].emissionTime));
+                QVERIFY(near(adapter.waves[i].centerX, core.waves[i].centerX));
+                QVERIFY(near(adapter.waves[i].radius, core.waves[i].radius));
+            }
+        };
+
+        for (qint64 frame = -1; frame <= 601; ++frame) {
+            for (double av : {0.0, 0.5, 1.0, 2.0, 7.25}) {
+                for (int resolution : {1, 2, 5, 10})
+                    verifyParity(frame, av, resolution);
+            }
+        }
+        for (qint64 frame : {qint64(60), qint64(600)}) {
+            for (int resolution : {0, -1})
+                verifyParity(frame, 0.5, resolution);
+        }
+        QCOMPARE(simulationGeometry(60, 0.5).waves.size(), simulationGeometry(60, 0.5, 1).waves.size());
     }
 
     void resolutionFormsAppearanceAndPreview()

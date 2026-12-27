@@ -1,6 +1,8 @@
 // Created by GPT-6.3 Astra.
 #pragma once
 
+#include "simulation/geometry.h"
+
 #include <QChronoTimer>
 #include <QColor>
 #include <QElapsedTimer>
@@ -11,23 +13,16 @@
 
 class SpaceView;
 
-constexpr qint64 framesPerSecond = 60;
-constexpr qint64 finalFrame = 10 * framesPerSecond;
+constexpr qint64 framesPerSecond = chaos::simulation::framesPerSecond;
+constexpr qint64 finalFrame = chaos::simulation::finalFrame;
 
-struct WaveGeometry
-{
-    qint64 emission;
-    double centerX;
-    double radius;
-    int resolution = 1;
-    double emissionTime = 0.0;
-};
-
-struct SimulationGeometry
-{
-    double sourceX = 0.0;
-    std::vector<WaveGeometry> waves;
-};
+// Compatibility aliases expose the pure core value types and frame constants.
+// chaos::simulation::Frame is the intentional signed 64-bit core frame type; the
+// legacy desktop helper below keeps its qint64 signature and forwards to the core.
+static_assert(sizeof(qint64) == sizeof(chaos::simulation::Frame),
+              "qint64 and chaos::simulation::Frame must have the same width");
+using WaveGeometry = chaos::simulation::WaveGeometry;
+using SimulationGeometry = chaos::simulation::SimulationGeometry;
 
 struct ImpulseRendering
 {
