@@ -2,6 +2,7 @@
 #include "space-view.h"
 #include "colors.h"
 #include "emission.h"
+#include "simulation/roles.h"
 
 #include <QMouseEvent>
 #include <QPainter>
@@ -900,11 +901,9 @@ QColor SpaceView::complementaryColor() const
 
 QColor SpaceView::jelenpontColor() const
 {
-    if (!alternatingEnabled_)
-        return chosenColor();
-    const qint64 bounded = std::clamp<qint64>(simulationFrame_, 0, finalFrame);
-    const qint64 impulse = bounded / framesPerSecond;
-    return impulse % 2 == 0 ? chosenColor() : complementaryColor();
+    const auto role = chaos::simulation::sourceRole(
+        static_cast<chaos::simulation::Frame>(simulationFrame_), alternatingEnabled_);
+    return role == chaos::simulation::SourceRole::Chosen ? chosenColor() : complementaryColor();
 }
 
 void SpaceView::setResolution(int resolution)

@@ -4,6 +4,7 @@
 #include "emission.h"
 #include "run-controls.h"
 #include "simulation/geometry.h"
+#include "simulation/roles.h"
 #include "space-view.h"
 
 #include <QAbstractButton>
@@ -894,6 +895,108 @@ private slots:
                 verifyParity(frame, 0.5, resolution);
         }
         QCOMPARE(simulationGeometry(60, 0.5).waves.size(), simulationGeometry(60, 0.5, 1).waves.size());
+    }
+
+    void roleAdapterColorMapping()
+    {
+        static_assert(Colors::paletteSize == 10, "role adapter test expects all ten palette pairs");
+        const std::array<WaveGeometry, 3> samples{{
+            WaveGeometry{0, 0.0, 1.0, 2, 0.0}, // even impulse
+            WaveGeometry{2, 0.0, 1.0, 2, 1.0}, // odd impulse shared boundary
+            WaveGeometry{3, 0.0, 1.0, 2, 1.5}, // odd impulse interior
+        }};
+        const auto sameWave = [](const WaveGeometry &left, const WaveGeometry &right) {
+            return left.emission == right.emission && left.centerX == right.centerX &&
+                   left.radius == right.radius && left.resolution == right.resolution &&
+                   left.emissionTime == right.emissionTime;
+        };
+
+        for (int index = 0; index < Colors::paletteSize; ++index) {
+            const QColor chosen = Colors::chosenColor(index);
+            const QColor paired = Colors::complementaryColor(index);
+            QVERIFY(chosen != paired);
+
+            const auto checkRendering = [&](const WaveGeometry &wave, bool alternating,
+                                            bool complementaryDisplay,
+                                            chaos::simulation::ShellRole expectedRole) {
+                const WaveGeometry before = wave;
+                const auto role =
+                    chaos::simulation::shellRole(wave, alternating, complementaryDisplay);
+                QVERIFY(role == expectedRole);
+                const ImpulseRendering rendering =
+                    impulseRendering(wave, alternating, index, complementaryDisplay);
+                QVERIFY(sameWave(wave, before));
+                switch (role) {
+                case chaos::simulation::ShellRole::Chosen:
+                    QVERIFY(rendering.rendered);
+                    QCOMPARE(rendering.color, chosen);
+                    QVERIFY(rendering.color != paired);
+                    break;
+                case chaos::simulation::ShellRole::Paired:
+                    QVERIFY(rendering.rendered);
+                    QCOMPARE(rendering.color, paired);
+                    QVERIFY(rendering.color != chosen);
+                    break;
+                case chaos::simulation::ShellRole::Hidden:
+                    QVERIFY(!rendering.rendered);
+                    break;
+                }
+            };
+
+            for (const auto &wave : samples) {
+                checkRendering(wave, false, false, chaos::simulation::ShellRole::Chosen);
+                checkRendering(wave, false, true, chaos::simulation::ShellRole::Chosen);
+            }
+            checkRendering(samples[0], true, true, chaos::simulation::ShellRole::Chosen);
+            checkRendering(samples[1], true, true, chaos::simulation::ShellRole::Paired);
+            checkRendering(samples[2], true, true, chaos::simulation::ShellRole::Paired);
+            checkRendering(samples[0], true, false, chaos::simulation::ShellRole::Chosen);
+            checkRendering(samples[1], true, false, chaos::simulation::ShellRole::Chosen);
+            checkRendering(samples[2], true, false, chaos::simulation::ShellRole::Hidden);
+            // Resolution below baseline falls back to 1 in the core classifier
+            // forwarded by the adapter.
+            checkRendering(WaveGeometry{3, 0.0, 1.0, 0, 1.5}, true, true,
+                           chaos::simulation::ShellRole::Paired);
+            checkRendering(WaveGeometry{3, 0.0, 1.0, 0, 1.5}, true, false,
+                           chaos::simulation::ShellRole::Chosen);
+        }
+
+        SpaceView view;
+        struct SourceBoundary
+        {
+            qint64 frame;
+            bool paired;
+        };
+        const std::array<SourceBoundary, 12> boundaries{{
+            {0, false},   {1, false},   {59, false},  {60, true},
+            {61, true},   {119, true},  {120, false}, {179, false},
+            {180, true},  {599, true},  {600, false}, {601, false},
+        }};
+        for (int index = 0; index < Colors::paletteSize; ++index) {
+            view.setChosenColorIndex(index);
+            const QColor chosen = Colors::chosenColor(index);
+            const QColor paired = Colors::complementaryColor(index);
+            QCOMPARE(view.chosenColor(), chosen);
+            QCOMPARE(view.complementaryColor(), paired);
+            view.setAlternatingEnabled(true);
+            for (const auto &boundary : boundaries) {
+                view.setSimulationFrame(boundary.frame);
+                QCOMPARE(view.jelenpontColor(), boundary.paired ? paired : chosen);
+            }
+            view.setSimulationFrame(-10);
+            QCOMPARE(view.jelenpontColor(), chosen);
+            view.setSimulationFrame(700);
+            QCOMPARE(view.jelenpontColor(), chosen);
+            view.setSimulationFrame(-60);
+            QCOMPARE(view.jelenpontColor(), chosen);
+            view.setSimulationFrame(-180);
+            QCOMPARE(view.jelenpontColor(), chosen);
+            view.setAlternatingEnabled(false);
+            view.setSimulationFrame(60);
+            QCOMPARE(view.jelenpontColor(), chosen);
+            view.setSimulationFrame(90);
+            QCOMPARE(view.jelenpontColor(), chosen);
+        }
     }
 
     void resolutionFormsAppearanceAndPreview()

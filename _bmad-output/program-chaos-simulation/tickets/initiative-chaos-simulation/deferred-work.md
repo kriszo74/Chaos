@@ -29,3 +29,11 @@ source_spec: `tickets/epic-s1-geometry/tickets/story-extract-geometry-behind-the
 severity: low
 reason: AGENTS.md:48 still says the automated suite runs only the default and DPR 2 offscreen Qt cases, while CTest now registers chaos-simulation as a third case and TESTING.md documents the Qt-free gate. The fix edits an agent-context file, so review triage defers it.
 status: open
+
+### DW-4: Update AGENTS.md "Running and verifying" to mention the Qt-free chaos-simulation and chaos-simulation-roles CTest suites and the CHAOS_BUILD_GUI gate.
+origin: spec-deferred 5e8ecb1d4521
+location: AGENTS.md:48
+source_spec: `tickets/epic-s2-roles/tickets/story-classify-shells-without-qt-result.md`
+severity: low
+reason: AGENTS.md:48 still says the automated suite runs only the default and DPR 2 offscreen Qt test cases, while CTest registers chaos-simulation and chaos-simulation-roles as Qt-free cases and TESTING.md documents the Qt-free gate. The fix edits an agent-context file, so review triage defers it.
+status: open

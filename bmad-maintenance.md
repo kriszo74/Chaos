@@ -36,10 +36,13 @@ that `skills-lock.json` and `_bmad/config.toml` are still consistent.
 
 ## Current setup
 
-- `AGENTS.md` is verified and current (last verification anchor `96eefb7`,
-  2026-12-24; reviewed again 2026-12-26).
+- `AGENTS.md` was last verified at anchor `96eefb7` (2026-12-24; reviewed
+  again 2026-12-26); its "Running and verifying" suite list still predates the
+  Qt-free CTest suites, and that update is tracked in deferred work.
 - `REVIEW.md` holds the overlay, popup-control and native X11 check rules;
   `TESTING.md` maps the CTest suites and the `space-view-test.cpp` helpers.
-- The automated suite is CTest (`chaos-simulation` Qt-free geometry suite,
-  `space-view` default and `space-view-dpr2` offscreen targets); CI is not
-  configured yet (no workflow file).
+- The automated suite is CTest (`chaos-simulation` Qt-free geometry suite
+  owned by `tests/simulation/geometry-test.cpp`, `chaos-simulation-roles`
+  Qt-free role suite owned by `tests/simulation/roles-test.cpp`, `space-view`
+  default and `space-view-dpr2` offscreen targets); CI is not configured yet
+  (no workflow file).

@@ -1,6 +1,7 @@
 // Created by GPT-6.3 Astra.
 #include "emission.h"
 #include "colors.h"
+#include "simulation/roles.h"
 #include "space-view.h"
 
 #include <QFile>
@@ -20,19 +21,15 @@ SimulationGeometry simulationGeometry(qint64 frame, double av, int resolution)
 ImpulseRendering impulseRendering(const WaveGeometry &wave, bool alternatingEnabled, int chosenColorIndex,
                                   bool complementaryDisplayEnabled)
 {
-    const int level = wave.resolution >= 1 ? wave.resolution : 1;
-    const qint64 impulse = wave.emission / level;
-    const bool visibleImpulse = impulse % 2 == 0;
-    if (!alternatingEnabled)
+    switch (chaos::simulation::shellRole(wave, alternatingEnabled, complementaryDisplayEnabled)) {
+    case chaos::simulation::ShellRole::Chosen:
         return {true, Colors::chosenColor(chosenColorIndex)};
-    if (complementaryDisplayEnabled)
-        return {true, visibleImpulse ? Colors::chosenColor(chosenColorIndex)
-                                     : Colors::complementaryColor(chosenColorIndex)};
-    const bool sharedBoundary = wave.emission % level == 0;
-    if (!visibleImpulse && !sharedBoundary)
+    case chaos::simulation::ShellRole::Paired:
+        return {true, Colors::complementaryColor(chosenColorIndex)};
+    case chaos::simulation::ShellRole::Hidden:
         return {};
-    // Complementary display is disabled: every rendered sphere uses the chosen color.
-    return {true, Colors::chosenColor(chosenColorIndex)};
+    }
+    return {};
 }
 
 FrameHandling readFrameHandling(const QString &path)
