@@ -8,7 +8,7 @@ sources: ["_bmad-output/program-chaos-simulation/program-chaos-simulation.md", "
 companions: ["_bmad-output/program-chaos-simulation/arch-spine-chaos-modules/arch-spine-chaos-modules.md", "_bmad-output/program-chaos-simulation/migration-plan-chaos-modules/migration-plan-chaos-modules.md"]
 after: ["initiative-chaos-simulation"]
 risk: high
-model: "GPT-6.1 Terra (openai/gpt-6.1-terra)"
+model: "GPT-6.1 Terra (openai/gpt-6.1-terra); GPT-6.3 Astra (openai/gpt-6.3-astra)"
 ---
 
 # Tools
@@ -42,7 +42,7 @@ No target OKRs are specified.
 ## Done when
 
 - Headless replay and reports pass the migration tools gate in fresh processes.
-- Saved revisions survive export, import, replay, interrupted writes and recovery.
+- SQLite revisions survive versioned TOML export, import into a fresh database, replay, interrupted writes and recovery.
 - The program-level G3/T3 comparison passes once both local gates pass on the same revision; neither local epic's closure waits on the other.
 
 ## Boundaries
@@ -60,5 +60,5 @@ No target OKRs are specified.
 
 - Decision (2026-12-27): the existing initiative remains the simulation owner with seven historical epics; interaction, GUI and tools extraction belongs to the three new siblings. Tools start after S4 independently of I1–I2 and G1–G3.
 - Decision (2026-12-27): the author explicitly requests T1–T3 as phase epics. Coordinate shared build-file edits with the core owner and retest after merging concurrent interaction changes; do not serialize the two workstreams.
-- Open question: which physical store and interchange format will the tools owner choose before the first durable preset? T3 cannot start its durable storage switch until this decision is recorded.
+- Decision (2026-12-27): The author selected SQLite for durable local preset revisions and versioned TOML for preset export and import. T3 follows T2. Desktop startup settings remain separate.
 - Model assignment: Astra 6.3 for architecture and decisive review; Terra 6.1 for medium-risk implementation and review; DeepSeek V4.1 Flash for bounded bulk implementation and tests. Sol is excluded, including fallback.

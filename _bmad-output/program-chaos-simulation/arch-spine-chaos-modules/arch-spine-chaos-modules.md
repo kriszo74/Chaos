@@ -150,6 +150,7 @@ The app constructs one session per view. A tool case constructs its own simulati
 |---|---|---|
 | C++ and CMake | C++17, CMake ≥ 3.21, target-scoped `cxx_std_17` | [Current build](../../../CMakeLists.txt), [CMake compile features](https://cmake.org/cmake/help/v3.21/manual/cmake-compile-features.7.html) |
 | Qt | Existing Qt 6.12.1 package request; Widgets for the desktop, Test for Qt suites | [Build script](../../../src/compile.sh), [Qt timer semantics](https://doc.qt.io/qt-6/qchronotimer.html) |
+| Presets (T3) | Local SQLite database and versioned TOML import/export; scope both dependencies to tools | [Preset contract](#presets-parameter-database-and-test-engine) |
 | Tests | CTest, existing Qt Test suites, plain C++ executables for non-Qt contracts | [Testing conventions](../../../TESTING.md#suites-and-commands) |
 
 ## Structural seed and operations
@@ -275,6 +276,12 @@ Preserve the current flat key/value subset: strip comments and whitespace, recog
 
 The parameter database is a local collection of parameter definitions and named, immutable input sets. Store the experiment's effective values so a past run remains interpretable after a default changes.
 
+**Decision (2026-12-27, author):** Tools stores preset revisions in SQLite. Publish each complete revision in one transaction with a unique `(preset ID, revision)` identity. A build with tools disabled must work without SQLite or a preset parser. The tools build remains Qt-free.
+
+Exchange each preset revision as **versioned TOML**. The document carries the preset format version, catalogue version, identity and complete typed settings described below. Validate the entire document before publication. Reject unsupported versions and malformed records without applying desktop defaults. Compare decoded values for reimports so comments and key order do not affect identity. Keep the desktop [startup configuration](#startup-configuration) and the independently versioned scenario and report formats unchanged.
+
+**Migration handoff completed (2026-12-27, `bmad-agent-architect`):** The [migration plan](../migration-plan-chaos-modules/migration-plan-chaos-modules.md#tools-gate) applies the author's SQLite and versioned TOML decision. T3 follows T2 and verifies transactional recovery, strict import and replay in a fresh database.
+
 ```mermaid
 erDiagram
     ParameterDefinition ||--o{ ParameterValue : validates
@@ -334,5 +341,4 @@ No answer blocks the first extraction.
 | Decision still needed | Proposed starting point | Owner and deadline |
 |---|---|---|
 | Which phases and increment should Step support? | [Paused only, one frame](#simulation-api-and-time). | Product owner before enabling Step in interaction or GUI. |
-| Which physical store and interchange format should the parameter database use? | Start with versioned local files and one writer. Evaluate an embedded database if queries or concurrent writes require it. | Tools owner before the first durable preset. |
 | How will progress on scientific interactions be judged? | Pick a falsifiable case with expected observations before implementing a hypothesis. | Research owner before opening the scientific work. |

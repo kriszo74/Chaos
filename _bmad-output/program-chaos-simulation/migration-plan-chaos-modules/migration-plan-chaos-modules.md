@@ -150,12 +150,20 @@ These are **proposed commands once the options exist**. Use a fresh build direct
 2. Run `ctest --test-dir build/chaos-core --output-on-failure --no-tests=error`. Require the core contract test, then interaction tests from I1. No Qt suite is expected here.
 3. From T1: configure `build/chaos-headless` using the same options plus `-DCHAOS_BUILD_TOOLS=ON`. Build all targets and run CTest there. Run the CLI with `DISPLAY` and `WAYLAND_DISPLAY` unset. Repeat with `BUILD_TESTING=OFF` in a fresh directory to prove the CLI is a product target.
 4. Inspect direct target links and exported includes against the [dependency graph](../arch-spine-chaos-modules/arch-spine-chaos-modules.md#design-paradigm-and-boundaries). Fail on a Qt include, Qt autogeneration or Qt linkage in any pure target, any GUI import of simulation mutation headers, or any tools → interaction dependency. During extraction allow only the temporary GUI → simulation bridge listed below. Remove it at G3.
+5. At T3, configure and build with `-DCHAOS_BUILD_TOOLS=OFF` without SQLite or the preset TOML parser installed. Only tools may require either dependency. Repeat the headless build with tools enabled and Qt disabled.
 
 ### Tools gate
 
 Run the [reference scenario](../arch-spine-chaos-modules/arch-spine-chaos-modules.md#presets-parameter-database-and-test-engine) twice in fresh processes. Compare the canonical report fields in order; require zero differences for identical builds and inputs. Exercise one failing expectation and one invalid record. Expect exit codes `0`, `1`, `2` respectively. A batch produces the same case results as isolated runs, even after a failure. Before T2 the tools owner declares the maximum cases per batch and commands per case; test each limit and reject limit + 1 before execution.
 
-For storage, save → export → import into an empty store → replay. Require exact typed values, reference integrity and identical deterministic results. Interrupt a write and reopen: either the old revision alone or the complete new revision must be readable. Repeat an identical import, then a conflicting one. Verify no duplicate and no overwrite. A read-only destination must report an error.
+**T3 preset storage ([author’s decision, 2026-12-27](../arch-spine-chaos-modules/arch-spine-chaos-modules.md#presets-parameter-database-and-test-engine)).** Use local SQLite for durable revisions and versioned TOML for preset exchange only. Keep desktop startup and the independently versioned scenario and report formats unchanged.
+
+| Test | Pass condition |
+|---|---|
+| Save the reference preset in SQLite, export it as TOML, import into a fresh SQLite database and replay in a new process. | The scenario resolves the exact `(preset ID, revision)`. Format and catalogue versions, name, typed settings and deterministic report fields match the originals. A missing revision fails explicitly. |
+| Import malformed TOML, unsupported versions and records with missing, unknown, duplicate, incompatible or invalid fields. | Each import exits `2` without applying desktop defaults or changing the database. |
+| Reimport with reordered keys and changed comments, then change a value under the same identity. | Equal decoded content adds no revision. Conflicting content fails without overwriting the original. |
+| Interrupt publication and reopen SQLite. Try a write to a read-only destination. | All previous revisions remain readable. The new revision is either absent or complete and replayable. The read-only write exits `2`. |
 
 **Joint G3/T3 proof:** use the real desktop session in a Qt integration fixture with injected monotonic deadlines. Supply paint acknowledgements in Slowdown. Drive exactly to frames 60 and 61, pause at 61, apply AV then N, resume and finish at 600. Compare the CLI report against `FrameView` at both frames, after each paused edit and at Held. Check phase, frame, parameters, source, ordered shells and roles with the geometry tolerances above. Exclude local revision counters because the CLI may advance several frames in one call. Keep the existing session probe and separate real-time load tests unchanged.
 
@@ -166,7 +174,7 @@ For storage, save → export → import into an empty store → replay. Require 
 | 1 | Slice owner: any failed, unavailable required or newly skipped gate, unexplained diff, dependency violation, lost input or second writer | Stop promotion. Record commit, toolchain, DPR, mode, inputs, first divergent command/frame and expected versus actual values. Preserve failing data. |
 | 2 | Module owner: before switching each writer or deleting its adapter | Rehearse the previous green revision in an isolated checkout with a fresh build. Run the desktop gate and the affected behavior/native or headless checks. Record the known-good revision. |
 | 3 | Module owner: failure during a switch | Keep the old path active if the candidate is test-only. Otherwise revert the smallest switching commit and its dependents in reverse order. Rebuild all consumers together. Do not reset unrelated work. |
-| 4 | Tools owner: storage mismatch or interrupted publication | Stop writes. Preserve both stores, export readable new revisions, restore the verified copy into a separate location and compare IDs, versions, values and replay reports before rebinding. |
+| 4 | Tools owner: storage mismatch or interrupted publication | Stop writes. Preserve the affected database and verified backup. Restore the backup into a fresh SQLite database and import any additional readable revisions via versioned TOML. Before switching back, compare IDs, revisions, versions, typed values and deterministic replay reports against the verified records. |
 | 5 | Decisive reviewer: resume | Require a green predecessor, a reproducible regression test and a corrected slice passing all applicable gates. A retry alone cannot explain a discrepancy. |
 
 There is **no irreversible step in the code extraction**. No live session needs migration between binaries. Once tools publish the first durable revision, retain a compatible reader/exporter and a restorable copy. Deleting the last readable copy or the only decoder would be the point of no return. This plan forbids both. Any later destructive format conversion needs its own recovery decision.
@@ -187,7 +195,7 @@ flowchart LR
 1. Capture input traces and independent expectations before moving a rule. Run old and candidate logic side by side only in tests. No second clock, widget update or persistent writer runs in the app.
 2. Switch each public adapter to one implementation. Keep the legacy function signature while its callers migrate. From G1, isolate synthetic frame/phase pairs, forced baseline N=1 and startup-only flag changes in a test fixture. It may present a constructed view or initialize a fresh session. It cannot change a live run behind the session's back.
 3. Leave `src/config.toml` in place. There is no existing preset database, session archive or backfill queue. Do not infer records from user config or Qt tests. Seed only explicitly supplied tool fixtures.
-4. For later imports, validate first, stage a complete revision and publish atomically. Resume by `(preset ID, revision)` with identical-content detection. A failed batch lists committed identities; retry only missing ones. Keep old revisions referenced by scenarios.
+4. Validate the entire preset TOML document before publishing one complete revision in a single SQLite transaction. Enforce uniqueness on `(preset ID, revision)` and compare decoded content on retry. A failed batch lists committed identities; retry only missing ones. Keep old revisions referenced by scenarios.
 
 ## Cutover sequence
 
@@ -219,7 +227,7 @@ Each row can span several small changes. Run the desktop gate on **each merge** 
 |---|---|---|---|---|
 | T1 · Tools | S4 | Build a new CLI and in-memory runner against the core. Accept explicit cases; implement the reference run, validation and machine-readable outcome. | Qt-free CLI runs with testing on and off, no display, repeatable output, exit 0 on success and 2 on invalid input. | Disable the optional tools target; desktop stays unchanged. |
 | T2 · Tools | T1 | Add ordered scenario replay, assertions, comparison, virtual cadence inputs and batches. Compare against frozen S4 fixtures without requiring a desktop session. | Independent failure injection, identical repeated runs, case isolation and endpoint matrix pass. | Keep the single-case runner. |
-| T3 · Tools | T2 and format decision | Add parameter catalogue, preset revisions, storage, import/export and replay by exact revision. | Standalone tools and storage checks pass, including interrupted writes and recovery rehearsal. The joint proof waits for both G3 and T3. | Freeze writes and follow the storage recovery procedure. |
+| T3 · Tools | T2 | Add the parameter catalogue, immutable SQLite preset revisions, versioned TOML import/export and replay by exact revision. | Pass the [standalone tools and storage checks](#tools-gate) and rehearse [storage recovery](#rollback-and-point-of-no-return). The joint proof waits for both G3 and T3. | Freeze writes and follow the storage recovery procedure. |
 
 ### Final test optimization
 
@@ -256,5 +264,5 @@ Remove a compatibility adapter only after one complete integrated verification c
 
 | Item | Owner and trigger | Effect on order |
 |---|---|---|
-| Step behavior and physical preset storage | See [spine decisions still needed](../arch-spine-chaos-modules/arch-spine-chaos-modules.md#open-questions). | Gate only the new Step change and T3 respectively. |
+| Step behavior | Product owner before enabling Step in interaction or GUI. See the [open Step decision](../arch-spine-chaos-modules/arch-spine-chaos-modules.md#open-questions). | Gates only the new Step change. |
 | Native desktop baseline and responsiveness | GUI owner at S0: capture current X11 behavior. If an objective input-to-display limit is needed, the product owner must define the hardware and threshold before using it as a release criterion. | Historical offscreen results cannot establish present native parity or a latency guarantee. |

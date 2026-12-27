@@ -16,17 +16,18 @@ model: "GPT-6.1 Terra (openai/gpt-6.1-terra); GPT-6.3 Astra (openai/gpt-6.3-astr
 
 ## Description
 
-The tools owner chooses the physical store and interchange format before T3 starts; a researcher can then save and replay immutable revisions.
+A researcher saves immutable preset revisions in SQLite, exports a selected revision as versioned TOML and replays it after import into a fresh database.
 
 ## Requirements
 
 - **REQ-01 — Catalogue:** The tools shall expose stable typed definitions derived from simulation domains.
-- **REQ-02 — Revision:** The tools shall retain complete effective typed inputs by stable preset ID and positive revision.
+- **REQ-02 — Revision:** The tools shall retain complete effective typed inputs in SQLite under a unique pair of stable preset ID and positive revision.
+- **REQ-03 — Format:** IF the TOML document is malformed, incomplete or uses an unsupported format or catalogue version, THEN the importer shall reject it before any database write.
 - **REQ-03 — Validation:** IF a record is invalid or its revision is missing, THEN the tools shall reject it without modifying history.
 - **REQ-04 — Import:** IF the same identity has different content, THEN the tools shall reject the import.
 - **REQ-04 — Idempotence:** WHEN identical content is imported again, the tools shall keep one revision.
 - **REQ-05 — Atomicity:** IF publication is interrupted, THEN reopening shall expose the old revision or the complete new revision.
-- **REQ-06 — Transfer:** The tools shall round-trip typed values through export and import.
+- **REQ-06 — Transfer:** The tools shall round-trip a complete preset revision through versioned TOML without losing type or value.
 - **REQ-06 — Replay:** The tools shall replay the exact revision in a fresh process.
 - **REQ-07 — Recovery:** The owner shall rehearse recovery before durable publication.
 - **REQ-07 — Reader:** The tools shall retain a compatible reader after publication.
@@ -42,9 +43,11 @@ The tools owner chooses the physical store and interchange format before T3 star
 | Case / ID | Input / Condition | Expected Observable Output | Check Method |
 | --- | --- | --- | --- |
 | REQ-02, REQ-05, REQ-06, REQ-07 | Fresh stores and replay processes | The independent storage suite owns persistence and recovery; its replay checks detect wrong revision selection or lost values | Record per-case writable resources and replay evidence for joint verification and later parallel runs. No shared writable store across cases. |
-| REQ-01, REQ-02, REQ-06 | Save, export, import into empty store and replay | Exact typed values, references and deterministic report | Fresh-process round-trip test. |
-| REQ-03, REQ-04 | Missing, invalid, duplicate, identical and conflicting records | Explicit failure or idempotence; old data unchanged | Negative and identity tests. |
-| REQ-05, REQ-07 | Interrupt publication and reopen; read-only destination | Old or complete new revision only; recovery succeeds; write error reported | Fault injection and recovery rehearsal. |
+| REQ-01, REQ-02, REQ-06 | Save two revisions, export the earlier one as TOML, import into empty SQLite and replay | Format and catalogue versions, preset identity, typed values and deterministic report match the selected revision | Reopen in a fresh process and compare against the original. |
+| REQ-03 | Malformed TOML, missing or unsupported versions, missing, duplicate, unknown or invalid fields | Explicit input error, exit 2, no writes or fallback to desktop settings | Compare stored revisions before and after each rejection. |
+| REQ-04 | Reimport with comments and reordered keys, then change a value under the same identity | Equivalent data produces one revision; conflicting data fails without overwrite | Compare decoded records and revision counts. |
+| REQ-05, REQ-07 | Interrupt the SQLite transaction before commit, reopen after commit and attempt a read-only write | No partial records; prior revisions survive; committed data is complete; write error reported | Fault injection and recovery rehearsal using a restorable copy. |
+| INV-1 | Build with tools disabled and SQLite unavailable; build tools with Qt disabled | The first build needs no preset dependencies; the second runs storage tests without Qt | Use fresh build directories and inspect target dependencies. |
 | INV-1, INV-2 | No Qt, display or desktop configuration | The catalogue, transfer and replay succeed using only explicit inputs; desktop settings stay unchanged | Isolated process and byte comparison. |
 
 Verify: Run the storage and tools gates. The program owns the later joint G3/T3 comparison.
@@ -56,5 +59,4 @@ Verify: Run the storage and tools gates. The program owns the later joint G3/T3 
 
 ## Notes
 
-- Unknown: the tools owner must decide the physical store and interchange format before T3 starts.
 - Risk: high — a damaged store can permanently destroy experiment history. Extra check: a separate reviewer audits the identity-conflict and rollback evidence against the chosen format.

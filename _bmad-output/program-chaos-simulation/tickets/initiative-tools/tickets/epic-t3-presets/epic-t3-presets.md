@@ -9,13 +9,13 @@ companions: ["_bmad-output/program-chaos-simulation/arch-spine-chaos-modules/arc
 after: ["epic-t2-scenarios"]
 refined: true
 risk: high
-model: "GPT-6.1 Terra (openai/gpt-6.1-terra)"
+model: "GPT-6.1 Terra (openai/gpt-6.1-terra); GPT-6.3 Astra (openai/gpt-6.3-astra)"
 ---
 # T3 — Save and replay preset revisions
 
 ## Description
 
-Expose a parameter catalogue and immutable versioned experiment inputs for replay.
+Expose a parameter catalogue, store immutable preset revisions in SQLite and exchange them as versioned TOML.
 
 ## Outcome
 
@@ -49,7 +49,7 @@ No target OKRs are specified.
 
 ## Done when
 
-- Storage and replay gates pass after a physical store and interchange format are chosen.
+- SQLite transaction recovery and versioned TOML round trips pass, including replay from a fresh database and rejection of unsupported versions without writes.
 - Local T3 can close independently; the program owns the later joint G3/T3 proof after both local gates.
 
 ## Boundaries
@@ -63,5 +63,4 @@ No target OKRs are specified.
 
 ## Notes
 
-- Decision (2026-12-27): T3 starts only after T2 and the documented physical storage and interchange decision. When decided, record the date and clear the entry and story Unknown gates.
-- Open question: which physical store and interchange format will the tools owner choose before the first durable preset?
+- Decision (2026-12-27): The author chose SQLite for local storage and versioned TOML for preset interchange. This resolves both format prerequisites. T3 starts after T2 because replay verifies the stored revision.
