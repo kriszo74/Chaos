@@ -21,3 +21,11 @@ source_spec: `tickets/epic-resolution-increase/tickets/story-configure-startup-r
 severity: low
 reason: REVIEW.md defines only an "Always check" section (lines 7-11); the custom lens prompt at _bmad/custom/bmad-build-auto.toml:23 references "Always check and Skip rules". The workflow defers fixes that edit agent-context rule files.
 status: open
+
+### DW-3: Update AGENTS.md "Running and verifying" after this story to mention the Qt-free chaos-simulation suite, the CHAOS_BUILD_GUI gate and the new geometry test executable.
+origin: spec-deferred 0b715a0e5063
+location: AGENTS.md:48
+source_spec: `tickets/epic-s1-geometry/tickets/story-extract-geometry-behind-the-desktop-helper-result.md`
+severity: low
+reason: AGENTS.md:48 still says the automated suite runs only the default and DPR 2 offscreen Qt cases, while CTest now registers chaos-simulation as a third case and TESTING.md documents the Qt-free gate. The fix edits an agent-context file, so review triage defers it.
+status: open
