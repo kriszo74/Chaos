@@ -1,0 +1,53 @@
+---
+id: 1
+type: story
+title: "Run one explicit headless case"
+parent: "epic-t1-headless"
+covers: ["REQ-01", "REQ-02", "REQ-03", "REQ-04", "REQ-05"]
+invariants: ["INV-1", "INV-2"]
+context: ["_bmad-output/program-chaos-simulation/arch-spine-chaos-modules/arch-spine-chaos-modules.md", "_bmad-output/program-chaos-simulation/migration-plan-chaos-modules/migration-plan-chaos-modules.md"]
+after: []
+refined: true
+hitl: false
+risk: medium
+model: "GPT-6.1 Terra (openai/gpt-6.1-terra)"
+---
+# Run one explicit headless case
+
+## Description
+
+Run an explicit in-memory case using a fresh S4 simulation without ambient desktop configuration.
+
+## Requirements
+
+- **REQ-01 — Run:** The runner shall execute the architecture reference case through the production simulation API.
+- **REQ-02 — Report:** The CLI shall emit a versioned machine-readable outcome separately from diagnostics.
+- **REQ-03 — Invalid input:** IF an input is invalid, THEN the CLI shall exit 2 without executing it.
+- **REQ-04 — Build:** The CLI shall run without Qt or display when testing is enabled or disabled.
+- **REQ-05 — Gates:** The owner shall pass the desktop and Qt-free tools gates.
+
+## Invariants & Boundaries
+
+- Binding invariants: `INV-1` isolation, `INV-2` explicit inputs.
+- Must not read or write desktop settings.
+
+## Verification
+
+| Case / ID | Input / Condition | Expected Observable Output | Check Method |
+| --- | --- | --- | --- |
+| REQ-01, REQ-02 | Reference case: AV 0.5, N 2, alternation on, complementary off; advance 60 then 1; pause, set AV 1 and N 5, resume and advance 539 | Paired source at 60/61; index 2 first appears at 61 as Chosen; paused 61 has six shells; Held/600 has sourceX 10, 50 emitted and 30 Chosen; versioned report; exit 0 | Run CLI without display against independent expected values. |
+| REQ-03 | Invalid case | Diagnostic on separate stream; exit 2; no case commands executed | CLI negative test. |
+| REQ-04, REQ-05 | GUI off, Qt disabled, testing on and off | CLI builds and runs; desktop gate passes | Two fresh builds and desktop gate. |
+| INV-1, INV-2 | Unset DISPLAY/WAYLAND_DISPLAY; change ambient desktop config | Same report; no Qt or interaction dependency; desktop config bytes unchanged | Isolated process and dependency checks. |
+
+Verify: Run the T1 and Qt-free tools gates from the migration plan.
+
+## References
+
+- parent — `_bmad-output/program-chaos-simulation/tickets/initiative-tools/tickets/epic-t1-headless/epic-t1-headless.md`, Requirements
+- architecture — `_bmad-output/program-chaos-simulation/arch-spine-chaos-modules/arch-spine-chaos-modules.md`, Presets, parameter database and test engine
+
+## Notes
+
+- Unknown: the S4 simulation API and independent fixtures must pass their gate before T1 starts.
+- Risk: medium — a hidden desktop dependency invalidates headless use.

@@ -56,3 +56,43 @@ title = "Alternating existence"
 description = "The jelenpont emits thickness-1 impulses alternating between visible and imperceptible phases, showing visible gaps or an optional complementary manifestation."
 covers = ["CAP-8"]
 after = [{ epic = 6, needs = "the resolution cadence, N+1-sphere impulse representation and shared-boundary counts" }, { epic = 5, needs = "the chosen and paired complementary colors for visible and complementary impulses" }]
+
+[[epic]]
+id = 8
+slug = "epic-s0-baseline"
+title = "S0 — Record the migration baseline"
+description = "Record the current desktop and native baseline and independent fixtures before extraction."
+covers = ["CAP-11"]
+after = [{ epic = 7, needs = "the closed historical foundation" }]
+
+[[epic]]
+id = 9
+slug = "epic-s1-geometry"
+title = "S1 — Extract Qt-free geometry"
+description = "The desktop helper delegates to tested Qt-free geometry."
+covers = ["CAP-12"]
+after = [{ epic = 8, needs = "the recorded green baseline and geometry fixtures" }]
+
+[[epic]]
+id = 10
+slug = "epic-s2-roles"
+title = "S2 — Extract pure display roles"
+description = "Pure roles determine shell categories while the Qt adapter keeps existing colors."
+covers = ["CAP-13"]
+after = [{ epic = 9, needs = "the Qt-free geometry boundary" }]
+
+[[epic]]
+id = 11
+slug = "epic-s3-startup"
+title = "S3 — Decode startup once"
+description = "The app and probe share a Qt-free decoder with the existing independent fallbacks."
+covers = ["CAP-14"]
+after = [{ epic = 10, needs = "the extracted geometry and role rules" }]
+
+[[epic]]
+id = 12
+slug = "epic-s4-simulation"
+title = "S4 — Publish simulation snapshots"
+description = "A deterministic Qt-free API owns simulation state and snapshots for interaction and tools."
+covers = ["CAP-15"]
+after = [{ epic = 11, needs = "the startup decoder and prior pure rules" }]

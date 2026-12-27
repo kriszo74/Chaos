@@ -1,0 +1,22 @@
+[[epic]]
+id = 1
+slug = "epic-g1-session-switch"
+title = "G1 — Switch desktop state to session"
+description = "The desktop and probe use the I2 session for startup and run ownership."
+covers = ["CAP-1"]
+
+[[epic]]
+id = 2
+slug = "epic-g2-presentation"
+title = "G2 — Present the coherent session view"
+description = "Desktop input and rendering consume the same session view without changing behavior."
+covers = ["CAP-2"]
+after = [{ epic = 1, needs = "the session ownership switch" }]
+
+[[epic]]
+id = 3
+slug = "epic-g3-cleanup"
+title = "G3 — Remove transitional desktop writes"
+description = "The desktop drops legacy writers and direct simulation access after parity is proven."
+covers = ["CAP-3"]
+after = [{ epic = 2, needs = "the session-backed input and presentation adapters" }]

@@ -1,0 +1,13 @@
+[[entry]]
+id = 1
+type = "story"
+title = "Capture the green desktop baseline"
+description = "The owner records reproducible desktop and native evidence before extraction."
+verify = "Run the desktop and native gates in the migration plan and inspect the recorded revision, fixtures and startup bytes."
+covers = ["REQ-01", "REQ-02", "REQ-03", "REQ-04"]
+invariants = ["INV-1", "INV-2", "INV-3", "INV-4", "INV-5"]
+context = ["_bmad-output/program-chaos-simulation/migration-plan-chaos-modules/migration-plan-chaos-modules.md", "_bmad-output/program-chaos-simulation/arch-spine-chaos-modules/arch-spine-chaos-modules.md"]
+after = ["epic-alternating-existence"]
+hitl = true
+risk = "high"
+refine = true

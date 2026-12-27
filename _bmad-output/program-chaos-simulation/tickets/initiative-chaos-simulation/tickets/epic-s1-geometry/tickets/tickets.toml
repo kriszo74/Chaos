@@ -1,0 +1,13 @@
+[[entry]]
+id = 1
+type = "story"
+title = "Extract geometry behind the desktop helper"
+description = "Qt-free geometry reproduces existing source and shell values through the desktop helper."
+verify = "Run the independent geometry matrix, desktop gate and Qt-free build gate."
+covers = ["REQ-01", "REQ-02", "REQ-03", "REQ-04"]
+invariants = ["INV-2", "INV-3"]
+context = ["_bmad-output/program-chaos-simulation/arch-spine-chaos-modules/arch-spine-chaos-modules.md", "_bmad-output/program-chaos-simulation/migration-plan-chaos-modules/migration-plan-chaos-modules.md"]
+after = ["epic-s0-baseline"]
+hitl = false
+risk = "high"
+refine = true

@@ -1,0 +1,58 @@
+---
+id: 1
+type: story
+title: "Replay and compare bounded scenarios"
+parent: "epic-t2-scenarios"
+covers: ["REQ-01", "REQ-02", "REQ-03", "REQ-04", "REQ-05", "REQ-06"]
+invariants: ["INV-1", "INV-2"]
+context: ["_bmad-output/program-chaos-simulation/arch-spine-chaos-modules/arch-spine-chaos-modules.md", "_bmad-output/program-chaos-simulation/migration-plan-chaos-modules/migration-plan-chaos-modules.md"]
+after: ["epic-t1-headless"]
+refined: true
+hitl: false
+risk: high
+model: "GPT-6.1 Terra (openai/gpt-6.1-terra)"
+---
+# Replay and compare bounded scenarios
+
+## Description
+
+Replay ordered cases with independent expectations and report the first difference.
+
+## Requirements
+
+- **REQ-01 — Order:** The runner shall execute commands by ordinal on fresh state for each case.
+- **REQ-02 — Discrete comparison:** The runner shall compare discrete values exactly.
+- **REQ-02 — Continuous comparison:** The runner shall compare continuous values with explicit absolute tolerances.
+- **REQ-03 — Assertion:** IF an expected value differs, THEN the report shall identify the first divergence.
+- **REQ-03 — Exit:** IF an assertion fails without an input or I/O error, THEN the CLI shall exit 1.
+- **REQ-04 — Limits:** IF a batch or case exceeds its declared limit, THEN the runner shall reject it before execution.
+- **REQ-05 — Repeat:** The runner shall produce identical deterministic report fields for identical cases and builds.
+- **REQ-06 — Time:** The runner shall drive explicit frames or injected virtual elapsed samples without sleeping.
+
+## Invariants & Boundaries
+
+- Binding invariants: `INV-1` isolation, `INV-2` explicit inputs.
+- Must not use production helpers as the only expected-value oracle.
+
+## Verification
+
+| Case / ID | Input / Condition | Expected Observable Output | Check Method |
+| --- | --- | --- | --- |
+| REQ-01, REQ-05, REQ-06 | Reference scenario twice, isolated and in a batch | Identical canonical fields and independent case state | Fresh-process CLI tests. |
+| REQ-02, REQ-03 | Deliberately wrong checkpoint count | Named first divergence; exit 1 | Independent failure injection. |
+| REQ-04 | Declared maxima and maxima + 1 | Limits pass; excess rejected before execution | Boundary tests. |
+| REQ-02, REQ-03 | Non-finite observation; a failing case followed by a valid case; assertion failure plus input/I/O error | Non-finite is rejected; later case runs in fresh state; error exit 2 takes precedence over assertion exit 1 | Negative batch tests. |
+| REQ-06 | Explicit frame advances and injected virtual elapsed samples | Both drive modes reproduce their independent expected traces without sleeping | Separate mode tests. |
+| INV-1, INV-2 | Qt disabled, no display, ambient desktop config changed | Output remains determined by explicit input; desktop config unchanged | Isolated process and dependency tests. |
+
+Verify: Run the T2 and tools gates including the endpoint matrix and desktop gate.
+
+## References
+
+- parent — `_bmad-output/program-chaos-simulation/tickets/initiative-tools/tickets/epic-t2-scenarios/epic-t2-scenarios.md`, Requirements
+- architecture — `_bmad-output/program-chaos-simulation/arch-spine-chaos-modules/arch-spine-chaos-modules.md`, Presets, parameter database and test engine
+
+## Notes
+
+- Unknown: the tools owner must declare maximum cases per batch and commands per case before T2 starts.
+- Risk: high — an incorrect oracle can mislead research results. Extra check: a separate reviewer audits reference fixtures and the failure report against the written formulas.

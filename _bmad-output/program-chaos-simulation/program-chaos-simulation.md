@@ -5,11 +5,11 @@ title: "Chaos Simulation"
 parent: ""
 covers: []
 okrs: []
-sources: ["_bmad-output/brief-chaos-simulation/brief-chaos-simulation.md"]
-companions: []
+sources: ["_bmad-output/brief-chaos-simulation/brief-chaos-simulation.md", "_bmad-output/program-chaos-simulation/arch-spine-chaos-modules/arch-spine-chaos-modules.md", "_bmad-output/program-chaos-simulation/migration-plan-chaos-modules/migration-plan-chaos-modules.md"]
+companions: ["_bmad-output/program-chaos-simulation/arch-spine-chaos-modules/arch-spine-chaos-modules.md", "_bmad-output/program-chaos-simulation/migration-plan-chaos-modules/migration-plan-chaos-modules.md"]
 after: []
 risk: medium
-model: "DeepSeek V4.1 Flash 1214 (opencode-go/deepseek-v4.1-flash)"
+model: "GPT-6.1 Terra (openai/gpt-6.1-terra)"
 ---
 
 # Chaos Simulation
@@ -26,25 +26,34 @@ The author runs the whole Chaos project from one tree, and each module advances 
 
 | ID | Capability / Workstream | Owning Children | OKRs Moved |
 | --- | --- | --- | --- |
-| INIT-01 | Simulation core: the real-time 3D space, point emission, run control, and the first UI | initiative-chaos-simulation | - |
+| INIT-01 | Simulation module: preserve the historical foundation and extract its Qt-free rules and snapshot | initiative-chaos-simulation | - |
+| INIT-02 | Interaction module: input, camera, scheduling orchestration and session façade | initiative-interaction-engine | - |
+| INIT-03 | Tools module: headless scenarios, parameter catalogue and preset revisions | initiative-tools | - |
+| INIT-04 | GUI module: existing desktop through the interaction façade | initiative-gui | - |
 
 ## Done when
 
 - `tickets.py status` on the program reports every child's state, and no work sits outside the tree.
 - Each started module names its outcome and keeps its decision record.
 - Every ticket in the tree names its source.
+- Once the G3 and T3 local gates pass on the same revision, the GUI and tools owners jointly compare the real desktop session against the CLI report at frames 60 and 61, after each paused AV/N edit and at Held/600, including phase, parameters, source, ordered shells and roles with the migration plan's tolerances. Record the shared evidence before closing the program's migration; local epic closure does not wait on the other epic.
 
 ## Boundaries
 
 - Non-goal: deciding a child's requirements before its own discovery or PRD.
-- Non-goal: a finished interaction engine; it stays a research subject.
+- Non-goal: scientific interaction laws, new UI screens and Step behavior; these remain separate discovery.
 
 ## References
 
 - brief - `_bmad-output/brief-chaos-simulation/brief-chaos-simulation.md`
+- architecture - `_bmad-output/program-chaos-simulation/arch-spine-chaos-modules/arch-spine-chaos-modules.md`
+- migration - `_bmad-output/program-chaos-simulation/migration-plan-chaos-modules/migration-plan-chaos-modules.md`
 
 ## Notes
 
 - Decision (2026-12-23): the program wraps the project even with a single child; the author's call, since it is only a folder.
 - Direction: the interaction engine, the dense-scene views, a separate UI initiative, and later VR headset rendering each become a child initiative when taken up.
 - Decision (2026-12-25): the updated brief keeps the UI in initiative-chaos-simulation rather than a separate future initiative; its remaining pieces (log viewer, settings tab, control panel) and the new Vision directions váltott létezés, felbontásnövelés and színek belong to that initiative. This supersedes the "separate UI initiative" part of the direction above.
+- Decision (2026-12-27): `initiative-chaos-simulation` remains open as simulation-module owner; its seven epics remain historical. Three sibling initiatives take over interaction, tools and GUI extraction. This supersedes the earlier UI ownership decision for future work; new screens remain deferred.
+- Decision (2026-12-27): S4 gates interaction and tools independently; I2 gates GUI, not tools. The initiative `after` edges are conservative board markers: `tickets.py` waits for the entire provider initiative to be `done`, not its named epic, while child `next` can ignore the parent gate. Explicit local Unknown gates prevent premature starts. After S4 is verified, record its evidence and date, remove the simulation `after` edges from interaction/tools in both this breakdown and child frontmatter, and clear their S4 Unknown gates. After I2 is verified, do the same for GUI's I2 gate. Check program status and the named epic evidence before starting; never close an initiative prematurely to satisfy the board.
+- The program's final migration acceptance requires the G3/T3 joint comparison on the same revision after both local gates pass; the GUI and tools local epics can close independently and do not gate each other's start.

@@ -1,0 +1,22 @@
+[[epic]]
+id = 1
+slug = "epic-t1-headless"
+title = "T1 — Run a headless case"
+description = "An explicit case runs against S4 without Qt and produces a machine-readable report."
+covers = ["CAP-1"]
+
+[[epic]]
+id = 2
+slug = "epic-t2-scenarios"
+title = "T2 — Verify repeatable scenarios"
+description = "Ordered replay, assertions and bounded batches report independent divergences."
+covers = ["CAP-2"]
+after = [{ epic = 1, needs = "the single-case headless runner" }]
+
+[[epic]]
+id = 3
+slug = "epic-t3-presets"
+title = "T3 — Save and replay preset revisions"
+description = "A parameter catalogue and immutable revisions support safe export, import and replay."
+covers = ["CAP-3"]
+after = [{ epic = 2, needs = "validated deterministic scenario replay" }]

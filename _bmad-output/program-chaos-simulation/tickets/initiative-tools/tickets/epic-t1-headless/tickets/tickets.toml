@@ -1,0 +1,14 @@
+[[entry]]
+id = 1
+type = "story"
+title = "Run one explicit headless case"
+description = "A standalone Qt-free CLI runs the reference case through the production simulation."
+verify = "Build with testing on and off, run without display, and verify success and invalid-input exit codes."
+covers = ["REQ-01", "REQ-02", "REQ-03", "REQ-04", "REQ-05"]
+invariants = ["INV-1", "INV-2"]
+context = ["_bmad-output/program-chaos-simulation/arch-spine-chaos-modules/arch-spine-chaos-modules.md", "_bmad-output/program-chaos-simulation/migration-plan-chaos-modules/migration-plan-chaos-modules.md"]
+after = []
+unknown = "The S4 simulation API and independent fixtures must pass their gate before T1 starts."
+hitl = false
+risk = "medium"
+refine = true

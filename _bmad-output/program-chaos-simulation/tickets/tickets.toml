@@ -9,3 +9,30 @@ title = "Chaos Simulation"
 description = "A real-time, interactive 3D simulation of points emitting their existence as expanding spheres, with a run the viewer starts and controls."
 covers = ["INIT-01"]
 okrs = []
+
+[[initiative]]
+id = 2
+slug = "initiative-interaction-engine"
+title = "Interaction engine"
+description = "The desktop uses one tested session for input, camera, run intents and scheduling after the S4 simulation API."
+covers = ["INIT-02"]
+okrs = []
+after = [{ initiative = 1, needs = "S4 Qt-free simulation API and fixtures; see program Notes for board gate reconciliation" }]
+
+[[initiative]]
+id = 3
+slug = "initiative-tools"
+title = "Tools"
+description = "Headless scenarios and versioned presets use the S4 simulation API without Qt or desktop settings."
+covers = ["INIT-03"]
+okrs = []
+after = [{ initiative = 1, needs = "S4 Qt-free simulation API and fixtures; see program Notes for board gate reconciliation" }]
+
+[[initiative]]
+id = 4
+slug = "initiative-gui"
+title = "GUI"
+description = "The existing Qt desktop consumes the tested I2 session and removes transitional direct simulation access."
+covers = ["INIT-04"]
+okrs = []
+after = [{ initiative = 2, needs = "I2 tested session façade and camera values; see program Notes for board gate reconciliation" }]

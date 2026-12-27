@@ -1,0 +1,67 @@
+---
+type: epic
+title: "T3 — Save and replay preset revisions"
+parent: "initiative-tools"
+covers: ["CAP-3"]
+invariants: ["INV-1", "INV-2", "INV-3"]
+sources: ["_bmad-output/program-chaos-simulation/tickets/initiative-tools/initiative-tools.md", "_bmad-output/program-chaos-simulation/migration-plan-chaos-modules/migration-plan-chaos-modules.md"]
+companions: ["_bmad-output/program-chaos-simulation/arch-spine-chaos-modules/arch-spine-chaos-modules.md", "_bmad-output/program-chaos-simulation/migration-plan-chaos-modules/migration-plan-chaos-modules.md"]
+after: ["epic-t2-scenarios"]
+refined: true
+risk: high
+model: "GPT-6.1 Terra (openai/gpt-6.1-terra)"
+---
+# T3 — Save and replay preset revisions
+
+## Description
+
+Expose a parameter catalogue and immutable versioned experiment inputs for replay.
+
+## Outcome
+
+A researcher can recover and replay a precise saved revision without altering desktop configuration.
+
+## OKRs
+
+No target OKRs are specified.
+
+## Invariants
+
+- **INV-1 — Isolation:** The tools shall execute without Qt, a display or interaction-engine dependencies.
+- **INV-2 — Explicit inputs:** The tools shall not read or write desktop settings implicitly.
+- **INV-3 — Durable history:** The tools shall preserve previously published preset revisions.
+
+## Requirements
+
+- **REQ-01 — Catalogue:** The tools shall expose stable typed parameter definitions derived from the simulation domains.
+- **REQ-02 — Revision:** The tools shall save complete versioned effective values as immutable preset revisions.
+- **REQ-03 — Validation:** IF a record is invalid or references a missing revision, THEN the tools shall reject it without modifying stored revisions.
+- **REQ-04 — Import:** The tools shall treat identical reimports as idempotent and reject a conflicting identity.
+- **REQ-05 — Atomicity:** The tools shall publish a complete revision atomically and preserve the previous revision on interrupted writes.
+- **REQ-06 — Replay:** The tools shall export, import and replay the exact referenced revision in a fresh process.
+- **REQ-07 — Recovery:** The owner shall rehearse storage recovery and retain a compatible reader and restorable copy.
+
+## Story Coverage Matrix
+
+| Story | Requirements Covered | Binding Invariants | OKRs Moved |
+| --- | --- | --- | --- |
+| Save and replay immutable presets | REQ-01, REQ-02, REQ-03, REQ-04, REQ-05, REQ-06, REQ-07 | INV-1, INV-2, INV-3 | - |
+
+## Done when
+
+- Storage and replay gates pass after a physical store and interchange format are chosen.
+- Local T3 can close independently; the program owns the later joint G3/T3 proof after both local gates.
+
+## Boundaries
+
+- Non-goal: desktop configuration writes, GUI import or destructive conversion.
+
+## References
+
+- parent — `_bmad-output/program-chaos-simulation/tickets/initiative-tools/initiative-tools.md`, CAP-3
+- architecture — `_bmad-output/program-chaos-simulation/arch-spine-chaos-modules/arch-spine-chaos-modules.md`, Presets, parameter database and test engine
+
+## Notes
+
+- Decision (2026-12-27): T3 starts only after T2 and the documented physical storage and interchange decision. When decided, record the date and clear the entry and story Unknown gates.
+- Open question: which physical store and interchange format will the tools owner choose before the first durable preset?
