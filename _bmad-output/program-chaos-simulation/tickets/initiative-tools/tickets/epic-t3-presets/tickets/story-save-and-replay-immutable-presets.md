@@ -10,7 +10,7 @@ after: ["epic-t2-scenarios"]
 refined: true
 hitl: false
 risk: high
-model: "GPT-6.1 Terra (openai/gpt-6.1-terra)"
+model: "GPT-6.1 Terra (openai/gpt-6.1-terra); GPT-6.3 Astra (openai/gpt-6.3-astra)"
 ---
 # Save and replay immutable presets
 
@@ -41,6 +41,7 @@ The tools owner chooses the physical store and interchange format before T3 star
 
 | Case / ID | Input / Condition | Expected Observable Output | Check Method |
 | --- | --- | --- | --- |
+| REQ-02, REQ-05, REQ-06, REQ-07 | Fresh stores and replay processes | The independent storage suite owns persistence and recovery; its replay checks detect wrong revision selection or lost values | Record per-case writable resources and replay evidence for joint verification and later parallel runs. No shared writable store across cases. |
 | REQ-01, REQ-02, REQ-06 | Save, export, import into empty store and replay | Exact typed values, references and deterministic report | Fresh-process round-trip test. |
 | REQ-03, REQ-04 | Missing, invalid, duplicate, identical and conflicting records | Explicit failure or idempotence; old data unchanged | Negative and identity tests. |
 | REQ-05, REQ-07 | Interrupt publication and reopen; read-only destination | Old or complete new revision only; recovery succeeds; write error reported | Fault injection and recovery rehearsal. |

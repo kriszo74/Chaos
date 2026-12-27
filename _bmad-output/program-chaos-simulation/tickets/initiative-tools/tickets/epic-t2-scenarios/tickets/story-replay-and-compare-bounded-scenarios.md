@@ -10,7 +10,7 @@ after: ["epic-t1-headless"]
 refined: true
 hitl: false
 risk: high
-model: "GPT-6.1 Terra (openai/gpt-6.1-terra)"
+model: "GPT-6.1 Terra (openai/gpt-6.1-terra); GPT-6.3 Astra (openai/gpt-6.3-astra)"
 ---
 # Replay and compare bounded scenarios
 
@@ -38,6 +38,7 @@ Replay ordered cases with independent expectations and report the first differen
 
 | Case / ID | Input / Condition | Expected Observable Output | Check Method |
 | --- | --- | --- | --- |
+| REQ-01, REQ-02, REQ-03, REQ-06 | S4 observations and deliberately wrong expectations | A separate replay suite tests ordering, comparison and first-error reporting without sleeping; the independent endpoint matrix remains covered | Record the faults detected by tools beyond core rule tests. Keep scenario input limits distinct from regression test counts. |
 | REQ-01, REQ-05, REQ-06 | Reference scenario twice, isolated and in a batch | Identical canonical fields and independent case state | Fresh-process CLI tests. |
 | REQ-02, REQ-03 | Deliberately wrong checkpoint count | Named first divergence; exit 1 | Independent failure injection. |
 | REQ-04 | Declared maxima and maxima + 1 | Limits pass; excess rejected before execution | Boundary tests. |

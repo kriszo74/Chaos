@@ -10,7 +10,7 @@ companions: ["_bmad-output/program-chaos-simulation/arch-spine-chaos-modules/arc
 after: ["epic-alternating-existence"]
 refined: true
 risk: high
-model: "GPT-6.1 Terra (openai/gpt-6.1-terra)"
+model: "GPT-6.1 Terra (openai/gpt-6.1-terra); GPT-6.3 Astra (openai/gpt-6.3-astra)"
 ---
 
 # S0 — Record the migration baseline
@@ -38,6 +38,7 @@ No target OKRs are specified.
 ## Requirements
 
 - **REQ-01 — Desktop baseline:** The owner shall record the revision and the full desktop gate results in migration-plan order.
+- **REQ-01 — Test inventory:** The owner shall record the baseline coverage map and timings for comparison after migration.
 - **REQ-02 — Native baseline:** The owner shall record each native GUI gate observation on an uncontended display.
 - **REQ-03 — Fixtures:** The owner shall record independent frame, role and input-event expectations before extracting the corresponding rules.
 - **REQ-04 — Failure:** IF a required baseline gate fails or is unavailable, THEN the owner shall stop extraction and record the discrepancy.
@@ -51,6 +52,7 @@ No target OKRs are specified.
 ## Done when
 
 - The desktop and native gates pass and independent fixtures, startup bytes and predecessor revision are recorded; unexplained failures block S1.
+- The test inventory covers every executed case, identifies candidate overlaps and records reproducible timings for both scale factors.
 
 ## Boundaries
 

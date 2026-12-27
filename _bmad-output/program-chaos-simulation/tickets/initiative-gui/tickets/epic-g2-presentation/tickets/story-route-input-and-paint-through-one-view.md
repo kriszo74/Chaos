@@ -10,7 +10,7 @@ after: ["epic-g1-session-switch"]
 refined: true
 hitl: true
 risk: high
-model: "GPT-6.1 Terra (openai/gpt-6.1-terra)"
+model: "GPT-6.1 Terra (openai/gpt-6.1-terra); GPT-6.3 Astra (openai/gpt-6.3-astra)"
 ---
 # Route input and paint through one view
 
@@ -41,6 +41,7 @@ Route Qt input and rendering through the session; a person checks popup and desk
 
 | Case / ID | Input / Condition | Expected Observable Output | Check Method |
 | --- | --- | --- | --- |
+| REQ-01, REQ-03, REQ-04, REQ-05 | S0 mixed input, rendering and popup cases | New GUI checks live in separate topic sources; real event routing, hit targets, accessibility and pixel checks stay identifiable at both DPRs | Run focused cases per topic and map each retained visual or native observation to the S0 inventory. |
 | REQ-01, REQ-02 | Source click, threshold drag, wheel and overlays | Existing gestures and camera match; overlay consumes presses | Camera and native GUI gates. |
 | REQ-01 | Scene right press, source below-threshold click, background left drag | Resolution opens; source popup opens; drag orbits, respectively; overlay presses do not orbit | Native and scripted input tests. |
 | INV-2 | Start, pause, edit AV and N through GUI | Each change is dispatched through the session; no direct GUI simulation writer exists | Instrumented command-path test. |

@@ -9,7 +9,8 @@ sources: ["_bmad-output/brief-chaos-simulation/brief-chaos-simulation.md", "_bma
 companions: ["_bmad-output/program-chaos-simulation/arch-spine-chaos-modules/arch-spine-chaos-modules.md", "_bmad-output/program-chaos-simulation/migration-plan-chaos-modules/migration-plan-chaos-modules.md"]
 after: []
 risk: medium
-model: "GPT-6.1 Terra (openai/gpt-6.1-terra)"
+model: "GPT-6.1 Terra (openai/gpt-6.1-terra); GPT-6.3 Astra (openai/gpt-6.3-astra)"
+updated: "2026-12-27"
 ---
 
 # Chaos Simulation
@@ -37,6 +38,7 @@ The author runs the whole Chaos project from one tree, and each module advances 
 - Each started module names its outcome and keeps its decision record.
 - Every ticket in the tree names its source.
 - Once the G3 and T3 local gates pass on the same revision, the GUI and tools owners jointly compare the real desktop session against the CLI report at frames 60 and 61, after each paused AV/N edit and at Held/600, including phase, parameters, source, ordered shells and roles with the migration plan's tolerances. Record the shared evidence before closing the program's migration; local epic closure does not wait on the other epic.
+- After that comparison, complete the [test optimization story](tickets/initiative-gui/tickets/epic-test-optimization/tickets/story-optimize-cross-module-test-coverage-and-execution.md). Verify the physical split of the desktop suite, coverage of every baseline behavior and measured runtime changes. Repeat G3, T3 and the joint comparison on the same optimized revision before closing the migration.
 
 ## Boundaries
 
@@ -57,3 +59,4 @@ The author runs the whole Chaos project from one tree, and each module advances 
 - Decision (2026-12-27): `initiative-chaos-simulation` remains open as simulation-module owner; its seven epics remain historical. Three sibling initiatives take over interaction, tools and GUI extraction. This supersedes the earlier UI ownership decision for future work; new screens remain deferred.
 - Decision (2026-12-27): S4 gates interaction and tools independently; I2 gates GUI, not tools. The initiative `after` edges are conservative board markers: `tickets.py` waits for the entire provider initiative to be `done`, not its named epic, while child `next` can ignore the parent gate. Explicit local Unknown gates prevent premature starts. After S4 is verified, record its evidence and date, remove the simulation `after` edges from interaction/tools in both this breakdown and child frontmatter, and clear their S4 Unknown gates. After I2 is verified, do the same for GUI's I2 gate. Check program status and the named epic evidence before starting; never close an initiative prematurely to satisfy the board.
 - The program's final migration acceptance requires the G3/T3 joint comparison on the same revision after both local gates pass; the GUI and tools local epics can close independently and do not gate each other's start.
+- Decision (2026-12-27): The author approved one primary test owner per behavior across the 13 migration stories and one final optimization story. GUI maintains the legacy suite and coordinates the split. Record the date, revision and first passing joint result before clearing that story's entry and file gates.

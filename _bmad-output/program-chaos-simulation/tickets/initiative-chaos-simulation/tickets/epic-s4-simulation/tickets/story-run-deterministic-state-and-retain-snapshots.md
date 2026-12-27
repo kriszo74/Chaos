@@ -10,7 +10,7 @@ after: ["epic-s3-startup"]
 refined: true
 hitl: false
 risk: high
-model: "GPT-6.1 Terra (openai/gpt-6.1-terra)"
+model: "GPT-6.1 Terra (openai/gpt-6.1-terra); GPT-6.3 Astra (openai/gpt-6.3-astra)"
 ---
 # Run deterministic state and retain snapshots
 
@@ -36,6 +36,7 @@ Publish a pure simulation API and independent fixtures without switching the run
 
 | Case / ID | Input / Condition | Expected Observable Output | Check Method |
 | --- | --- | --- | --- |
+| REQ-01, REQ-02, REQ-03, REQ-06 | S0 run transitions and deadlines | State, snapshot and schedule tests run by topic without sleep; downstream owners can identify the fixture for each shared observation | Publish the mapping and independent expected traces. Distinguish deadline arithmetic from Qt timer delivery. |
 | REQ-01, REQ-04 | Start, pause, edit AV/N, resume, overshoot, Held, Stop, new run, invalid AV/N and wrong-phase lifecycle commands | Exact phase/frame; invalid commands preserve state, schedule, run ID and revision; held at 600 | Compare state trace to independent fixtures. |
 | REQ-02, REQ-06 | Retain snapshot, mutate and destroy producer | Retained values remain unchanged; geometry and roles pass S1/S2 matrices | Contract tests. |
 | REQ-03 | 1 ns before and exactly at each deadline, slots 1–600 | No early advance; Drop and Slowdown follow the specified schedule | Virtual-time tests. |

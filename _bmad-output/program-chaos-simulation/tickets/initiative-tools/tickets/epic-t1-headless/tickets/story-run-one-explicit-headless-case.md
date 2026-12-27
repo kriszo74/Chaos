@@ -10,7 +10,7 @@ after: []
 refined: true
 hitl: false
 risk: medium
-model: "GPT-6.1 Terra (openai/gpt-6.1-terra)"
+model: "GPT-6.1 Terra (openai/gpt-6.1-terra); GPT-6.3 Astra (openai/gpt-6.3-astra)"
 ---
 # Run one explicit headless case
 
@@ -35,6 +35,7 @@ Run an explicit in-memory case using a fresh S4 simulation without ambient deskt
 
 | Case / ID | Input / Condition | Expected Observable Output | Check Method |
 | --- | --- | --- | --- |
+| REQ-01, REQ-02, REQ-04 | S4 fixtures through the CLI | A separate tools suite detects command translation, report and exit-status errors without repeating the full geometry matrix | Run focused process tests. Record which independent checkpoints verify the simulation-to-CLI boundary. |
 | REQ-01, REQ-02 | Reference case: AV 0.5, N 2, alternation on, complementary off; advance 60 then 1; pause, set AV 1 and N 5, resume and advance 539 | Paired source at 60/61; index 2 first appears at 61 as Chosen; paused 61 has six shells; Held/600 has sourceX 10, 50 emitted and 30 Chosen; versioned report; exit 0 | Run CLI without display against independent expected values. |
 | REQ-03 | Invalid case | Diagnostic on separate stream; exit 2; no case commands executed | CLI negative test. |
 | REQ-04, REQ-05 | GUI off, Qt disabled, testing on and off | CLI builds and runs; desktop gate passes | Two fresh builds and desktop gate. |

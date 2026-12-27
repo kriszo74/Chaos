@@ -10,7 +10,7 @@ after: ["epic-g2-presentation"]
 refined: true
 hitl: true
 risk: high
-model: "GPT-6.1 Terra (openai/gpt-6.1-terra)"
+model: "GPT-6.1 Terra (openai/gpt-6.1-terra); GPT-6.3 Astra (openai/gpt-6.3-astra)"
 ---
 # Remove legacy writers after parity
 
@@ -35,6 +35,7 @@ Replace synthetic write access with isolated fixtures and remove obsolete deskto
 
 | Case / ID | Input / Condition | Expected Observable Output | Check Method |
 | --- | --- | --- | --- |
+| REQ-01, REQ-05 | S0 inventory after fixture migration | Every desktop check still runs; candidate duplicates remain until joint G3/T3 proof and the final optimization story | Record current case names, focused commands, fixture changes and overlap candidates. Verify probe location, config lookup and both DPR registrations. |
 | REQ-01, REQ-02, REQ-03 | Synthetic tests and production include/link search | Fixtures isolated; no legacy writer or direct production simulation API access | Search all production callers and inspect target graph. |
 | REQ-04, REQ-05 | Fresh previous-green checkout, desktop and native gate | Recovery rehearsal and all behavior gates pass | Person checks native desktop sequentially. |
 | INV-1, INV-2, INV-3 | All run phases after bridge removal | Orthographic view with no shadows; session is the only run writer; camera and zoom remain usable | Native and lifecycle contract tests. |

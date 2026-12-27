@@ -10,7 +10,7 @@ after: ["epic-i1-input-camera"]
 refined: true
 hitl: false
 risk: high
-model: "GPT-6.1 Terra (openai/gpt-6.1-terra)"
+model: "GPT-6.1 Terra (openai/gpt-6.1-terra); GPT-6.3 Astra (openai/gpt-6.3-astra)"
 ---
 # Drive a coherent session with virtual time
 
@@ -39,6 +39,7 @@ Provide the future desktop with one façade over simulation, camera and timer po
 
 | Case / ID | Input / Condition | Expected Observable Output | Check Method |
 | --- | --- | --- | --- |
+| REQ-02, REQ-03, REQ-04, REQ-06 | S0 timing observations and S4 traces | Session tests isolate command order, view coherence and wake/paint effects without real waits; live Qt delivery remains covered separately | Run the session suite with injected time and record the mapping to S0 and S4 evidence. |
 | REQ-01, REQ-02, REQ-06 | S4 fixtures; start, pause, edit AV/N, resume, Held and Stop | Matching view and outcomes after every event | Scripted façade contract tests. |
 | REQ-03, REQ-04 | Drop and Slowdown, delayed and reentrant paint, same-frame edits, stale tokens | Correct due frames and at most one live timer; stale callbacks do nothing | Virtual-time replay. |
 | REQ-03 | Wake 1 ns before deadline | No frames advance; the next deadline remains armed | Virtual-time test. |

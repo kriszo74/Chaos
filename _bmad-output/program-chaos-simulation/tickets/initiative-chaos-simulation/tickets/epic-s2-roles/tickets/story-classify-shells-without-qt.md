@@ -10,7 +10,7 @@ after: ["epic-s1-geometry"]
 refined: true
 hitl: false
 risk: high
-model: "GPT-6.1 Terra (openai/gpt-6.1-terra)"
+model: "GPT-6.1 Terra (openai/gpt-6.1-terra); GPT-6.3 Astra (openai/gpt-6.3-astra)"
 ---
 # Classify shells without Qt
 
@@ -34,6 +34,7 @@ Move phase and shell roles out of Qt while keeping existing palette presentation
 
 | Case / ID | Input / Condition | Expected Observable Output | Check Method |
 | --- | --- | --- | --- |
+| REQ-01, REQ-02, REQ-03 | S0 cases that combine classification and color | The Qt-free roles suite owns phase, hidden gaps and boundary counts; Qt checks verify color mapping and painted surfaces | Run the roles suite separately. Map each mixed assertion to its owner in the result. |
 | REQ-01, REQ-02 | S1 frame/AV/N matrix and both flags independently varied | Exact ordered source and shell roles, including frames 60/61 | Compare with independent rules. |
 | REQ-03 | N 1/2/5/10 at frame 600 | Chosen counts 10/15/30/55 when alternation on and display off; paired boundaries follow starting impulse when on | Run boundary and rendered-surface checks. |
 | REQ-04 | Qt-free and desktop builds | All applicable tests pass | Run migration gates. |

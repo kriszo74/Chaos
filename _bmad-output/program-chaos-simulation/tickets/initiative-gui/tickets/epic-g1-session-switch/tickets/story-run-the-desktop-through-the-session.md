@@ -10,7 +10,7 @@ after: []
 refined: true
 hitl: true
 risk: high
-model: "GPT-6.1 Terra (openai/gpt-6.1-terra)"
+model: "GPT-6.1 Terra (openai/gpt-6.1-terra); GPT-6.3 Astra (openai/gpt-6.3-astra)"
 ---
 # Run the desktop through the session
 
@@ -37,6 +37,7 @@ Switch the live desktop and probe together; a person inspects native GUI behavio
 
 | Case / ID | Input / Condition | Expected Observable Output | Check Method |
 | --- | --- | --- | --- |
+| REQ-01, REQ-03, REQ-05 | S0 lifecycle cases and I2 replay | Desktop integration covers startup, real timer delivery, signals, paint acknowledgement and load in both modes | Record each Qt-specific failure alongside the corresponding virtual-time check. Put new lifecycle checks in a dedicated test source. |
 | REQ-01, REQ-02, REQ-04 | App and probe; lifecycle and same-frame AV/N edits | One writer, coherent phase/frame and unchanged startup behavior | Lifecycle and probe tests. |
 | REQ-03 | Drop and Slowdown with delayed paint and repaint | At most one timer; final Held frame presented | Timing tests. |
 | REQ-05 | Native X11 and both DPRs | Existing controls, popups and desktop gate pass | Person performs native gate; run all suites. |

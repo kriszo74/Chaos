@@ -20,3 +20,11 @@ title = "G3 — Remove transitional desktop writes"
 description = "The desktop drops legacy writers and direct simulation access after parity is proven."
 covers = ["CAP-3"]
 after = [{ epic = 2, needs = "the session-backed input and presentation adapters" }]
+
+[[epic]]
+id = 4
+slug = "epic-test-optimization"
+title = "Optimize cross-module test coverage and execution"
+description = "The four modules have independent test suites with measured runtime and preserved coverage after joint G3/T3 verification."
+covers = ["CAP-4"]
+after = [{ epic = 3, needs = "the final desktop test fixtures and verified removal of legacy writers" }]

@@ -10,7 +10,7 @@ after: ["epic-s0-baseline"]
 refined: true
 hitl: false
 risk: high
-model: "GPT-6.1 Terra (openai/gpt-6.1-terra)"
+model: "GPT-6.1 Terra (openai/gpt-6.1-terra); GPT-6.3 Astra (openai/gpt-6.3-astra)"
 ---
 # Extract geometry behind the desktop helper
 
@@ -34,6 +34,7 @@ Extract the existing geometry while keeping the desktop helper and launch path u
 
 | Case / ID | Input / Condition | Expected Observable Output | Check Method |
 | --- | --- | --- | --- |
+| REQ-01, REQ-03 | S0 geometry cases | The independently runnable simulation geometry suite owns the full matrix; desktop checks still exercise the forwarding adapter and projection | Record case-to-suite mappings and the focused run command. Keep both desktop runs intact. |
 | REQ-01, REQ-02 | Frames 0–600, AV 0/0.5/1/2/7.25, N 1/2/5/10 | Exact indices and counts; doubles within 1e-9; no zero radii | Compare both paths with independently derived equations. |
 | REQ-03 | GUI off, Qt discovery disabled | Pure build and CTest pass | Run the Qt-free build gate. |
 | REQ-04 | Recorded green predecessor | Desktop build and both DPR suites pass; config unchanged | Run desktop gate. |

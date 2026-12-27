@@ -8,7 +8,7 @@ sources: ["_bmad-output/program-chaos-simulation/program-chaos-simulation.md", "
 companions: ["_bmad-output/program-chaos-simulation/arch-spine-chaos-modules/arch-spine-chaos-modules.md", "_bmad-output/program-chaos-simulation/migration-plan-chaos-modules/migration-plan-chaos-modules.md", "_bmad-output/program-chaos-simulation/tickets/initiative-chaos-simulation/ux-source-preview.md", "_bmad-output/program-chaos-simulation/tickets/initiative-chaos-simulation/ux-resolution-increase.md", "_bmad-output/program-chaos-simulation/tickets/initiative-chaos-simulation/ux-colors.md", "_bmad-output/program-chaos-simulation/tickets/initiative-chaos-simulation/ux-alternating-existence.md"]
 after: ["initiative-interaction-engine"]
 risk: high
-model: "GPT-6.1 Terra (openai/gpt-6.1-terra)"
+model: "GPT-6.1 Terra (openai/gpt-6.1-terra); GPT-6.3 Astra (openai/gpt-6.3-astra)"
 ---
 
 # GUI
@@ -32,6 +32,7 @@ No target OKRs are specified.
 | CAP-1 | G1 switch run ownership and startup to session | epic-g1-session-switch | - |
 | CAP-2 | G2 route input and rendering through one view | epic-g2-presentation | - |
 | CAP-3 | G3 remove transitional writes and direct core access | epic-g3-cleanup | - |
+| CAP-4 | Optimize test coverage across the four modules after joint desktop and CLI verification | epic-test-optimization | - |
 
 ## Invariants
 
@@ -43,11 +44,13 @@ No target OKRs are specified.
 
 - G1–G3 pass desktop, behavior, native GUI and Qt-free dependency gates.
 - The program-level joint G3/T3 comparison passes on the same revision after both local gates pass; neither local epic's closure waits on the other.
+- The legacy test suite is split by responsibility. The four owners can run their checks independently and account for every baseline behavior and the measured change in runtime.
 
 ## Boundaries
 
 - Non-goal: new settings or log screens, control panel, Step affordance or GUI preset import.
 - Touch point: I2 session and camera API — owner: `initiative-interaction-engine`; headless comparison — owner: `initiative-tools`.
+- Touch point: S0 coverage and timing baseline — owner: `initiative-chaos-simulation`; each module owns its test evidence.
 
 ## References
 
@@ -63,4 +66,5 @@ No target OKRs are specified.
 
 - Decision (2026-12-27): the existing initiative remains the simulation owner with seven historical epics; interaction, GUI and tools extraction belongs to the three new siblings. GUI starts after the tested I2 façade, without waiting on tools.
 - Decision (2026-12-27): the author explicitly requests G1–G3 as phase epics.
+- Decision (2026-12-27): GUI coordinates the single [test optimization story](tickets/epic-test-optimization/tickets/story-optimize-cross-module-test-coverage-and-execution.md) because it owns the existing Qt suite. A separate epic lets G3 close independently of T3 while the optimization waits for both and their joint result.
 - Model assignment: Astra 6.3 for architecture and decisive review; Terra 6.1 for medium-risk implementation and review; DeepSeek V4.1 Flash for bounded bulk implementation and tests. Sol is excluded, including fallback.

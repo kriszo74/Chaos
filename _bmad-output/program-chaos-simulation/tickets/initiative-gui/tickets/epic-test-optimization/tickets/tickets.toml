@@ -1,0 +1,14 @@
+[[entry]]
+id = 1
+type = "story"
+title = "Optimize cross-module test coverage and execution"
+description = "After the joint G3/T3 comparison, maintainers can run separate test suites with every baseline behavior accounted for. A person checks native GUI parity."
+verify = "Reconcile the S0 inventory, run each suite independently and together, then compare timings and results before and after the split."
+covers = ["REQ-01", "REQ-02", "REQ-03", "REQ-04", "REQ-05", "REQ-06", "REQ-07"]
+invariants = ["INV-1", "INV-2", "INV-3"]
+context = ["_bmad-output/program-chaos-simulation/arch-spine-chaos-modules/arch-spine-chaos-modules.md", "_bmad-output/program-chaos-simulation/migration-plan-chaos-modules/migration-plan-chaos-modules.md", "_bmad-output/program-chaos-simulation/program-chaos-simulation.md", "_bmad-output/program-chaos-simulation/tickets/initiative-chaos-simulation/tickets/epic-s0-baseline/tickets/story-capture-the-green-desktop-baseline.md", "TESTING.md", "REVIEW.md"]
+after = ["epic-g3-cleanup"]
+unknown = "The program owner must record passing G3, T3 and joint desktop/CLI checks on the same revision before optimization starts."
+hitl = true
+risk = "high"
+refine = true

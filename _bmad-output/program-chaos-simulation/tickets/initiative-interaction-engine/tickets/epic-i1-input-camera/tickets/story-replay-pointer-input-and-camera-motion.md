@@ -10,7 +10,7 @@ after: []
 refined: true
 hitl: false
 risk: high
-model: "GPT-6.1 Terra (openai/gpt-6.1-terra)"
+model: "GPT-6.1 Terra (openai/gpt-6.1-terra); GPT-6.3 Astra (openai/gpt-6.3-astra)"
 ---
 # Replay pointer input and camera motion
 
@@ -39,6 +39,7 @@ Use the S4 API and replay normalized gestures without switching desktop ownershi
 
 | Case / ID | Input / Condition | Expected Observable Output | Check Method |
 | --- | --- | --- | --- |
+| REQ-02, REQ-03, REQ-04 | S0 input traces | Independently runnable gesture and camera cases use plain values; GUI checks retain real hit testing, coordinate conversion and overlay routing | Record which replay covers each S0 intent and which faults remain observable only through Qt. |
 | REQ-01, REQ-02 | Left/right presses, source threshold, cancellation and held-button moves | Same source, orbit and resolution intents | Scripted event replay. |
 | REQ-02 | Left background drag, below/at threshold source drag, release on/off source, cancel and right press | Background orbits immediately; only matching below-threshold source click opens source; threshold drag orbits; cancelled click emits no popup; scene right press requests resolution | Scripted hit-target tests. |
 | REQ-03 | Coalesced and split diagonal drags, reversal, wheel fallback and both zoom limits | Existing camera matrix within 1e-5; no simulation delta | Compare against S0 desktop fixtures. |
