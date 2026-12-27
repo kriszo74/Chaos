@@ -9,6 +9,7 @@ sources: ["_bmad-output/program-chaos-simulation/tickets/initiative-chaos-simula
 companions: ["_bmad-output/program-chaos-simulation/arch-spine-chaos-modules/arch-spine-chaos-modules.md", "_bmad-output/program-chaos-simulation/migration-plan-chaos-modules/migration-plan-chaos-modules.md"]
 after: ["epic-alternating-existence"]
 refined: true
+status: done
 risk: high
 model: "GPT-6.1 Terra (openai/gpt-6.1-terra); GPT-6.3 Astra (openai/gpt-6.3-astra)"
 ---
@@ -66,3 +67,4 @@ No target OKRs are specified.
 ## Notes
 
 - Decision (2026-12-27): S0 precedes S1 because extraction requires a recorded green predecessor; the author explicitly requested phase epics.
+- Decision (2026-12-27): the owner confirmed 8.1 done and accepted closure of the epic; both desktop offscreen suites, native focused xcb tests and the automated real-app X11 observation passed, the human visual inspection is not recorded, and S1 proceeds from this baseline with the recorded 8.1 evidence.
