@@ -8,6 +8,7 @@ sources: ["_bmad-output/program-chaos-simulation/tickets/initiative-chaos-simula
 companions: ["_bmad-output/program-chaos-simulation/arch-spine-chaos-modules/arch-spine-chaos-modules.md", "_bmad-output/program-chaos-simulation/migration-plan-chaos-modules/migration-plan-chaos-modules.md"]
 after: ["epic-s1-geometry"]
 refined: true
+status: done
 risk: high
 model: "GPT-6.1 Terra (openai/gpt-6.1-terra)"
 ---
@@ -59,3 +60,4 @@ No target OKRs are specified.
 ## Notes
 
 - Decision (2026-12-27): S2 follows S1 and retains one Qt role-to-color adapter.
+- Decision (2026-12-27): the owner confirmed 10.1 done and accepted closure of the epic after the 10.1 retrospective; the independent role matrix, rendered checks and Qt-free and desktop gates passed.
