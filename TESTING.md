@@ -12,6 +12,7 @@ model: "DeepSeek V4.1 Flash 1214 (opencode-go/deepseek-v4.1-flash)"
 ## Suites and commands
 
 - `ctest --test-dir build/space-view --output-on-failure` runs the default offscreen suite, the DPR 2 offscreen suite (`QT_SCALE_FACTOR=2`) and the Qt-free `chaos-simulation` and `chaos-simulation-roles` suites; all must pass before a story is done.
+- The full desktop suite takes about 8–9 minutes (the two offscreen Qt suites dominate); use a long shell timeout (for example 1000 s), run it sequentially, and use focused test functions while iterating.
 - Qt-free core configure, build and test gate:
   `cmake -S . -B build/chaos-core -DCHAOS_BUILD_GUI=OFF -DBUILD_TESTING=ON -DCMAKE_DISABLE_FIND_PACKAGE_Qt6=ON && cmake --build build/chaos-core --parallel 3 && ctest --test-dir build/chaos-core --output-on-failure --no-tests=error`.
   It must succeed without Qt discovery; the pure `chaos-simulation` target and its tests use standard C++ only, and CTest requires `chaos-simulation` and `chaos-simulation-roles` to pass.
@@ -31,10 +32,11 @@ model: "DeepSeek V4.1 Flash 1214 (opencode-go/deepseek-v4.1-flash)"
   - color tests: `paletteDefinition` through `resolutionChangeColorComposition`;
   - popup, preview, motion, run-control and held-endpoint tests: `sourcePopup` through the end of the class.
 
-Shared helpers at the top of the file: `projectLogical`, `previewTopPoint`, `colorAtLogical`, `colorDistance`, `colorSwatch`, `compositeOver`, `relativeLuminance`, `contrastRatio`, `hueDistanceDegrees`, `strongestPixelNear`, `shellOpacityFactor`, `shellColorMatches`, `sceneRegion`, `referenceScene`, `checkFixedPoint`, `checkProjection`, `checkHeldGeometry`.
+Shared helpers are defined at the top of the file; list them with `grep` instead of maintaining this list by hand.
 
 ## Conventions
 
+- Test oracles derive expected values from the specification formulas or predicates, not by repeating production expressions or calling production helpers; use production helpers only for explicit adapter-parity and legacy regression checks.
 - Geometry formulas, clamping, resolution fallback and shell ordering are owned by the integer/double oracle in `tests/simulation/geometry-test.cpp`; Qt tests retain the legacy geometry checks and adapter parity (`geometryDesktopHelperForwardsCore`). Exact geometry counts are asserted against the production `simulationGeometry` helper at `N = 1/2/5/10`; source and shell role rules are owned by `tests/simulation/roles-test.cpp` as below, and rendered-surface expectations are asserted by sampling a `SpaceView` image with the helpers above, comparing against a reference scene rendered by the same public API.
 - Source and shell role rules are owned by the independent interval- and group-walking oracles in `tests/simulation/roles-test.cpp`; `src/space-view-test.cpp` retains legacy classification and rendered-surface checks as adapter/rendering checks and verifies role-to-color mapping for all ten palette pairs with `roleAdapterColorMapping`.
 - Add new tests next to their topic group in `src/space-view-test.cpp` and keep existing tests green; when a UI layout or minimum view size changes, update the geometry expectations in the same change.

@@ -12,7 +12,8 @@ location: TESTING.md:16
 source_spec: `tickets/epic-resolution-increase/tickets/story-configure-startup-resolution-and-render-denser-impulse-spheres-result.md`
 severity: low
 reason: TESTING.md lines 16 and 22 list the file length and shared helpers; the 6.1 test change added shellOpacityFactor at src/space-view-test.cpp:271 and 317 lines. The workflow defers fixes that edit agent-context documentation.
-status: open
+status: done 2026-12-27
+resolution: helper inventory replaced with grep pointer by 10.1 retrospective
 
 ### DW-2: The repo-rules thorough review lens in _bmad/custom/bmad-build-auto.toml tells reviewers to report violations of REVIEW.md Always check and Skip rules, but REVIEW.md has no Skip rules section.
 origin: spec-deferred 52bc73a8d233
@@ -20,7 +21,8 @@ location: _bmad/custom/bmad-build-auto.toml:23
 source_spec: `tickets/epic-resolution-increase/tickets/story-configure-startup-resolution-and-render-denser-impulse-spheres-result.md`
 severity: low
 reason: REVIEW.md defines only an "Always check" section (lines 7-11); the custom lens prompt at _bmad/custom/bmad-build-auto.toml:23 references "Always check and Skip rules". The workflow defers fixes that edit agent-context rule files.
-status: open
+status: done 2026-12-27
+resolution: repo-rules lens wording corrected by 10.1 retrospective
 
 ### DW-3: Update AGENTS.md "Running and verifying" after this story to mention the Qt-free chaos-simulation suite, the CHAOS_BUILD_GUI gate and the new geometry test executable.
 origin: spec-deferred 0b715a0e5063
@@ -28,7 +30,8 @@ location: AGENTS.md:48
 source_spec: `tickets/epic-s1-geometry/tickets/story-extract-geometry-behind-the-desktop-helper-result.md`
 severity: low
 reason: AGENTS.md:48 still says the automated suite runs only the default and DPR 2 offscreen Qt cases, while CTest now registers chaos-simulation as a third case and TESTING.md documents the Qt-free gate. The fix edits an agent-context file, so review triage defers it.
-status: open
+status: done 2026-12-27
+resolution: resolved by 10.1 retrospective: AGENTS.md Running and verifying updated
 
 ### DW-4: Update AGENTS.md "Running and verifying" to mention the Qt-free chaos-simulation and chaos-simulation-roles CTest suites and the CHAOS_BUILD_GUI gate.
 origin: spec-deferred 5e8ecb1d4521
@@ -36,4 +39,14 @@ location: AGENTS.md:48
 source_spec: `tickets/epic-s2-roles/tickets/story-classify-shells-without-qt-result.md`
 severity: low
 reason: AGENTS.md:48 still says the automated suite runs only the default and DPR 2 offscreen Qt test cases, while CTest registers chaos-simulation and chaos-simulation-roles as Qt-free cases and TESTING.md documents the Qt-free gate. The fix edits an agent-context file, so review triage defers it.
-status: open
+status: done 2026-12-27
+resolution: resolved by 10.1 retrospective: AGENTS.md Running and verifying updated
+
+### DW-5: Complete or explicitly waive the S0 (8.1) human native visual inspection.
+origin: retrospective 8.1
+location: _bmad-output/program-chaos-simulation/tickets/initiative-chaos-simulation/tickets/epic-s0-baseline/tickets/story-capture-the-green-desktop-baseline-result.md:12
+source_spec: `tickets/epic-s0-baseline/tickets/story-capture-the-green-desktop-baseline-result.md`
+severity: medium
+reason: Story 8.1 is hitl: true and records the human visual native inspection as NOT PERFORMED; its warning still says S1 must not start pending human sign-off, yet commits b014557 and 3d21b57 marked the story and epic done and S1 proceeded. Track the human check or an explicit waiver before the next native GUI gate.
+status: done 2026-12-27
+resolution: owner checked the running Chaos app on 2026-12-27 and accepted it as the human native visual sign-off

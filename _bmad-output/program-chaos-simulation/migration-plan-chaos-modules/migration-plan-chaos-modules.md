@@ -102,7 +102,7 @@ Run these commands from the repository root in order at S0 and before merging **
 | 4 | `ctest --test-dir build/space-view --output-on-failure` | All registered cases pass, both Qt scale factors execute, no newly skipped checks. Run sequentially (`CTEST_PARALLEL_LEVEL=1`); this remains the reference after the split. |
 | 5 | `git diff --exit-code "$green_revision" -- src/config.toml` | No unexpected startup-file changes. Compare bytes before and after the runs as well, including local edits. |
 
-Set `green_revision` to the recorded predecessor commit. At S0 use the clean baseline revision. The [last epic's full runs](../tickets/initiative-chaos-simulation/tickets/epic-alternating-existence/epic-alternating-existence-retrospective.md#epic-summary) took about 6–8 minutes; allow at least 600 seconds for the command and extend as the suite grows. Use `./build/space-view/space-view-test frameDeadlines -platform offscreen` and the `QT_SCALE_FACTOR=2` variant for focused iteration. A focused pass cannot replace the full run.
+Set `green_revision` to the recorded predecessor commit. At S0 use the clean baseline revision. The [last epic's full runs](../tickets/initiative-chaos-simulation/tickets/epic-alternating-existence/epic-alternating-existence-retrospective.md#epic-summary) took about 6–8 minutes; allow at least 1000 seconds for the command and extend as the suite grows. Use `./build/space-view/space-view-test frameDeadlines -platform offscreen` and the `QT_SCALE_FACTOR=2` variant for focused iteration. A focused pass cannot replace the full run.
 
 ### Test inventory and timings
 

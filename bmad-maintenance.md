@@ -36,9 +36,8 @@ that `skills-lock.json` and `_bmad/config.toml` are still consistent.
 
 ## Current setup
 
-- `AGENTS.md` was last verified at anchor `96eefb7` (2026-12-24; reviewed
-  again 2026-12-26); its "Running and verifying" suite list still predates the
-  Qt-free CTest suites, and that update is tracked in deferred work.
+- `AGENTS.md` was verified at anchor `aba43df` (2026-12-27); its "Running and
+  verifying" section covers the Qt-free CTest suites and gate.
 - `REVIEW.md` holds the overlay, popup-control and native X11 check rules;
   `TESTING.md` maps the CTest suites and the `space-view-test.cpp` helpers.
 - The automated suite is CTest (`chaos-simulation` Qt-free geometry suite
