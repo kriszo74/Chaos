@@ -8,6 +8,7 @@ sources: ["_bmad-output/program-chaos-simulation/tickets/initiative-chaos-simula
 companions: ["_bmad-output/program-chaos-simulation/arch-spine-chaos-modules/arch-spine-chaos-modules.md", "_bmad-output/program-chaos-simulation/migration-plan-chaos-modules/migration-plan-chaos-modules.md"]
 after: ["epic-s2-roles"]
 refined: true
+status: done
 risk: high
 model: "GPT-6.1 Terra (openai/gpt-6.1-terra)"
 ---
@@ -59,3 +60,4 @@ No target OKRs are specified.
 ## Notes
 
 - Decision (2026-12-27): S3 follows S2 and switches the application and probe together.
+- Decision (2026-12-28): the owner confirmed 11.1 done and accepted closure of the epic after the S3 retrospective; the startup decoder, app/probe sharing and Qt-free and desktop gates passed.
