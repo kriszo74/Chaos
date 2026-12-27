@@ -3,7 +3,7 @@ title: "Extract geometry behind the desktop helper"
 type: refactor
 ticket: 1
 created: '2026-12-27'
-status: built
+status: done
 baseline_revision: '3d21b574e5b1a01d9d3d28e3b36a515e09cabb05'
 route: full
 route_source: auto
