@@ -10,7 +10,8 @@ companions: ["_bmad-output/program-chaos-simulation/tickets/initiative-chaos-sim
 after: []
 status: in-progress
 risk: medium
-model: "GPT-6.1 Terra (openai/gpt-6.1-terra)"
+model: "GPT-6.1 Terra (openai/gpt-6.1-terra); GPT-6.3 Astra (openai/gpt-6.3-astra)"
+updated: "2026-12-27"
 ---
 
 # Chaos Simulation
@@ -25,7 +26,13 @@ The author and a small circle of 5-10 people run a real-time, interactive 3D sim
 
 ## OKRs
 
-The brief states success qualitatively - a round of work completes, and the interaction engine advances - so no tiered OKR exists yet.
+The author assesses progress qualitatively. The following indicators can overlap and do not change the current migration's acceptance criteria.
+
+| Horizon | Evidence of progress |
+| --- | --- |
+| Current development | The author can demonstrate a phenomenon from their existing model that Chaos could not previously simulate, or verify a correction that brings the simulation closer to that model. |
+| Medium-term illustration | The author can use figures and animations from Chaos in articles and presentations. |
+| Long-term research | A simulation helps the author identify a new relationship, test a hypothesis or correct the theory. Such insights can also arise during development. |
 
 ## Capabilities
 
@@ -34,7 +41,7 @@ The brief states success qualitatively - a round of work completes, and the inte
 | CAP-1 | Real-time 3D view: a freely flying camera, orthographic projection, no shadows, one light source | epic-space-view | - |
 | CAP-2 | Point appearance: each point emits its existence as expanding spheres, radius shows propagation over time, and a point can pulsate and rotate | epic-point-emission | - |
 | CAP-3 | Run control: the viewer starts the simulation and it stops at t = 10 simulation time units | epic-run-control | - |
-| CAP-4 | Interaction engine: the research center, where 20+ decisions are still open | parked | - |
+| CAP-4 | Interactions between sources: test combinations of independently switchable behaviors for [time-loop formation](#time-loop-research) | parked | - |
 | CAP-5 | Remaining UI: log viewer, settings tab (interaction parameters, colors, time speed), and control panel that adds a point and sets its AV, direction, rotation, and color; the Play/Pause and Stop control bar and source-preview popup are built in the foundation | parked | - |
 | CAP-6 | Multiple points: several points, each with direction, speed, rotation, and color | parked | - |
 | CAP-7 | Forrás-előnézet: the viewer sets AV in a source popup, previews the form at t = 0, pauses the run, observes the held t = 10 endpoint, and sees the moving jelenpont recalculated retroactively at unchanged time | epic-source-preview | - |
@@ -97,16 +104,15 @@ The brief states success qualitatively - a round of work completes, and the inte
 ## Notes
 
 - Assumption: the brief's remaining Vision items beyond the promoted CAP-8–CAP-10 (remaining UI, several points, pulsation and rotation) are later capabilities in the same initiative, and UI is not a separate initiative.
-- Assumption: mathematical derivations live as companions beside this container; their format is not decided yet.
-- Open question: what "everything" this container must hold includes beyond epics, stories, and the mathematical derivations the author mentioned (owner: author).
-- Open question: what proves the interaction engine advanced, and how it is measured (owner: author).
-- Open question: which of the 20+ possible interaction decisions is real (owner: the interaction research).
+- Decision: This initiative keeps the simulation tickets and their supporting documents. Chaos also serves as a research tool. Finishing the current development work takes priority. The [proposed research knowledge base](#research-knowledge-base-future-option) adds no delivery requirements.
+- Decision: Assess progress on interactions between points using the [simulation indicators](#okrs). Track unattended development separately in the [program outcome](../../program-chaos-simulation.md#outcome).
+- Decision: Prioritize [time-loop research](#time-loop-research) when investigating interactions between sources. The brief's “20+” was an estimate. The number of behaviors and the correct combination remain unknown.
 - Decision (2026-12-23): the brief gets an initiative container beside it, on the bmad router's suggestion for a scientific project.
 - Decision (2026-12-23): nested under `program-chaos-simulation`; the interaction engine splits into its own initiative when its work starts.
 - Decision (2026-12-23): this round slices only the foundation epics (space view, point emission, run control); the other capabilities stay parked.
 - Decision (2026-12-24): fixed run length means 10 seconds of simulation time; slowdown mode can take longer in wall-clock time.
 - Decision (2026-12-24): the author defers viewer light control to later work; the current light stays fixed, and camera and zoom remain viewer-controlled. This supersedes the brief's present-tense light-control wording for the current foundation.
-- Parked: CAP-4 - the interaction engine waits on its own initiative under the program, because its research needs a separate discovery cycle.
+- Parked: CAP-4 — Scientific interactions between sources need a separate research cycle. The current [interaction module](../initiative-interaction-engine/initiative-interaction-engine.md#boundaries) covers user input and session control. Migration can proceed without selecting a scientific model.
 - Parked: CAP-5 - the remaining UI is not in this round; it needs UX discovery when taken up.
 - Parked: CAP-6 - multiple points are not in this round.
 - Parked: viewer light control remains a later goal; its scope and ownership will be decided when taken up.
@@ -124,3 +130,28 @@ The brief states success qualitatively - a round of work completes, and the inte
 - Decision (2026-12-27): this initiative remains the simulation-module owner, with its seven epics preserved as the historical baseline. The three new sibling initiatives own the interaction, GUI and tools extraction; this supersedes the earlier assumption that future UI work remains here. Scientific interaction research and new screens remain deferred.
 - Decision (2026-12-27): the author explicitly requests S0–S4 as separate epics, overriding the normal prohibition on phase epics; their ordered expand–contract gates retain one active writer and a working desktop.
 - Model assignment: Astra 6.3 for architecture and decisive review; Terra 6.1 for medium-risk implementation and review; DeepSeek V4.1 Flash for bounded bulk implementation and tests. Sol is excluded, including fallback.
+
+### Time-loop research
+
+The research goal is to find combinations of interaction rules and initial conditions under which a time loop (*időhurok*) forms spontaneously. The author will be able to switch each behavior on or off independently in future experiments.
+
+- **Initial conditions:** In the author's model, two original sources (*originális források*) travel toward each other. Their relative positions, individual absolute velocities (AV) and rotations (*csavarodás*) matter.
+- **Motion:** A source cannot turn on its own. Interactions determine its three-dimensional trajectory. The experiment prescribes no path or circular motion.
+- **Loop formation:** When a source reaches its own event horizon, it encounters an earlier state of itself as a virtual source (*képzetes forrás*). The model treats original and virtual sources as equivalent. Each virtual source can encounter its own earlier state in turn. A time loop forms when this chain closes on itself.
+
+### Research knowledge base (future option)
+
+The author may later add `research/` beside `tickets/` in `program-chaos-simulation/` to support research and publication with AI assistance. The original principles have led to several interpretations. Keeping sources and corrections traceable would help readers distinguish those interpretations from the assumptions used in a particular simulation.
+
+```text
+research/
+├── foundations/     # Shared principles and alternative interpretations
+├── definitions/     # Terms and notation
+├── mathematics/     # Derivations, assumptions and corrections
+├── hypotheses/      # Claims to test
+├── experiments/     # Reproducible setups and results
+├── observations/    # Findings, including insights during development
+├── open-questions/  # Unresolved research questions
+├── literature/      # Books, articles and source references
+└── publications/    # Drafts and published work
+```

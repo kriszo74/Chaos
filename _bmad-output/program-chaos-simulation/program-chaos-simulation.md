@@ -23,6 +23,8 @@ The Chaos rebuild as one portfolio: the simulation itself and every module that 
 
 The author runs the whole Chaos project from one tree, and each module advances on its own without the others stalling.
 
+The long-term development goal is to run up to four independent workstreams overnight on `ai-laptop` when dependencies permit. Progress is visible in stories that finish without human intervention and pass their required tests and reviews. Story complexity varies, so the program sets no nightly quota or fixed time limit per story. The current migration keeps its existing dependencies and acceptance criteria.
+
 ## Capabilities
 
 | ID | Capability / Workstream | Owning Children | OKRs Moved |
