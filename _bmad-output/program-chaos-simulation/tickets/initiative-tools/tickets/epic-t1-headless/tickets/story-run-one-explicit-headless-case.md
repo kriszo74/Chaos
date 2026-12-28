@@ -50,5 +50,5 @@ Verify: Run the T1 and Qt-free tools gates from the migration plan.
 
 ## Notes
 
-- Unknown: the S4 simulation API and independent fixtures must pass their gate before T1 starts.
+- Decision (2026-12-28): The [S4 verification](../../../../../program-chaos-simulation.md#notes) at `f4e6871` confirmed the simulation API and independent fixtures required for T1.
 - Risk: medium — a hidden desktop dependency invalidates headless use.

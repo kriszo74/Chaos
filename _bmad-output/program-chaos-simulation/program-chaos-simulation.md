@@ -10,7 +10,7 @@ companions: ["_bmad-output/program-chaos-simulation/arch-spine-chaos-modules/arc
 after: []
 risk: medium
 model: "GPT-6.1 Terra (openai/gpt-6.1-terra); GPT-6.3 Astra (openai/gpt-6.3-astra)"
-updated: "2026-12-27"
+updated: "2026-12-28"
 ---
 
 # Chaos Simulation
@@ -62,3 +62,4 @@ The long-term development goal is to run up to four independent workstreams over
 - Decision (2026-12-27): S4 gates interaction and tools independently; I2 gates GUI, not tools. The initiative `after` edges are conservative board markers: `tickets.py` waits for the entire provider initiative to be `done`, not its named epic, while child `next` can ignore the parent gate. Explicit local Unknown gates prevent premature starts. After S4 is verified, record its evidence and date, remove the simulation `after` edges from interaction/tools in both this breakdown and child frontmatter, and clear their S4 Unknown gates. After I2 is verified, do the same for GUI's I2 gate. Check program status and the named epic evidence before starting; never close an initiative prematurely to satisfy the board.
 - The program's final migration acceptance requires the G3/T3 joint comparison on the same revision after both local gates pass; the GUI and tools local epics can close independently and do not gate each other's start.
 - Decision (2026-12-27): The author approved one primary test owner per behavior across the 13 migration stories and one final optimization story. GUI maintains the legacy suite and coordinates the split. Record the date, revision and first passing joint result before clearing that story's entry and file gates.
+- Decision (2026-12-28): The owner [accepted S4 closure](tickets/initiative-chaos-simulation/tickets/epic-s4-simulation/epic-s4-simulation.md#notes) after the [retrospective](tickets/initiative-chaos-simulation/tickets/epic-s4-simulation/epic-s4-simulation-retrospective.md#verdict) (`accepted-with-open-items`; DW-6 subsequently resolved). [Story 12.1 verification](tickets/initiative-chaos-simulation/tickets/epic-s4-simulation/tickets/story-run-deterministic-state-and-retain-snapshots-result.md#verification-performed) at `f4e6871` confirmed the simulation API and independent fixtures: Qt-free 6/6, desktop 8/8 and focused desktop 7/7 passed. Removed both simulation `after` edges and cleared the I1 and T1 Unknown gates. Interaction and tools can start independently. `initiative-chaos-simulation` remains `in-progress` as simulation-module owner.

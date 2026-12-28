@@ -17,7 +17,6 @@ title = "Interaction engine"
 description = "The desktop uses one tested session for input, camera, run intents and scheduling after the S4 simulation API."
 covers = ["INIT-02"]
 okrs = []
-after = [{ initiative = 1, needs = "S4 Qt-free simulation API and fixtures; see program Notes for board gate reconciliation" }]
 
 [[initiative]]
 id = 3
@@ -26,7 +25,6 @@ title = "Tools"
 description = "Headless scenarios and versioned presets use the S4 simulation API without Qt or desktop settings."
 covers = ["INIT-03"]
 okrs = []
-after = [{ initiative = 1, needs = "S4 Qt-free simulation API and fixtures; see program Notes for board gate reconciliation" }]
 
 [[initiative]]
 id = 4
