@@ -1,7 +1,7 @@
 ---
 title: 'Guard architecture and task scope'
 type: feature
-ticket: '13.1'
+ticket: '1'
 created: '2026-12-28'
 status: built
 baseline_revision: '69d0ffcef355d585fede8fb15e40b37c601aed2c'

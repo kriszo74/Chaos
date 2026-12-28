@@ -10,7 +10,6 @@
     "TESTING.md",
     "AGENTS.md",
     "bmad-maintenance.md",
-    "_bmad-output/program-chaos-simulation/tickets/initiative-chaos-simulation/plan-13-1-guard-architecture-and-task-scope.md",
     "_bmad-output/program-chaos-simulation/tickets/initiative-chaos-simulation/tickets/epic-shared-migration-verification/tickets/story-guard-architecture-and-task-scope-result.md"
   ],
   "notes": "Integration-owned P1 scope covers only the guard policy, fixtures, root registration, documentation and this story's plan/result evidence. Module source and test trees are read-only for P1."
