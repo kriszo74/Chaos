@@ -50,5 +50,6 @@ Verify: Run the T1 and Qt-free tools gates from the migration plan.
 
 ## Notes
 
+- Unknown: P4 integrated shared-prerequisite proof must be recorded before T1 starts; the program owner records the date, revision, provider result and passing checks before clearing this gate and its entry.
 - Decision (2026-12-28): The [S4 verification](../../../../../program-chaos-simulation.md#notes) at `f4e6871` confirmed the simulation API and independent fixtures required for T1.
 - Risk: medium — a hidden desktop dependency invalidates headless use.

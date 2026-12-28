@@ -64,6 +64,6 @@ Verify: Follow the revised testing guide from a clean build. Reconcile results a
 
 ## Notes
 
-- Unknown: The program owner must record passing G3, T3 and joint desktop/CLI checks on the same revision before optimization starts.
+- Unknown: The program owner must record M1, L2, and passing G3, T3 and joint desktop/CLI checks on the same revision before optimization starts.
 - Decision (2026-12-27): Retire the 9,374-line `src/space-view-test.cpp` as a test container. Moving all bodies to another file or including fragments into one translation unit fails REQ-02. Update `TESTING.md` and any affected command references with the split.
 - Risk: high — a passing suite can conceal a lost assertion. A second reviewer checks the removal list against the original assertions and the retained independent expectations.

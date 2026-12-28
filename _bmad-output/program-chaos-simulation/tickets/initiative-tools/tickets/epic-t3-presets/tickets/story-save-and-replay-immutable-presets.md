@@ -59,4 +59,5 @@ Verify: Run the storage and tools gates. The program owns the later joint G3/T3 
 
 ## Notes
 
+- Unknown: The program owner must record accepted D1 parameter definitions and verification before T3 starts.
 - Risk: high — a damaged store can permanently destroy experiment history. Extra check: a separate reviewer audits the identity-conflict and rollback evidence against the chosen format.

@@ -61,5 +61,6 @@ Verify: Run the G1, desktop, native GUI, session and timing gates.
 
 ## Notes
 
-- Decision (2026-12-28): The [I2 verification](../../../../initiative-interaction-engine/tickets/epic-i2-session/tickets/story-drive-a-coherent-session-with-virtual-time-result.md#verification) and owner acceptance at `60a32ae` satisfy the session and camera prerequisite. G1 can start.
+- Unknown: P4 integrated shared-prerequisite proof must be recorded before G1 starts; the program owner records the date, revision, provider result and passing checks before clearing this gate and its entry.
+- Decision (2026-12-28): The [I2 verification](../../../../initiative-interaction-engine/tickets/epic-i2-session/tickets/story-drive-a-coherent-session-with-virtual-time-result.md#verification) and owner acceptance at `60a32ae` satisfy the session and camera prerequisite. The later P4 gate remains.
 - Risk: high — a broken writer switch can corrupt timing and state. Extra check: a separate reviewer audits the recorded single-writer proof and rollback rehearsal.
