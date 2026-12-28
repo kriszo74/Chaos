@@ -37,8 +37,9 @@ that `skills-lock.json` and `_bmad/config.toml` are still consistent.
 ## Current setup
 
 - `AGENTS.md`'s "Running and verifying" section covers the automated suite and
-  the nine-suite Qt-free gate; `TESTING.md` is the single source for the suite
-  roster and per-suite commands.
+  the Qt-free gate (nine behavior suites plus the `chaos-architecture-guards`
+  fixture suite); `TESTING.md` is the single source for the suite roster and
+  per-suite commands.
 - `REVIEW.md` holds the overlay, popup-control and native X11 check rules;
   `TESTING.md` maps the CTest suites and the `space-view-test.cpp` helpers.
 - The automated suite is CTest (`TESTING.md` holds the authoritative suite
@@ -59,6 +60,15 @@ that `skills-lock.json` and `_bmad/config.toml` are still consistent.
   `cameraEngineParity` is the only Qt parity consumer of the pure camera API.
   Qt retains the residual hit testing, event conversion, drag-threshold
   default, overlay routing/consumption and live camera parity checks.
+- P1 architecture/task-scope guards: `tests/architecture/allowlist.json`
+  is the integration-owned policy for module paths, targets, direct edges,
+  exports, required suites and exceptions (owner/approver/expiry/removal
+  trigger). `guard.py` checks graph/configure, resolved headers/closures/refs
+  and git scope; `test_guards.py` proves positive/negative fixtures under the
+  CTest `chaos-architecture-guards` suite; `inventory.md` records the baseline
+  production bridges and named test-only exceptions assigned to P2/P3/G1–G3;
+  `run-local-verification.sh`, `run-integration-check.sh` and
+  `run-isolation-matrix.sh` are the tracked invocations.
 - AD-18 session ownership: I2 adds the Qt-free `Session` facade in
   `src/interaction/session.h`/`session.cpp` (startup open, ordered dispatch,
   `FrameView`, absolute timer/repaint effects and run/frame/generation-keyed

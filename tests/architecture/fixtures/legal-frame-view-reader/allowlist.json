@@ -1,0 +1,41 @@
+{
+  "schema": 1,
+  "owner": "integration",
+  "modules": {
+    "simulation": {
+      "path": "src/simulation",
+      "production_targets": ["chaos-simulation"],
+      "test_targets": [],
+      "source_paths": ["src/simulation/**"],
+      "pure": true,
+      "planned": false,
+      "public_header_roots": ["src/simulation/values/include/**"],
+      "value_header_roots": ["src/simulation/values/include/**"],
+      "internal_paths": ["src/simulation/internal/**"]
+    },
+    "interaction": {
+      "path": "src/interaction",
+      "production_targets": ["chaos-interaction"],
+      "test_targets": ["legal-frame-view-reader"],
+      "source_paths": ["src/interaction/**"],
+      "pure": true,
+      "planned": false,
+      "public_header_roots": ["src/interaction/include/**"],
+      "value_header_roots": [],
+      "internal_paths": ["src/interaction/internal/**"]
+    }
+  },
+  "allowed_edges": [
+    {"from": "interaction", "to": "simulation", "visibility": "private"}
+  ],
+  "approved_exports": {
+    "chaos-simulation": ["src/simulation/values/include"],
+    "chaos-interaction": [
+      "src/interaction/include",
+      "src/simulation/values/include"
+    ]
+  },
+  "approved_private_include_roots": {},
+  "required_test_suites": [],
+  "exceptions": []
+}

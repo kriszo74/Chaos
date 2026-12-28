@@ -1,0 +1,82 @@
+{
+  "schema": 1,
+  "owner": "integration",
+  "rows": [
+    {
+      "id": "simulation-qt-free",
+      "planned": false,
+      "modules": ["simulation"],
+      "test_modules": ["simulation"],
+      "product_targets": ["chaos-simulation"],
+      "test_targets": [
+        "geometry-test",
+        "roles-test",
+        "startup-test",
+        "schedule-test",
+        "state-test",
+        "snapshot-test"
+      ],
+      "suites": [
+        "chaos-simulation",
+        "chaos-simulation-roles",
+        "chaos-simulation-startup",
+        "chaos-simulation-schedule",
+        "chaos-simulation-state",
+        "chaos-simulation-snapshot"
+      ],
+      "gui": false,
+      "qt": false
+    },
+    {
+      "id": "interaction-qt-free",
+      "planned": false,
+      "modules": ["simulation", "interaction"],
+      "test_modules": ["interaction"],
+      "product_targets": ["chaos-interaction"],
+      "test_targets": ["camera-test", "input-test", "session-test"],
+      "suites": [
+        "chaos-interaction-camera",
+        "chaos-interaction-input",
+        "chaos-interaction-session"
+      ],
+      "gui": false,
+      "qt": false
+    },
+    {
+      "id": "tools-qt-free",
+      "planned": true,
+      "modules": ["simulation", "tools", "cli"],
+      "test_modules": ["tools"],
+      "product_targets": ["chaos-tools", "chaos-headless"],
+      "test_targets": [],
+      "suites": [],
+      "gui": false,
+      "qt": false,
+      "note": "Activates when T1 lands chaos-tools and chaos-headless; the CLI must also run with DISPLAY/WAYLAND_DISPLAY unset and no ambient desktop settings."
+    },
+    {
+      "id": "source-interaction-qt-free",
+      "planned": true,
+      "modules": ["source-interaction"],
+      "test_modules": [],
+      "product_targets": ["chaos-source-interaction"],
+      "test_targets": [],
+      "suites": [],
+      "gui": false,
+      "qt": false,
+      "note": "Activates when L1 lands the independent source-interaction leaf."
+    },
+    {
+      "id": "gui-without-tools",
+      "planned": false,
+      "modules": ["simulation", "interaction", "gui"],
+      "test_modules": [],
+      "product_targets": ["space-view", "chaos"],
+      "test_targets": ["space-view-test", "chaos-session-probe"],
+      "suites": ["space-view", "space-view-dpr2"],
+      "gui": true,
+      "qt": true,
+      "note": "Tools and storage are absent; GUI tests run both offscreen DPR variants."
+    }
+  ]
+}

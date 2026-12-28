@@ -23,6 +23,7 @@ if(BUILD_TESTING)
     add_subdirectory(tests/simulation)
     add_subdirectory(tests/interaction)
     add_subdirectory(tests/tools)
+    add_subdirectory(tests/architecture)
 endif()
 
 if(CHAOS_BUILD_GUI)

@@ -1,0 +1,522 @@
+{
+  "schema": 1,
+  "owner": "integration",
+  "modules": {
+    "simulation": {
+      "path": "src/simulation",
+      "production_targets": [
+        "chaos-simulation"
+      ],
+      "test_targets": [
+        "geometry-test",
+        "roles-test",
+        "startup-test",
+        "schedule-test",
+        "state-test",
+        "snapshot-test"
+      ],
+      "source_paths": [
+        "src/simulation/**"
+      ],
+      "pure": true,
+      "planned": false,
+      "public_header_roots": [
+        "src/simulation/include/**",
+        "src/simulation/values/include/**"
+      ],
+      "value_header_roots": [
+        "src/simulation/values/include/**"
+      ],
+      "internal_paths": [
+        "src/simulation/internal/**"
+      ]
+    },
+    "interaction": {
+      "path": "src/interaction",
+      "production_targets": [
+        "chaos-interaction"
+      ],
+      "test_targets": [
+        "camera-test",
+        "input-test",
+        "session-test"
+      ],
+      "source_paths": [
+        "src/interaction/**"
+      ],
+      "pure": true,
+      "planned": false,
+      "public_header_roots": [
+        "src/interaction/include/**"
+      ],
+      "value_header_roots": [],
+      "internal_paths": [
+        "src/interaction/internal/**"
+      ]
+    },
+    "tools": {
+      "path": "src/tools",
+      "production_targets": [
+        "chaos-tools"
+      ],
+      "test_targets": [],
+      "source_paths": [
+        "src/tools/**"
+      ],
+      "pure": true,
+      "planned": true,
+      "public_header_roots": [
+        "src/tools/include/**"
+      ],
+      "value_header_roots": [],
+      "internal_paths": [
+        "src/tools/internal/**"
+      ]
+    },
+    "source-interaction": {
+      "path": "src/source-interaction",
+      "production_targets": [
+        "chaos-source-interaction"
+      ],
+      "test_targets": [],
+      "source_paths": [
+        "src/source-interaction/**"
+      ],
+      "pure": true,
+      "planned": true,
+      "public_header_roots": [
+        "src/source-interaction/include/**"
+      ],
+      "value_header_roots": [],
+      "internal_paths": [
+        "src/source-interaction/internal/**"
+      ]
+    },
+    "gui": {
+      "path": "src/gui",
+      "production_targets": [
+        "space-view",
+        "chaos"
+      ],
+      "test_targets": [
+        "space-view-test",
+        "chaos-session-probe"
+      ],
+      "source_paths": [
+        "src/gui/**",
+        "src/*.cpp",
+        "src/*.h"
+      ],
+      "test_source_paths": [
+        "src/space-view-test.cpp"
+      ],
+      "pure": false,
+      "planned": false,
+      "public_header_roots": [
+        "src/gui/include/**"
+      ],
+      "value_header_roots": [],
+      "internal_paths": [
+        "src/gui/internal/**"
+      ]
+    },
+    "cli": {
+      "path": "cli",
+      "production_targets": [
+        "chaos-headless"
+      ],
+      "test_targets": [],
+      "source_paths": [
+        "cli/**"
+      ],
+      "pure": true,
+      "planned": true,
+      "public_header_roots": [],
+      "value_header_roots": [],
+      "internal_paths": []
+    }
+  },
+  "allowed_edges": [
+    {
+      "from": "gui",
+      "to": "interaction"
+    },
+    {
+      "from": "gui",
+      "to": "tools"
+    },
+    {
+      "from": "cli",
+      "to": "tools"
+    },
+    {
+      "from": "interaction",
+      "to": "simulation",
+      "visibility": "private"
+    },
+    {
+      "from": "tools",
+      "to": "simulation",
+      "visibility": "private"
+    },
+    {
+      "from": "simulation",
+      "to": "source-interaction",
+      "visibility": "private"
+    }
+  ],
+  "approved_exports": {
+    "chaos-simulation": [
+      "src/simulation/include",
+      "src/simulation/values/include"
+    ],
+    "chaos-interaction": [
+      "src/interaction/include"
+    ],
+    "chaos-tools": [
+      "src/tools/include"
+    ],
+    "chaos-source-interaction": [
+      "src/source-interaction/include"
+    ],
+    "space-view": [
+      "src/gui/include"
+    ],
+    "chaos": [],
+    "chaos-headless": []
+  },
+  "approved_private_include_roots": {},
+  "approved_compile_features": ["cxx_std_17"],
+  "approved_compile_definitions": [],
+  "approved_compile_options": [],
+  "required_test_suites": [
+    "chaos-simulation",
+    "chaos-simulation-roles",
+    "chaos-simulation-startup",
+    "chaos-simulation-schedule",
+    "chaos-simulation-state",
+    "chaos-simulation-snapshot",
+    "chaos-interaction-camera",
+    "chaos-interaction-input",
+    "chaos-interaction-session",
+    "chaos-architecture-guards"
+  ],
+  "exceptions": [
+    {
+      "id": "simulation-broad-src-export",
+      "kind": "temporary-production-exception",
+      "owner": "Simulation",
+      "approved_by": "integration owner (story 13.1)",
+      "expires_on": "2027-06-30",
+      "removal_trigger": "P2 replaces the broad src export with src/simulation/include and src/simulation/values/include",
+      "rule": "unapproved-include-root",
+      "match": {
+        "rule": "unapproved-include-root",
+        "target": "chaos-simulation",
+        "path": "src"
+      }
+    },
+    {
+      "id": "interaction-broad-src-export",
+      "kind": "temporary-production-exception",
+      "owner": "Interaction",
+      "approved_by": "integration owner (story 13.1)",
+      "expires_on": "2027-06-30",
+      "removal_trigger": "P3 replaces the broad src export with src/interaction/include and approved value re-exports",
+      "rule": "unapproved-include-root",
+      "match": {
+        "rule": "unapproved-include-root",
+        "target": "chaos-interaction",
+        "path": "src"
+      }
+    },
+    {
+      "id": "gui-simulation-bridge-link",
+      "kind": "temporary-production-exception",
+      "owner": "GUI",
+      "approved_by": "integration owner (story 13.1)",
+      "expires_on": "2027-06-30",
+      "removal_trigger": "G3 removes the space-view direct Simulation link after G1/G2 move run state and presentation to Interaction",
+      "rule": "forbidden-direct-link",
+      "match": {
+        "rule": "forbidden-direct-link",
+        "target": "space-view",
+        "destination": "chaos-simulation"
+      }
+    },
+    {
+      "id": "gui-simulation-bridge-include-emission-cpp",
+      "kind": "temporary-production-exception",
+      "owner": "GUI",
+      "approved_by": "integration owner (story 13.1)",
+      "expires_on": "2027-06-30",
+      "removal_trigger": "G3 removes legacy emission.cpp Simulation role helper references after G1/G2",
+      "rule": "forbidden-direct-include",
+      "match": {
+        "rule": "forbidden-direct-include",
+        "source": "src/emission.cpp",
+        "destination": [
+          "src/simulation/roles.h"
+        ]
+      }
+    },
+    {
+      "id": "gui-simulation-bridge-include-emission-h",
+      "kind": "temporary-production-exception",
+      "owner": "GUI",
+      "approved_by": "integration owner (story 13.1)",
+      "expires_on": "2027-06-30",
+      "removal_trigger": "G3 removes legacy emission.h Simulation value/schedule bridge includes after G1/G2",
+      "rule": "forbidden-direct-include",
+      "match": {
+        "rule": "forbidden-direct-include",
+        "source": "src/emission.h",
+        "destination": [
+          "src/simulation/geometry.h",
+          "src/simulation/schedule.h",
+          "src/simulation/snapshot.h",
+          "src/simulation/startup.h"
+        ]
+      }
+    },
+    {
+      "id": "gui-simulation-bridge-include-main",
+      "kind": "temporary-production-exception",
+      "owner": "GUI",
+      "approved_by": "integration owner (story 13.1)",
+      "expires_on": "2027-06-30",
+      "removal_trigger": "G1 moves app and probe startup decoding to Session::open through the Interaction facade",
+      "rule": "forbidden-direct-include",
+      "match": {
+        "rule": "forbidden-direct-include",
+        "source": "src/main.cpp",
+        "destination": [
+          "src/simulation/startup.h"
+        ]
+      }
+    },
+    {
+      "id": "gui-simulation-bridge-include-space-view",
+      "kind": "temporary-production-exception",
+      "owner": "GUI",
+      "approved_by": "integration owner (story 13.1)",
+      "expires_on": "2027-06-30",
+      "removal_trigger": "G2 routes SpaceView source roles through the Interaction FrameView",
+      "rule": "forbidden-direct-include",
+      "match": {
+        "rule": "forbidden-direct-include",
+        "source": "src/space-view.cpp",
+        "destination": [
+          "src/simulation/roles.h"
+        ]
+      }
+    },
+    {
+      "id": "gui-simulation-bridge-ref-emission-cpp",
+      "kind": "temporary-production-exception",
+      "owner": "GUI",
+      "approved_by": "integration owner (story 13.1)",
+      "expires_on": "2027-06-30",
+      "removal_trigger": "G3 removes legacy emission.cpp Simulation geometry/roles/startup calls after G1/G2",
+      "rule": "forbidden-qualified-reference",
+      "match": {
+        "rule": "forbidden-qualified-reference",
+        "source": "src/emission.cpp",
+        "symbol": [
+          "chaos::simulation::Frame",
+          "chaos::simulation::ShellRole",
+          "chaos::simulation::StartupParseResult",
+          "chaos::simulation::parseStartup",
+          "chaos::simulation::shellRole",
+          "chaos::simulation::simulationGeometry"
+        ]
+      }
+    },
+    {
+      "id": "gui-simulation-bridge-ref-emission-h",
+      "kind": "temporary-production-exception",
+      "owner": "GUI",
+      "approved_by": "integration owner (story 13.1)",
+      "expires_on": "2027-06-30",
+      "removal_trigger": "G3 removes legacy emission.h Simulation aliases and helpers after G1/G2",
+      "rule": "forbidden-qualified-reference",
+      "match": {
+        "rule": "forbidden-qualified-reference",
+        "source": "src/emission.h",
+        "symbol": [
+          "chaos::simulation::Frame",
+          "chaos::simulation::FrameHandling",
+          "chaos::simulation::FrameSchedule",
+          "chaos::simulation::RunPhase",
+          "chaos::simulation::SimulationGeometry",
+          "chaos::simulation::WaveGeometry",
+          "chaos::simulation::finalFrame",
+          "chaos::simulation::framesPerSecond"
+        ]
+      }
+    },
+    {
+      "id": "gui-simulation-bridge-ref-main",
+      "kind": "temporary-production-exception",
+      "owner": "GUI",
+      "approved_by": "integration owner (story 13.1)",
+      "expires_on": "2027-06-30",
+      "removal_trigger": "G1 moves startup decoding to Session::open through the Interaction facade",
+      "rule": "forbidden-qualified-reference",
+      "match": {
+        "rule": "forbidden-qualified-reference",
+        "source": "src/main.cpp",
+        "symbol": [
+          "chaos::simulation::parseStartup"
+        ]
+      }
+    },
+    {
+      "id": "gui-simulation-bridge-ref-run-controls",
+      "kind": "temporary-production-exception",
+      "owner": "GUI",
+      "approved_by": "integration owner (story 13.1)",
+      "expires_on": "2027-06-30",
+      "removal_trigger": "G1/G2 replace run-controls RunPhase declaration with the Interaction facade value",
+      "rule": "forbidden-qualified-reference",
+      "match": {
+        "rule": "forbidden-qualified-reference",
+        "source": "src/run-controls.h",
+        "symbol": [
+          "chaos::simulation::RunPhase"
+        ]
+      }
+    },
+    {
+      "id": "gui-simulation-bridge-forward-run-controls",
+      "kind": "temporary-production-exception",
+      "owner": "GUI",
+      "approved_by": "integration owner (story 13.1)",
+      "expires_on": "2027-06-30",
+      "removal_trigger": "G1/G2 replace run-controls RunPhase forward declaration with the Interaction facade value",
+      "rule": "forbidden-forward-declaration",
+      "match": {
+        "rule": "forbidden-forward-declaration",
+        "source": "src/run-controls.h",
+        "symbol": [
+          "RunPhase",
+          "namespace:chaos::simulation"
+        ]
+      }
+    },
+    {
+      "id": "gui-simulation-bridge-ref-space-view",
+      "kind": "temporary-production-exception",
+      "owner": "GUI",
+      "approved_by": "integration owner (story 13.1)",
+      "expires_on": "2027-06-30",
+      "removal_trigger": "G2 routes SpaceView source roles through the Interaction FrameView",
+      "rule": "forbidden-qualified-reference",
+      "match": {
+        "rule": "forbidden-qualified-reference",
+        "source": "src/space-view.cpp",
+        "symbol": [
+          "chaos::simulation::Frame",
+          "chaos::simulation::SourceRole",
+          "chaos::simulation::sourceRole"
+        ]
+      }
+    },
+    {
+      "id": "test-space-view-simulation-access",
+      "kind": "test-only-exception",
+      "owner": "GUI test owner",
+      "approved_by": "integration owner (story 13.1)",
+      "expires_on": "2027-06-30",
+      "removal_trigger": "G3 and final test optimization isolate geometryDesktopHelperForwardsCore, roleAdapterColorMapping and startupDecoderLegacyParity; preserve assertions in explicit test targets",
+      "rule": "forbidden-direct-include/forbidden-qualified-reference",
+      "match": {
+        "rule": [
+          "forbidden-direct-include",
+          "forbidden-qualified-reference"
+        ],
+        "source": "src/space-view-test.cpp",
+        "provider": "simulation"
+      }
+    },
+    {
+      "id": "test-space-view-interaction-camera-parity",
+      "kind": "test-only-exception",
+      "owner": "GUI and Interaction test owners",
+      "approved_by": "integration owner (story 13.1)",
+      "expires_on": "2027-06-30",
+      "removal_trigger": "G2 switches SpaceView to Interaction input/camera and final optimization isolates cameraEngineParity",
+      "rule": "forbidden-direct-include/forbidden-qualified-reference/forbidden-direct-link",
+      "match": {
+        "rule": [
+          "forbidden-direct-include",
+          "forbidden-qualified-reference"
+        ],
+        "source": "src/space-view-test.cpp",
+        "provider": "interaction"
+      }
+    },
+    {
+      "id": "test-space-view-interaction-link",
+      "kind": "test-only-exception",
+      "owner": "GUI and Interaction test owners",
+      "approved_by": "integration owner (story 13.1)",
+      "expires_on": "2027-06-30",
+      "removal_trigger": "G2 switches desktop wiring to Interaction and final optimization isolates cameraEngineParity",
+      "rule": "forbidden-direct-link",
+      "match": {
+        "rule": "forbidden-direct-link",
+        "target": "space-view-test",
+        "destination": "chaos-interaction"
+      }
+    },
+    {
+      "id": "test-input-simulation-link",
+      "kind": "test-only-exception",
+      "owner": "Interaction test owner",
+      "approved_by": "integration owner (story 13.1)",
+      "expires_on": "2027-06-30",
+      "removal_trigger": "G3 review and final test optimization replace the direct Simulation link with isolated fixtures where possible",
+      "rule": "forbidden-direct-link",
+      "match": {
+        "rule": "forbidden-direct-link",
+        "target": "input-test",
+        "destination": "chaos-simulation"
+      }
+    },
+    {
+      "id": "test-input-simulation-access",
+      "kind": "test-only-exception",
+      "owner": "Interaction test owner",
+      "approved_by": "integration owner (story 13.1)",
+      "expires_on": "2027-06-30",
+      "removal_trigger": "G3 review and final test optimization move input-test phase isolation off direct Simulation headers and the shared fixture include",
+      "rule": "forbidden-direct-include/forbidden-qualified-reference",
+      "match": {
+        "rule": [
+          "forbidden-direct-include",
+          "forbidden-qualified-reference"
+        ],
+        "source": "tests/interaction/input-test.cpp",
+        "provider": "simulation"
+      }
+    },
+    {
+      "id": "test-session-simulation-fixtures",
+      "kind": "test-only-exception",
+      "owner": "Interaction test owner",
+      "approved_by": "integration owner (story 13.1)",
+      "expires_on": "2027-06-30",
+      "removal_trigger": "P3 facade public values and G3/final optimization review of session-test shared fixture and value use",
+      "rule": "forbidden-direct-include/forbidden-qualified-reference",
+      "match": {
+        "rule": [
+          "forbidden-direct-include",
+          "forbidden-qualified-reference"
+        ],
+        "source": "tests/interaction/session-test.cpp",
+        "provider": "simulation"
+      }
+    }
+  ]
+}

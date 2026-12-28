@@ -1,0 +1,114 @@
+---
+title: "Architecture guard policy and violation inventory"
+owner: integration
+status: active
+model: "DeepSeek V4.1 Flash 1214 (opencode-go/deepseek-v4.1-flash)"
+---
+
+# Architecture guard policy and violation inventory
+
+The integration owner controls `tests/architecture/allowlist.json`. It is the
+single version-controlled policy for module source paths, production and test
+targets, direct production edges, approved exports, required test suites and
+temporary exceptions. The checker reports `rule`, `target`, `source`,
+`destination` and detail for every failure.
+
+## Tracked invocations
+
+- Local worktree: `tests/architecture/run-local-verification.sh <scope.json>`
+  runs the live graph/header guards with exceptions, all checker fixtures, and
+  the git scope comparison for the trusted task scope.
+- Integration candidate:
+  `tests/architecture/run-integration-check.sh <scope.json>` runs the local
+  verification and the complete isolation matrix.
+- Isolation matrix: `tests/architecture/run-isolation-matrix.sh` stages each
+  module row with only its declared dependency closure, checks product-only
+  builds with `BUILD_TESTING=OFF`, and runs its registered suites with testing
+  on. Planned rows activate when T1/T2 tools and the L1 leaf land.
+- CTest fixture suite: `chaos-architecture-guards` runs
+  `tests/architecture/test_guards.py` in every Qt-free and desktop build.
+
+## Current violation inventory (P1 baseline `69d0ffcef355d585fede8fb15e40b37c601aed2c`)
+
+Every item below is a current violation or named test-only access with an
+owner and a removal/review trigger. Production exceptions live in the allowlist
+and are rejected when unapproved, expired or unused. P1 does not broaden
+permissions and does not switch the live desktop writer.
+
+### Existing production bridges
+
+| Exception / item | Current violation | Owner | Assigned correction and removal trigger |
+| --- | --- | --- | --- |
+| `simulation-broad-src-export` | `chaos-simulation` exports `src/` as a PUBLIC include root, exposing all module headers. | Simulation | P2 replaces the broad export with `src/simulation/include` and `src/simulation/values/include`; expires 2027-06-30. |
+| `interaction-broad-src-export` | `chaos-interaction` exports `src/` as a PUBLIC include root, exposing all module headers. | Interaction | P3 replaces the broad export with `src/interaction/include` and approved value re-exports; expires 2027-06-30. |
+| `gui-simulation-bridge-link` | `space-view` PUBLIC-links `chaos-simulation`. | GUI | G3 removes the direct Simulation link after G1/G2 route state/presentation through Interaction; expires 2027-06-30. |
+| `gui-simulation-bridge-include-emission-h` | `src/emission.h` includes Simulation geometry, schedule, snapshot and startup headers. | GUI | G3 retires the legacy emission adapter after G1/G2; expires 2027-06-30. |
+| `gui-simulation-bridge-ref-emission-h` | `src/emission.h` aliases/uses Simulation frame, schedule and value symbols. | GUI | G3 retires the legacy emission aliases; expires 2027-06-30. |
+| `gui-simulation-bridge-include-emission-cpp` | `src/emission.cpp` includes `simulation/roles.h`. | GUI | G3 retires the legacy emission role adapter; expires 2027-06-30. |
+| `gui-simulation-bridge-ref-emission-cpp` | `src/emission.cpp` calls Simulation geometry, roles and startup helpers. | GUI | G3 retires the legacy emission helpers after G1/G2; expires 2027-06-30. |
+| `gui-simulation-bridge-include-main` | `src/main.cpp` includes `simulation/startup.h`. | GUI | G1 moves app/probe startup to `Session::open` through the Interaction facade; expires 2027-06-30. |
+| `gui-simulation-bridge-ref-main` | `src/main.cpp` calls `chaos::simulation::parseStartup`. | GUI | G1 moves startup decoding to the Interaction facade; expires 2027-06-30. |
+| `gui-simulation-bridge-include-space-view` | `src/space-view.cpp` includes `simulation/roles.h`. | GUI | G2 routes source roles through the Interaction `FrameView`; expires 2027-06-30. |
+| `gui-simulation-bridge-ref-space-view` | `src/space-view.cpp` calls Simulation source role helpers. | GUI | G2 routes source roles through the Interaction `FrameView`; expires 2027-06-30. |
+| `gui-simulation-bridge-ref-run-controls` | `src/run-controls.h` names `chaos::simulation::RunPhase`. | GUI | G1/G2 replace the declaration with the Interaction facade value; expires 2027-06-30. |
+| `gui-simulation-bridge-forward-run-controls` | `src/run-controls.h` forward-declares `RunPhase` in `namespace chaos::simulation`. | GUI | G1/G2 replace the forward declaration with the Interaction facade value; expires 2027-06-30. |
+
+### Existing interface leak observed by P1 (assigned to P3)
+
+`src/interaction/session.h` currently includes `simulation/snapshot.h` and
+`simulation/startup.h`, so the exported Interaction header transitively exposes
+the operational `classify` and `parseStartup` declarations. Owner:
+Interaction. Assigned correction: P3 publishes a façade under
+`src/interaction/include/chaos/interaction/` that re-exports only approved
+value types and hides operations/internal headers. P1 records this violation;
+the public/value header closure checks reject the same pattern once public
+headers exist, and the dedicated negative fixtures prove the closure guard.
+
+### Named test-only exceptions
+
+| Exception | Named consumer / operation | Owner | Removal or review trigger |
+| --- | --- | --- | --- |
+| `test-space-view-simulation-access` | `src/space-view-test.cpp` legacy Simulation imports/references including `geometryDesktopHelperForwardsCore`, `roleAdapterColorMapping`, `startupDecoderLegacyParity`. | GUI test owner | G3 and final test optimization isolate those cases in explicit test support while preserving assertions; expires 2027-06-30. |
+| `test-space-view-interaction-camera-parity` | `src/space-view-test.cpp` imports/references Interaction camera/input values for `cameraEngineParity` and live input parity. | GUI and Interaction test owners | G2 switches SpaceView to Interaction input/camera and optimization isolates `cameraEngineParity`; expires 2027-06-30. |
+| `test-space-view-interaction-link` | `space-view-test` directly links `chaos-interaction`. | GUI and Interaction test owners | G2 desktop wiring moves to Interaction; review at G3/optimization; expires 2027-06-30. |
+| `test-input-simulation-link` | `input-test` directly links `chaos-simulation` for phase isolation checks. | Interaction test owner | G3 review and final test optimization replace direct use where possible; expires 2027-06-30. |
+| `test-input-simulation-access` | `tests/interaction/input-test.cpp` includes Simulation headers/shared fixture and references Simulation types/operations for phase isolation. | Interaction test owner | G3 review and final test optimization; expires 2027-06-30. |
+| `test-session-simulation-fixtures` | `tests/interaction/session-test.cpp` includes the shared Simulation fixture header and names Simulation value types for replay assertions. | Interaction test owner | P3 facade public values and G3/final optimization review; expires 2027-06-30. |
+
+The shared `tests/simulation/fixtures.h` remains test-only, outside production
+include paths, and is owned by the Simulation test owner; changes to it are
+assigned to that owner.
+
+## Verification record
+
+- Baseline: `69d0ffcef355d585fede8fb15e40b37c601aed2c`.
+- Local worktree run (2026-12-28, candidate `69d0ffc` + P1 working tree):
+  `tests/architecture/run-local-verification.sh tests/architecture/scopes/13-1-guard-architecture-and-task-scope.json`
+  passed: live graph/header guards with approved exceptions, 49/49 positive
+  and negative fixtures, and the scope check. `LOCAL VERIFICATION PASSED`.
+- Integration candidate run (2026-12-28, same candidate content):
+  `tests/architecture/run-integration-check.sh tests/architecture/scopes/13-1-guard-architecture-and-task-scope.json`
+  passed: local verification plus isolation matrix rows `simulation-qt-free`
+  (product-only build clean, 6 suites), `interaction-qt-free` (product-only
+  build clean, 3 suites) and `gui-without-tools` (product-only build clean,
+  2 suites); planned rows `tools-qt-free` and `source-interaction-qt-free`
+  report `SKIP` until T1/L1 land. `INTEGRATION CHECK PASSED`.
+- Qt-free core gate (2026-12-28): configure with `-DCHAOS_BUILD_GUI=OFF
+  -DBUILD_TESTING=ON -DCMAKE_DISABLE_FIND_PACKAGE_Qt6=ON`, build and
+  `ctest --test-dir build/chaos-core --output-on-failure --no-tests=error`
+  passed 10/10 suites, including `chaos-architecture-guards`.
+- Desktop registration gate (2026-12-28): `./src/compile.sh`,
+  `cmake --build build/space-view --parallel 3`, `ctest -N` listed 12 suites
+  including `chaos-architecture-guards`, and
+  `ctest --test-dir build/space-view -R '^chaos-architecture-guards$' --output-on-failure`
+  passed 1/1. The full desktop Qt suites also passed in the isolated GUI row
+  above.
+- Review-patch verification (2026-12-28): after applying the thorough-review patches, `run-local-verification.sh`, the Qt-free `chaos-architecture-guards` CTest run, and `run-integration-check.sh` were rerun; the fixture roster is now 49/49 (including data-only value-closure, exception mismatch, pure Qt include, macro/comment/alias, trusted-scope and isolation-matrix fixtures) and all commands passed.
+- Failure gate check (2026-12-28): both parallel start entries retain their P4
+  proof gate in their ticket records: T1 (`epic-t1-headless` story 1) keeps
+  `unknown = P4 integrated shared-prerequisite proof must be recorded before T1 starts.`
+  and G1 (`epic-g1-session-switch` story 1) keeps
+  `unknown = P4 integrated shared-prerequisite proof must be recorded before G1 starts.`
+  A failed required guard/fixture or an unapproved, expired or unused exception
+  exits non-zero from local/integration verification and keeps both starts
+  blocked.
