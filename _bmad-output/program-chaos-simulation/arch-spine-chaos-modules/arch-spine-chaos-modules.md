@@ -1,14 +1,15 @@
 ---
-title: "Chaos: four-module architecture"
+title: "Chaos: five-module architecture"
 template: arch-spine
 label: "Architecture Spine"
-version: 1.0.0
+version: 2.0.0
 category: delivery
 status: final
 created: "2026-12-27"
 updated: "2026-12-28"
 model: "GPT-6.3 Astra (openai/gpt-6.3-astra)"
 baseline: "3cd9473"
+inspected_revision: "9bd9fac"
 sources:
   - AGENTS.md
   - REVIEW.md
@@ -16,7 +17,12 @@ sources:
   - CMakeLists.txt
   - src/
   - tests/simulation/
-  - _bmad-output/program-chaos-simulation/tickets/initiative-tools/tickets/epic-t3-presets/epic-t3-presets.md
+  - tests/interaction/
+  - tests/tools/
+  - bmad-maintenance.md
+  - _bmad-output/program-chaos-simulation/tickets/initiative-interaction-engine/
+  - _bmad-output/program-chaos-simulation/tickets/initiative-tools/
+  - _bmad-output/program-chaos-simulation/tickets/initiative-gui/
   - _bmad-output/brief-chaos-simulation/brief-chaos-simulation.md
   - _bmad-output/program-chaos-simulation/program-chaos-simulation.md
   - _bmad-output/program-chaos-simulation/tickets/tickets.toml
@@ -30,23 +36,24 @@ sources:
   - _bmad-output/program-chaos-simulation/tickets/initiative-chaos-simulation/deferred-work.md
 ---
 
-# Chaos: four-module architecture
+# Chaos: five-module architecture
 
-**Decision:** keep one C++17 codebase. The desktop and the headless runner each drive the same simulation through a typed API. The GUI receives one consistent view of the current frame through the interaction engine. Only the GUI needs Qt.
+**Owner decision · 2026-12-28:** adopt the [five-module graph](#design-paradigm-and-boundaries) and [controlled value sharing (option B)](#public-and-internal-headers). Keep one C++17 codebase. Only GUI uses Qt. Interaction drives the live session. GUI and CLI use the same Tools library for isolated experiments. Simulation alone commits run state. Source Interaction calculates results for Simulation.
 
-**Status · 2026-12-28:** S0–S4 are done and verified. The Qt-free [simulation core](../../../src/simulation/) is extracted. At `f4e6871`, [S4 verification](../tickets/initiative-chaos-simulation/tickets/epic-s4-simulation/tickets/story-run-deterministic-state-and-retain-snapshots-result.md#verification-performed) passed 6/6 core and 8/8 desktop-build tests. The [owner accepted S4](../tickets/initiative-chaos-simulation/tickets/epic-s4-simulation/epic-s4-simulation.md#notes). The [migration plan](../migration-plan-chaos-modules/migration-plan-chaos-modules.md#initiative-order) tracks the remaining switches and their gates.
+**Implementation at `9bd9fac`:** S0–S4 and I1–I2 are complete. [S4 verification](../tickets/initiative-chaos-simulation/tickets/epic-s4-simulation/tickets/story-run-deterministic-state-and-retain-snapshots-result.md#verification-performed) at `f4e6871` passed 6/6 Qt-free and 8/8 desktop-build suites. [I2 verification](../tickets/initiative-interaction-engine/tickets/epic-i2-session/tickets/story-drive-a-coherent-session-with-virtual-time-result.md#verification) at `19ffa4c` passed 9/9 and 11/11. The [program](../program-chaos-simulation.md#notes) records owner acceptance and clearance of G1's I2 prerequisite. T1–T3, G1–G3 and the fifth module remain unimplemented. Use the [migration plan](../migration-plan-chaos-modules/migration-plan-chaos-modules.md#initiative-order) for the new entry gates.
 
 ## Table of Contents
 
 - [Context and inherited invariants](#context-and-inherited-invariants) · evidence and scope
 - [Coupling radar](#coupling-radar) · baseline and remaining dependencies
 - [Design paradigm and boundaries](#design-paradigm-and-boundaries) · dependency graph and owners
-- [Invariants and decisions](#invariants-and-decisions) · decisions AD-12 through AD-18
+- [AI and probabilistic boundaries](#ai-and-probabilistic-boundaries) · development authority and verification
+- [Invariants and decisions](#invariants-and-decisions) · decisions AD-12 through AD-23
 - [Consistency conventions](#consistency-conventions) · units, errors and compatibility
 - [Stack](#stack) · inherited toolchain
-- [Structural seed and operations](#structural-seed-and-operations) · CMake, deployment and [test suites](#test-suites-by-responsibility)
-- [Contract index](#contract-index) · [simulation](#simulation-api-and-time), [snapshot](#snapshot-and-emission), [interaction and GUI](#interaction-and-gui-api), [config](#startup-configuration), [tools](#presets-parameter-database-and-test-engine)
-- [Capability map](#capability-map) · seven baseline epics, one continuing initiative and three new siblings
+- [Structural seed and operations](#structural-seed-and-operations) · [headers](#public-and-internal-headers), [checks](#automated-boundary-checks), [parallel development](#parallel-development-and-write-protection), [test suites](#test-suites-by-responsibility)
+- [Contract index](#contract-index) · [simulation](#simulation-api-and-time), [source interaction](#source-interaction-contract), [snapshot](#snapshot-and-emission), [interaction and GUI](#interaction-and-gui-api), [config](#startup-configuration), [tools](#presets-parameter-database-and-test-engine)
+- [Capability map](#capability-map) · historical behavior and future ownership
 - [Explicitly deferred decisions](#explicitly-deferred-decisions) · scope limits
 - [Open questions](#open-questions) · decisions needed later
 
@@ -56,7 +63,7 @@ The [brief](../../brief-chaos-simulation/brief-chaos-simulation.md#scope) descri
 
 Use the [glossary](../tickets/initiative-chaos-simulation/glossary.md): the **jelenpont** (current point) and **forrás** (source) are one entity. A **léthullám** (existence wave) has a geometric shell. An emission impulse spans one simulation time unit. The [foundation decisions](../tickets/initiative-chaos-simulation/arch-epic-source-preview/arch-epic-source-preview.md#invariants-and-decisions) AD-1 through AD-11 explain the delivered behavior. This spine preserves those observations and changes the future code owners, particularly the clock, view state and config readers.
 
-**Scope change for future work.** The existing initiative continues as the simulation module owner. Three new sibling initiatives take over interaction, GUI and tools, revising the [earlier grouping](../program-chaos-simulation.md#notes) for the next round. The seven foundation epics remain historical. The term *interaction engine* here covers user input and camera/run commands. The [parked interaction research](../tickets/initiative-chaos-simulation/initiative-chaos-simulation.md#capabilities) still needs its own scientific decisions. No law for interactions between points follows from this design.
+**Scope.** Keep AD-1–11 and the seven foundation epics as the behavioral record. In particular, preserve the clock and state observations in AD-3–4 as ownership moves to Simulation and Interaction. Preserve the single-source reference case, startup, camera and popup behavior through the migration. The [parked research](../tickets/initiative-chaos-simulation/initiative-chaos-simulation.md#capabilities) concerns physical interactions between sources. User input belongs to Interaction, including clicks on the source. The architecture reserves a separate owner for research without choosing a law.
 
 ## Coupling radar
 
@@ -68,43 +75,57 @@ Use the [glossary](../tickets/initiative-chaos-simulation/glossary.md): the **je
 | [RunControls](../../../src/run-controls.cpp) calls the clock; popups call view setters; the clock writes the view and listens for `framePainted`. | Two writers or an extra timer changes pause and Slowdown. | Route semantic inputs through one session; retain the Qt timer and paint acknowledgement at the edge. |
 | [Startup](../../../src/main.cpp) also builds `chaos-session-probe`; [QTest](../../../src/space-view-test.cpp) sets synthetic frames, samples pixels and observes real timers. | Treating test helpers as a public write API defeats ownership. | Keep test adapters during migration and separate headless scenarios from widget checks. |
 
-**Desktop at S4 (AD-12–14, AD-16):** [App and probe](../../../src/main.cpp) each read startup settings once and construct one Qt `EmissionClock`. It remains the sole live run owner until G1. The [desktop `FrameSchedule`](../../../src/emission.h) [delegates cadence](../../../src/emission.cpp) to the core. Neither executable creates a live `Simulation`. The probe still needs `QApplication` and a view, even offscreen. [SpaceView](../../../src/space-view.cpp) handles gestures and camera motion until G2. G3 removes the temporary [space-view → chaos-simulation link](../../../CMakeLists.txt).
+**Desktop after I2:** [App and probe](../../../src/main.cpp) each read startup settings once and construct one Qt `EmissionClock`. It remains the sole live run owner until G1. The [desktop `FrameSchedule`](../../../src/emission.h) [delegates cadence](../../../src/emission.cpp) to the core. Neither executable creates a live `Simulation`. The probe still needs `QApplication` and a view, even offscreen. [SpaceView](../../../src/space-view.cpp) handles gestures and camera motion until G2. G3 removes the temporary [space-view → chaos-simulation link](../../../src/gui/CMakeLists.txt).
+
+| At `9bd9fac` | Impact and required follow-up |
+|---|---|
+| [Simulation](../../../src/simulation/CMakeLists.txt) and [Interaction](../../../src/interaction/CMakeLists.txt) both export the entire `src/` directory. | Any consumer can find unrelated headers. Restrict include roots and test resolved paths before parallel T1/G1 work. |
+| [Session](../../../src/interaction/session.h) hides the live instance behind `Impl`, but `snapshot.h` and `startup.h` expose operations alongside values. | Preserve I2 behavior; split declarations before giving GUI access to the façade. Also check forward declarations such as [RunPhase](../../../src/run-controls.h). |
+| [Tools](../../../src/tools/CMakeLists.txt) and [its tests](../../../tests/tools/CMakeLists.txt) have placeholders. Only the desktop test links Interaction in the GUI branch. | T1 must deliver a library boundary. G1 must wire the actual app and probe. Graph permission alone adds no runtime behavior. |
+| The current [advance and snapshot implementation](../../../src/simulation/simulation.cpp) can jump to a frame and derive geometry from the current inputs. | Preserve this reference path. Revisit intermediate steps and history before introducing a model that depends on previous states. |
 
 ## Design paradigm and boundaries
 
-Target graph after G3. Arrows mean “depends on”. A return value travels back to the caller without a reverse dependency.
+Arrows list **all permitted direct production dependencies between Chaos components**. The graph is acyclic. Every unlisted edge is forbidden. An enabled feature uses only the edges it needs. Data returned to a caller does not create a reverse dependency.
 
 ```mermaid
-flowchart RL
-    G["GUI · space-view / chaos"] --> I["Interaction · chaos-interaction"]
-    I --> S["Simulation · chaos-simulation"]
-    T["Tools · chaos-tools / chaos-headless"] --> S
-    G --> Q["Qt 6 Widgets"]
+flowchart TD
+    G["GUI"] --> I["Interaction"]
+    G --> T["Tools"]
+    C["CLI"] --> T
+    I --> S["Simulation"]
+    T --> S
+    S --> SI["Source Interaction"]
 ```
 
 | Module | Owns | Excludes |
 |---|---|---|
-| Simulation | One run's phase, logical frame, AV, global N, alternation, emission, geometry, pure cadence and classification, typed config rules | Qt types including `qint64`, file paths, elapsed-clock reads, camera, RGB, widgets, persistence |
-| Interaction engine | One desktop `Session` containing the simulation; gesture arbitration, camera orientation and zoom, input → command mapping, orchestration of scheduling and repaint requests | Qt events, matrices, drawing, popup layout, alternate simulation state, tool storage |
-| GUI | App entry point, startup file I/O, Qt event conversion, hit testing, controls, popup lifecycle, palette selection and [color pairs](../../../src/colors.cpp), preview, projection, shading, timer and paint adapters | Direct simulation calls, physics formulas, mutable camera policy, a second clock or preset database |
-| Tools | Explicit scenarios, parameter catalogue and preset revisions, validation, deterministic runner, assertions, comparison, reports and CLI | GUI, Qt event loop, interaction engine, duplicate physics, automatic writes to desktop settings |
+| Simulation | Space, logical time, sources, waves, run phase, AV, global N, alternation, geometry, cadence, classification, domain validation, startup decoding and application of model results | Qt, wall-clock reads, camera, RGB, persistence |
+| Interaction | One desktop `Session`, gestures, semantic keyboard and run commands, camera, scheduling orchestration and repaint requests | Qt events, drawing, popup layout, alternate simulation state, tool storage |
+| Tools | Test engine, catalogue, immutable presets, experiment validation, execution, evaluation, comparison and reports | GUI, Qt, Interaction, live session access, duplicate physics, implicit desktop settings |
+| GUI | App, startup I/O, Qt events, hit testing, controls, focus, popups, [palette](../../../src/colors.cpp), preview, projection, shading, timer and paint adapters; later parameter editing, experiments and results through Tools | Direct Simulation or Source Interaction API access, physics, camera policy, a second clock or database access |
+| Source Interaction | Scientific calculations on supplied values; replaceable model implementations when specified | Dependencies on other Chaos modules, Qt, run state, time advancement, persistence and presentation |
 
-From G1, the app constructs one session per view. From T1, a tool case constructs its own simulation. Both call synchronously on their owner thread. There is no global simulation, worker thread, event bus or shared mutable object between processes. The [development model assignments](../migration-plan-chaos-modules/migration-plan-chaos-modules.md#communication-and-decommission) apply only to engineering work.
+The CLI is a thin executable inside Tools. Its only direct Chaos dependency is the Tools library. From G1 the app constructs one session per view. From T1 each experiment constructs a fresh simulation. Calls are synchronous on their owning thread. No global simulation, event bus or shared mutable run object is required. The [development model assignments](../migration-plan-chaos-modules/migration-plan-chaos-modules.md#communication-and-decommission) apply only to engineering work.
+
+## AI and probabilistic boundaries
+
+Agents work on repository changes only. The runtime has no AI dependency. An agent may propose an API change or supply test evidence. Deterministic checks enforce the graph and scope, and the designated owner approves exceptions. A successful automated run cannot replace a required human native GUI check or authorize a scientific law. Keep implementation, verification and integration authority separate as described in [parallel development](#parallel-development-and-write-protection).
 
 ## Invariants and decisions
 
 ### AD-12 — Enforce the dependency graph [ADOPTED]
 
-- **Binds:** All four modules; all five invariants.
+- **Binds:** All five modules and the CLI; INV-1–5. Amended 2026-12-28.
 - **Prevents:** Hidden Qt dependencies and a desktop requirement for automated research.
-- **Rule:** Only interaction and tools may call the simulation API in production. GUI consumes the interaction façade. Expose read-only values through that façade. Test the pure targets with Qt discovery disabled.
+- **Rule:** Enforce the [direct dependency graph](#design-paradigm-and-boundaries) on includes, declarations, calls and build targets. Only Interaction and Tools may call Simulation. Only Simulation may call Source Interaction. GUI consumes Interaction and optionally Tools. CLI consumes Tools. Only GUI may require Qt.
 
 ### AD-13 — One simulation writer
 
-- **Binds:** Simulation, interaction, tools; motion, delay and held endpoint (INV-2–4).
+- **Binds:** Simulation, Interaction, Tools and Source Interaction; motion, delay and held endpoint (INV-2–4).
 - **Prevents:** Diverging phase/frame pairs and different answers in the desktop and CLI.
-- **Rule:** Only `Simulation` commits run state. Publish a complete owned snapshot after a change. AV and N edits regenerate all waves at the same frame. Consumers may retain old snapshots.
-- **Why:** The largest supported scene has 100 emitted shells. Owned values keep lifetime simple at that size.
+- **Rule:** Only `Simulation` commits state for its run, including any accepted model result. Publish a complete owned snapshot after a change. In the reference model, AV and N edits regenerate all waves at the same frame. Consumers may retain old snapshots.
+- **Why:** The single-source reference scene has at most 100 emitted shells. Owned values keep lifetime simple at that size.
 
 ### AD-14 — Separate time from wakeups
 
@@ -122,28 +143,59 @@ From G1, the app constructs one session per view. From T1, a tool case construct
 
 - **Binds:** GUI and interaction; view, held endpoint and camera control (INV-1, INV-4–5).
 - **Prevents:** A popup press turning into orbit, a camera move advancing time or a second set of run transitions.
-- **Rule:** Qt resolves the physical target and consumes overlay events. Interaction resolves gestures and run intents, owns the camera and forwards domain commands. GUI presents the returned state and effects.
+- **Rule:** Qt resolves the physical target and consumes overlay events. GUI handles widget focus, text editing, Tab and popup dismissal. Interaction resolves gestures and semantic keyboard actions for simulation or camera control, owns the camera and forwards domain commands. GUI presents the returned state and effects. I2 supports pointer, wheel and semantic commands; this rule adds no shortcut.
 
 ### AD-17 — Keep startup and experiments separate
 
 - **Binds:** All modules; repeatable inputs for motion, delay and run length (INV-2–4).
 - **Prevents:** A broken preset silently changing an experiment or AV leaking into the next app launch.
-- **Rule:** Simulation owns reusable parsing and domain validation. Startup recovers independently by setting. Tools strictly validate explicit, versioned experiments before running. Only tools write their own records.
+- **Rule:** Simulation owns startup decoding and domain validation. Startup recovers independently by setting. Tools strictly validates explicit, versioned experiments before running. Only Tools writes experiment records. GUI uses the same Tools operations as the CLI. Reading a preset never changes startup settings or a live run.
 
 ### AD-18 — Give each behavior one primary test owner [ADOPTED]
 
-- **Binds:** All four modules and all five invariants. User decision, 2026-12-27; no product behavior changes.
+- **Binds:** All five modules and INV-1–5. Extends the 2026-12-27 test ownership decision.
 - **Prevents:** Repeating the same assertion across layers while missing integration faults.
 - **Rule:** Assign primary coverage to the module that owns the behavior. Derive expectations independently of the implementation under test. Retain overlap only when each check detects a distinct fault, such as a wrong shell role versus painting the right role in the wrong color. Set no test-count or layer-share quotas.
+
+### AD-19 — Share approved values through façades [ADOPTED]
+
+- **Binds:** All modules, especially the I2 `FrameView` and startup result; INV-1–5. Owner selected option B on 2026-12-28.
+- **Prevents:** Leaking callable APIs through value headers or duplicating every observation solely to cross a boundary.
+- **Rule:** Only an approved public façade may re-export a named set of owned data types. Keep declarations of operations, writers and internal types out of their include closure. Consumers include the façade and treat received observations as read-only. Follow the [header contract](#public-and-internal-headers).
+- **Why:** The single value definition preserves I2 and avoids conversion drift. Changes to a shared value require downstream review even when no function signature changes.
+
+### AD-20 — Keep model calculations independent
+
+- **Binds:** Simulation and Source Interaction; INV-2–4.
+- **Prevents:** A reverse dependency, a hidden second writer or a research assumption changing a reference run.
+- **Rule:** Simulation adapts its state to the model's read-only input values. Source Interaction returns a result. Simulation validates the result before committing any change. The [no-interaction path](#source-interaction-contract) must preserve the reference behavior.
+
+### AD-21 — Use one experiment API
+
+- **Binds:** GUI, CLI, Tools, Interaction and Simulation; INV-2–5.
+- **Prevents:** Diverging GUI and CLI results or a batch modifying the desktop session.
+- **Rule:** Both adapters call the [typed Tools API](#presets-parameter-database-and-test-engine). A case owns a fresh simulation. Only an explicit user action can request a supported live change through `Session`. Tools never receives the live instance.
+
+### AD-22 — Verify the graph automatically
+
+- **Binds:** All production and test targets; INV-1–5.
+- **Prevents:** Undeclared dependencies hidden by broad include roots, relative paths or static linking.
+- **Rule:** Run [boundary checks](#automated-boundary-checks) on each change and again on the integrated revision. Fail on forbidden access, cycles, missing required tests or a negative fixture that unexpectedly passes.
+
+### AD-23 — Assign one writer per change
+
+- **Binds:** All worktrees, shared infrastructure and public contracts; INV-1–5.
+- **Prevents:** Concurrent changes to the same API, accidental cross-module edits and a worker approving its own exception.
+- **Rule:** Declare the owner and allowed paths before a story starts. Require approval for shared paths and contract changes. Check the actual change against the authorized scope before commit and integration. Apply the [parallel development rules](#parallel-development-and-write-protection).
 
 ## Consistency conventions
 
 | Concern | Contract |
 |---|---|
 | Names and units | English kebab-case files/targets; C++ value types in module namespaces. `Frame` is a signed 64-bit integer; `t` uses simulation units, active elapsed uses `std::chrono::nanoseconds`. AV is dimensionless. World quantities use `double`. |
-| Mutation | Serialize commands in receipt order. Return `Applied`, `Unchanged` or `Rejected(reason)` synchronously. Invalid inputs leave state and schedule untouched. Only an explicit advance, an accepted Step or a due scheduled wake can move time forward. |
+| Mutation | Serialize commands in receipt order. Return `Applied`, `Unchanged` or `Rejected(reason)` synchronously. Invalid commands leave state and schedule untouched. Only the driver or a due wake can request `advance`. **Step** remains a separate proposal. |
 | Diagnostics | Use stable reason codes with field or command location, e.g. `invalid-av`, `wrong-phase`, `duplicate-key`. The GUI supplies user-facing text. The CLI keeps diagnostics separate from machine output. |
-| Evolution | Public C++ source contracts ship together. Change producer, adapters and contract tests together. Version durable preset/scenario/report formats separately; reject unsupported versions explicitly. |
+| Evolution | Public C++ source contracts ship together. Record affected consumers, compatibility, tests and rollback before changing a contract. Version durable preset/scenario/report formats separately; reject unsupported versions explicitly. |
 | Identity | Start both counters at zero. Increment the session-local run number on `Start` and the state revision once per applied mutation, including a multi-frame advance. Unchanged and rejected commands preserve both counters. A frame number alone repeats across runs and same-frame edits. |
 
 ## Stack
@@ -159,14 +211,57 @@ From G1, the app constructs one session per view. From T1, a tool case construct
 
 | Source area and status | Target rule |
 |---|---|
-| `src/simulation/` · extracted | `chaos-simulation` static library, standard C++ headers only. Separate observable value headers from mutation and schedule APIs. |
-| `src/interaction/` · proposed | `chaos-interaction` static library links simulation privately. Its public API re-exports only the core value headers it needs. Keep `Simulation` behind the session implementation. |
-| `src/gui/` · proposed move | Keep `space-view` as the GUI library target, linked to interaction and Widgets. `chaos` and the test-only probe retain their entry point and config path. |
-| `src/tools/` · proposed | `chaos-tools` library links simulation; `chaos-headless` links tools. Tools build independently of `BUILD_TESTING`. |
+| `src/source-interaction/` · planned | `chaos-source-interaction` has no other Chaos dependency. Its only production consumer is Simulation. |
+| `src/simulation/` · S4 complete | `chaos-simulation` static library. Keep model integration private and separate observable value headers from commands, queries and schedule APIs. |
+| `src/interaction/` · I2 complete | `chaos-interaction` static library links Simulation privately. Keep `Simulation` behind `Session::Impl`. Export only approved values through the façade. |
+| `src/tools/` · CMake placeholder | `chaos-tools` privately uses Simulation and owns any SQLite/TOML dependencies. `chaos-headless` in `cli/` links only Tools. Both build independently of `BUILD_TESTING`. |
+| `src/gui/` · CMake exists, desktop sources still in `src/` | Keep `space-view` as the GUI library. Link Interaction and Widgets, plus Tools only for enabled experiment features. `chaos` and the test-only probe retain their entry point contract and config path. Move GUI files separately from behavior switches. |
 
 Keep the [desktop launcher](../../../src/run.sh), build directory, executable names and [startup file](../../../src/config.toml) stable. Scope Qt discovery, `qt_standard_project_setup`, automatic Qt generation and Qt Test to the GUI branch. Use ordinary CMake targets for the pure libraries and their tests. Check direct includes as well as link edges: a static library can still bring a transitive link dependency into the final binary.
 
-Operations are local. Bound one standard run to 600 advances of one frame, 601 frame positions and 100 live shells. Stream headless cases and reports; bound batch inputs before execution. Store experiment inputs separately from disposable outputs. No remote services, production telemetry or metered runtime dependencies are required. The [verification gates](../migration-plan-chaos-modules/migration-plan-chaos-modules.md#parity-and-verification-proof) cover both execution paths.
+Operations are local. The reference run covers 600 one-frame advances, 601 frame positions and at most 100 live shells. Stream headless cases and reports; bound batch inputs before execution. Store experiment inputs separately from disposable outputs. No remote services, production telemetry or metered runtime dependencies are required. The [verification gates](../migration-plan-chaos-modules/migration-plan-chaos-modules.md#parity-and-verification-proof) cover both execution paths.
+
+### Public and internal headers
+
+Use `src/<module>/include/chaos/<module>/` for approved public headers, `src/<module>/internal/` for private headers and implementation, and `tests/<module>/` for its suites. A module with no external API needs no public header. Export each required include root on its owning CMake target. Keep `internal/` private. Never export the repository root or all of `src/`.
+
+| Surface | Permitted contents and consumers |
+|---|---|
+| Simulation observation values | The I2 set is `Frame`, `RunPhase`, `SourcePhase`, `WaveGeometry`, `Snapshot`, `SourceRole`, `ShellRole`, `Classification`, `FrameHandling`, `SimulationConfig`, `DisplaySettings`, `StartupSettings` and `StartupDiagnostic`. Move their definitions intact to data-only headers. |
+| Simulation operations | `validate`, `Simulation`, commands, `classify`, `parseStartup`, `FrameSchedule` and future `parameterDefinitions()` are available only to approved direct consumers. Keep geometry and role helpers internal once the temporary desktop adapters retire. Move the current inline `classify` out of the data-only surface. |
+| Interaction façade | Expose `Session`, input values, results, effects, tokens and `FrameView`. Re-export just the listed Simulation values needed by this contract, using Interaction names where the GUI must name a type. Keep camera policy and gesture implementation behind the façade for production GUI code. |
+| GUI and CLI consumers | Include only their direct providers' approved headers. No direct Simulation include, forward declaration, namespace access or helper call, even when a value header is reachable transitively. GUI may read `view.snapshot` and `view.roles`. CLI receives Tools records. |
+| Tools and Source Interaction | Tools exposes typed experiment requests, results and diagnostics. Storage handles, parsers and runner internals stay private. Source Interaction defines its own model-facing values when required; it imports no Simulation types. |
+
+Give the value subset a separate public include root, for example `src/simulation/values/include/chaos/simulation/`. A header-only CMake target within Simulation can propagate this root through Interaction without exposing the operational include root. It belongs to Simulation. The direct-include check still applies to GUI even if the compiler can resolve a value header.
+
+`Snapshot` fields are currently writable in a local copy. The guarantee is ownership and absence of a path back to live state. Retaining or editing a copy cannot change the producer. Keep data-only headers free of callable domain logic, mutable aliases to live objects and implementation includes. Adding a re-export requires the same approval as a new API.
+
+### Automated boundary checks
+
+Maintain one version-controlled allowlist of module paths, targets, direct edges, exported headers and any temporary exceptions. Keep architecture checks and negative fixtures under `tests/architecture/`. The integration owner controls the policy. Evaluate the policy against the following evidence:
+
+1. **Configure:** check direct target links, exported usage requirements, source ownership and include roots. Reject cycles, unknown production targets, foreign implementation sources and Qt discovery, autogeneration or linkage for pure targets. Distinguish a static library's final transitive link closure from direct API permission.
+2. **Compile:** compile each public header as a consumer with only declared usage requirements. Check direct includes and compiler-resolved dependencies, including relative paths and symlinks. Check forbidden qualified references and forward declarations as well as includes. Reject internal headers in any public include closure and operational declarations in the shared value closure. A path check alone cannot detect `classify` exposed by `snapshot.h`.
+3. **Prove isolation:** build each target and run its own tests with only its declared dependency closure. Include GUI with Tools disabled, Tools with Qt and Interaction absent, GUI with Tools enabled when supported, and the four Qt-free modules with Qt discovery disabled. Require the expected suite names. Keep `BUILD_TESTING` independent of product targets.
+4. **Test the checker:** require rejection for a forbidden link, a cycle, a GUI import of a Simulation value header, a transitive operation leak, a relative include of another module's internal header, a reverse model dependency and Qt in a pure target. A legal `FrameView` reader must compile. Report the offending target, source, resolved destination and rule.
+
+**Temporary desktop exception.** Freeze the GUI-owned bridge at `9bd9fac`: [main.cpp](../../../src/main.cpp) startup decoding, [emission.h](../../../src/emission.h) and [emission.cpp](../../../src/emission.cpp) adapters, [space-view.cpp](../../../src/space-view.cpp) source roles, [run-controls.h](../../../src/run-controls.h) phase declaration and the [GUI target link](../../../src/gui/CMakeLists.txt). Allow mechanical header relocation under review. Reduce this list at each switch and require zero production exceptions at G3. No new direct GUI operation or Simulation writer is permitted.
+
+Test-only exceptions name specific fixtures and consumers; they grant no production access. For example, [the Qt parity suite](../../../src/space-view-test.cpp) currently checks Simulation helpers and I1 policies. Preserve the assertions in explicit test targets when the production bridge disappears. Keep the independent [S4 fixtures](../../../tests/simulation/fixtures.h) outside production include paths.
+
+### Parallel development and write protection
+
+Use one feature branch, worktree and private build directory per active stream. Each module owner writes its own `src/<module>/`, `tests/<module>/` and local CMake files. GUI owns the legacy desktop sources and Qt suite until moved. The integration owner serializes root CMake edits, boundary policy, shared verification scripts and common documentation. Assign shared fixture changes to their owner. Reserve `DISPLAY=:0` for one native check at a time across worktrees.
+
+| Control | Enforcement and limitation |
+|---|---|
+| Story scope | Compare the task's recorded base with committed, staged, unstaged and new paths, including both sides of renames and deletions. Permit only declared sources, tests and specific story evidence. Reject unauthorized edits before commit and again on the merge candidate. Read scope from the trusted base or approved task record. |
+| API changes | The provider proposes the change and lists affected consumers, semantics, compatibility, tests and rollback. Obtain provider and affected consumer approval before implementation; architectural changes also require the architecture owner. One integrator coordinates the merge. Add compatible support first, migrate consumers, then remove old access after caller and recovery proof. |
+| Local and remote checks | Put the deterministic checks in version control. Invoke them from each worktree's local bmad-loop verification and from a required integration check. Local policy files are ignored by Git. At inspection the local gates covered desktop build, CTest and ticket trace; no tracked CI workflow, `CODEOWNERS` or protected GitHub `main` was present. |
+| Write prevention | Worktrees isolate checkouts. Path checks detect edits. [CODEOWNERS](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/about-code-owners) can route reviews with protected branch rules. None prevents a local write. For strict prevention use distinct OS identities with directory ACLs or a sandbox exposing only authorized writable paths, with Git integration outside the worker. |
+
+The current worktrees share one filesystem owner. That owner can reverse permission changes. A local `bwrap` read-only trial failed during namespace setup. Before claiming write isolation, demonstrate that a worker can build and write its own evidence but cannot modify, replace or delete protected files, alter the policy or write through shared Git metadata. Keep this hardening separate from the mandatory change checks.
 
 ### Test suites by responsibility
 
@@ -174,23 +269,24 @@ Physically split the 9,374-line [baseline Qt suite](../../../src/space-view-test
 
 Keep the [focused function commands](../../../TESTING.md#suites-and-commands), `QFINDTESTDATA("config.toml")` lookup and adjacent `chaos-session-probe` working. Run meaningful Qt cases offscreen at default DPR and DPR 2. Retain native X11 checks and real timer, paint and load tests; virtual time cannot prove event delivery.
 
-S0 recorded the baseline inventory and timings. At S4, [six Qt-free suites](../../../TESTING.md#test-file-layout) own geometry, roles, startup, schedule, state and snapshot checks (AD-18). Their [shared fixtures](../../../tests/simulation/fixtures.h) are test-only and independent of production helpers. Qt retains adapter, rendering and real timer checks. Tests may move, but none may be dropped until G3, T3 and the [joint desktop/CLI comparison](../migration-plan-chaos-modules/migration-plan-chaos-modules.md#tools-gate) pass on the same revision.
+S0 recorded the baseline inventory and timings. The [nine Qt-free suites at I2](../../../TESTING.md#test-file-layout) cover geometry, roles, startup, schedule, state, snapshot, camera, input and session. Their [shared fixtures](../../../tests/simulation/fixtures.h) are test-only and independent of production helpers. Qt retains adapter, rendering and real timer checks. Source Interaction owns model-local tests; Simulation owns parity when interactions are disabled and any future application of model results. Tests may move, but none may be dropped until G3, T3 and the [joint desktop/CLI comparison](../migration-plan-chaos-modules/migration-plan-chaos-modules.md#tools-gate) pass on the same revision.
 
-The GUI owner then leads one final optimization story with all four modules. Map every proposed removal to a passing replacement before deleting any tests. Remove only verified duplicates, compare runtimes before and after, and parallelize only tests proven to run in isolation.
+The GUI owner then leads one final optimization story with all module owners. Map every proposed removal to a passing replacement before deleting any tests. Remove only verified duplicates, compare runtimes before and after, and parallelize only tests proven to run in isolation.
 
 ## Contract index
 
-Status reflects the S4 implementation. The tables below define the target behavior.
+Status reflects `9bd9fac`. The tables below distinguish implemented contracts from work still required.
 
 | Contract | Owner | Consumer | Status |
 |---|---|---|---|
 | [Simulation and schedule](#simulation-api-and-time) | Simulation | Interaction, tools | S4 implemented [validation, commands and advancement](../../../src/simulation/simulation.h) and [pure cadence](../../../src/simulation/schedule.h). Step remains a separate proposal. |
 | [Snapshot and roles](#snapshot-and-emission) | Simulation | Interaction, tools | S1 [geometry](../../../src/simulation/geometry.h), S2 [roles](../../../src/simulation/roles.h) and S4 [owned snapshots and classification](../../../src/simulation/snapshot.h) implemented (AD-13, AD-15). |
-| [Session and presentation](#interaction-and-gui-api) | Interaction, GUI | Desktop | Proposed: I1 input and camera, I2 session and effects, G1–G3 desktop integration. |
-| [Startup settings](#startup-configuration) | Simulation | Session, tools | S3 [decoder and diagnostics](../../../src/simulation/startup.h) implemented (AD-17). Session integration pending. |
-| [Experiment records and runner](#presets-parameter-database-and-test-engine) | Tools | CLI, automated tests | Proposed T1–T3. |
+| [Session and presentation](#interaction-and-gui-api) | Interaction | GUI | I1 [input](../../../src/interaction/input.h) and [camera](../../../src/interaction/camera.h), I2 [session and effects](../../../src/interaction/session.h) implemented. Header isolation and G1–G3 desktop integration pending. |
+| [Startup settings](#startup-configuration) | Simulation | Interaction | S3 [decoder](../../../src/simulation/startup.h) used by [Session::open](../../../src/interaction/session.cpp). G1 switches both app and probe. |
+| [Experiment records and runner](#presets-parameter-database-and-test-engine) | Tools | CLI, GUI, tests | T1–T3 planned. Graph permission for GUI is effective now; product integration follows parity. |
+| [Model calculation](#source-interaction-contract) | Source Interaction | Simulation only | Boundary accepted; structural follow-up required. Physical inputs, outputs and laws deferred. |
 
-**Missing API:** The [core headers](../../../src/simulation/) expose `parseStartup` and `validate`, but no `parameterDefinitions()`. This blocks deriving the [T3 catalogue](../tickets/initiative-tools/tickets/epic-t3-presets/epic-t3-presets.md#requirements) until the simulation owner supplies the definitions. Neither I1 nor T1 requires catalogue access.
+**Missing API:** The [core headers](../../../src/simulation/) expose `parseStartup` and `validate`, but no `parameterDefinitions()`. A Simulation follow-up must supply and test the definitions before the [T3 catalogue](../tickets/initiative-tools/tickets/epic-t3-presets/epic-t3-presets.md#requirements). T1, T2 and G1 do not require catalogue access.
 
 **Snapshot evidence:** [Retention tests](../../../tests/simulation/snapshot-test.cpp) prove independence from subsequent mutations and producer lifetime. Consumers must treat observations as read-only; the public fields of [`Snapshot`](../../../src/simulation/snapshot.h) do not enforce this at compile time. The [wave field](../../../src/simulation/geometry.h) for `emissionIndex` below is named `emission` in C++.
 
@@ -198,9 +294,9 @@ Status reflects the S4 implementation. The tables below define the target behavi
 
 | Public operation | Result and invariants |
 |---|---|
-| `parameterDefinitions()` / `parseStartup(bytes or read error)` | Expose typed domains and defaults. Decode `StartupSettings` plus field diagnostics. Own no I/O. |
+| `parameterDefinitions()` (planned before T3) / `parseStartup(bytes, readFailed)` (S3) | Expose typed domains and defaults. Decode `StartupSettings` plus field diagnostics. Own no I/O. |
 | `validate(config, initialAv)` / `Simulation::create(config, initialAv)` | Validate the simulation settings and initial AV; return a new simulation or field errors. A new simulation starts `Stopped` at frame 0. Desktop AV starts at 0. |
-| `apply(command)` | Accepts `Start`, `Pause`, `Resume`, `Stop`, `SetAv(value)`, `SetResolution(level)` and, after its separate acceptance, `Step`. Returns outcome and revision. |
+| `apply(command)` | Accepts `Start`, `Pause`, `Resume`, `Stop`, `SetAv(value)` and `SetResolution(level)`. Returns outcome, revision and any rejection reason. Step requires separate acceptance. |
 | `advance(frames)` | Driver operation while Running. Positive integer count, saturate at 600 without overflow. Reaching 600 commits Held in the same update. A driver cannot set an arbitrary phase or seek backwards. |
 | `snapshot()` / `classify(snapshot, complementaryDisplay)` | Return read-only state and, separately, a source role plus one ordered role per shell. |
 | `FrameSchedule::due(frame, activeElapsed)` / `nextDeadline()` | Pure C++ cadence policy. Returns the number of frames due and tracks the next slot. The authoritative frame stays in the simulation. |
@@ -218,9 +314,22 @@ For active time `a` in nanoseconds since the schedule base, `slot = floor(60a / 
 
 **Step proposal, separate from parity work:** one explicit Step while Paused advances one frame and remains Paused, except `599 → 600 → Held`. Reject in other phases. Resume after a step rebases the schedule at the stepped frame, with the next deadline one frame later and Drop relative to that base. Repeated steps need no timer. The planned headless driver can use `Start` plus `advance(1)` independently of this product decision.
 
+### Source Interaction contract
+
+The fifth module is a Qt-free leaf. The first implementation milestone establishes the target, public boundary, independent test and a verified no-interaction path. Keep the existing single-source calculation as the default. Do not require a fictitious model, empty payload, dynamic plugin loader or model registry to run it.
+
+| Stage | Owner | Contract |
+|---|---|---|
+| No interaction | Simulation | Skip model evaluation. The same inputs produce the same phases, frames, revisions, source, ordered waves and roles as S4. Require the existing matrix and I2 replay to pass. Later this mode must also support multiple sources without coupling. |
+| Prepare input, once a model is approved | Simulation | Adapt the required observations to the public input values defined by Source Interaction. Pass no `Simulation`, mutable alias, callback into the run or borrowed state that the model can retain. |
+| Calculate | Source Interaction | Read the supplied values and return a result or explicit failure to the caller. A model can be replaced inside this module without changing the callers above Simulation. No reverse include, link or control of time. |
+| Apply | Simulation | Validate before committing. A failed calculation or invalid result cannot partially change the run or publish a successful revision. Only Simulation publishes the next snapshot. |
+
+Before enabling a history-dependent law, the research and Simulation owners must settle the meaning of multi-frame `advance`, Drop, same-frame edits and replay against approved examples. Rendering cadence alone cannot determine scientific integration steps. No model evaluation occurs in `view()`, painting or report formatting.
+
 ### Snapshot and emission
 
-`Snapshot` is an owned, immutable observation, valid after later commands and after the producer is destroyed. It contains no borrowed memory, Qt handle, clock, camera, palette or storage path. It describes an observation, with no restore API.
+`Snapshot` is an owned observation treated as read-only, valid after later commands and after the producer is destroyed. It contains no borrowed memory, Qt handle, clock, camera, palette or storage path. It has no restore API. The following fields and formulas describe the verified single-source model only.
 
 | Field | Meaning |
 |---|---|
@@ -243,15 +352,15 @@ At frame 60 the source has switched phase and the shell at `e=1` has radius zero
 
 | Public surface | Input and output |
 |---|---|
-| `Session::open(startupInput)` | Pass startup bytes or a read error to the simulation parser. Return a session, diagnostics and presentation settings. Construct exactly one simulation and one schedule. |
-| `Session::dispatch(input, monotonicNow)` | Plain input values: pointer press/move/release/cancel with changed button, held-button mask, logical coordinates, hit target and drag threshold; wheel deltas; AV commit, level selection, Toggle, Stop and future Step. Return command outcome and GUI effects. |
+| `Session::open(bytes, readFailed)` | Decode startup once. Return settings and diagnostics, plus a session with exactly one simulation and one schedule on success. A read error uses fallbacks; creation failure leaves the optional session empty. |
+| `Session::dispatch(input, monotonicNow)` | Plain input values: pointer press/move/release/cancel with changed button, held-button mask, logical coordinates, hit target and drag threshold; wheel deltas; AV commit, level selection, Toggle and Stop. Return outcome, revision, reason and effects. Step is outside I2. |
 | `Session::wake(token, now)` / `painted(token, now)` | A valid wake checks the schedule and advances any due frames. A paint acknowledgement can request the next wake. Return effects such as arm at an absolute monotonic deadline, cancel timer and request paint. Stale or repeated notifications have no effect. |
 | `Session::view()` | Return the latest `FrameView`: snapshot, source and shell roles, camera orientation as a unit quaternion `(w,x,y,z)` and `log2Zoom`, preview count and display flag. A camera change updates the view without changing simulation revision. |
-| GUI `present(frameView, effects)` | Apply the coherent view before notifying controls. Effects cover run start, phase change, popup request, repaint and scheduling. Use the same view for hit tests, preview, source position and shell paint. |
+| GUI presentation adapter (G1–G2) | Apply the coherent view before notifying controls. Effects cover run start, phase change, popup request, repaint and scheduling. Use the same view for hit tests, preview, source position and shell paint. |
 
 Qt supplies samples from a single monotonic clock. The session accumulates only Running intervals. In Drop, repaint the committed frame and arm the next deadline. In Slowdown, request paint at frame 0, on Resume and after each advance. Arm once after that frame is painted. Qt uses a precise single-shot timer on the GUI thread, with delay `max(0, deadline − now)` at the moment of arming.
 
-Commit each session change before Qt handles its effects. Key acknowledgements by run, frame and scheduling generation; a same-frame AV, N, palette or camera repaint must neither lose a pending acknowledgement nor restart a live timer. Invalidate tokens on Pause, Stop, Held and new runs. Present the final Held frame even after a late timeout.
+Commit each session change before Qt handles its effects. Key acknowledgements by kind, run, frame and scheduling generation; a same-frame AV, N, palette or camera repaint must neither lose a pending acknowledgement nor restart a live timer. Invalidate tokens on Pause, Stop, Held and new runs. Present the final Held frame even after a late timeout. Preserve the I2 monotonic high-water mark, saturation and cancellation of in-flight gestures on applied Start or Stop.
 
 | Input boundary | Preserve during extraction |
 |---|---|
@@ -282,6 +391,10 @@ Preserve the current flat key/value subset: strip comments and whitespace, recog
 
 The parameter database is a local collection of parameter definitions and named, immutable input sets. Store the experiment's effective values so a past run remains interpretable after a default changes.
 
+**Shared API from T1.** A C++ consumer can submit an explicit typed case and receive a typed result or diagnostics without invoking the CLI. T2 extends that API with replay and comparison. T3 adds catalogue and revision operations. The CLI translates command-line input, emits reports from Tools and maps results to process exit codes. GUI displays results and owns the editing experience. Neither adapter duplicates validation, runs physics or accesses the database directly. Test the library independently and compare adapter output with the same case.
+
+**Live session isolation.** Loading, saving or running an experiment cannot mutate a desktop session. If a later screen offers “apply”, GUI may submit only explicitly selected, supported commands to Interaction. Reject unsupported live changes without silently editing startup files. Define the UX and execution strategy for long-running work before enabling it in the desktop.
+
 **Decision (2026-12-27, author):** Tools stores preset revisions in SQLite. Publish each complete revision in one transaction with a unique `(preset ID, revision)` identity. A build with tools disabled must work without SQLite or a preset parser. The tools build remains Qt-free.
 
 Exchange each preset revision as **versioned TOML**. The document carries the preset format version, catalogue version, identity and complete typed settings described below. Validate the entire document before publication. Reject unsupported versions and malformed records without applying desktop defaults. Compare decoded values for reimports so comments and key order do not affect identity. Keep the desktop [startup configuration](#startup-configuration) and the independently versioned scenario and report formats unchanged.
@@ -307,12 +420,14 @@ erDiagram
 | Tools API | Acceptance requirement |
 |---|---|
 | `catalogue()` / `list()` / `get(id, revision)` | Query definitions and saved sets by stable identity. Missing revisions fail explicitly. Opening the catalogue must work without the GUI. |
-| `validate(record)` / `saveRevision(record)` / `exportRevision(id, revision)` | Reject missing, unknown, duplicate, incompatible or invalid fields. Validate the whole record before an atomic insert. Reimport of identical content is idempotent; same identity with different content fails. Preserve old revisions and round-trip typed values. |
-| `run(scenario)` / `verify(scenario)` | Start from fresh state for each case. Run individual cases and ordered batches with bounded counts. Use the production `Simulation` API. Drive by explicit advances or injected virtual elapsed samples for schedule tests. Never sleep, call Qt or wait for paint. |
+| `validate(record)` / `saveRevision(record)` / `importRevision` / `exportRevision(id, revision)` | Reject missing, unknown, duplicate, incompatible or invalid fields. Validate the whole record before an atomic insert. Reimport of identical content is idempotent; same identity with different content fails. Preserve old revisions and round-trip typed values. |
+| `run(scenario)` / `verify(scenario)` | Start from fresh state for each case. Enforce [T2 limits](../tickets/initiative-tools/tickets/epic-t2-scenarios/epic-t2-scenarios.md#requirements) before executing any case: 256 cases per batch and 2,048 operations per case. Use the production `Simulation` API. Drive by explicit advances or injected virtual elapsed samples for schedule tests. Never sleep, call Qt or wait for paint. |
 | `compare(expected, actual)` | Compare integers, order, phases and roles exactly; use explicit absolute tolerances for continuous quantities. Reject non-finite observations. Derive expected results from independent examples or formulas. A production helper cannot be the sole oracle. |
 | `chaos-headless` | Support validation, single and batch execution, and replay from a recorded input. Emit a versioned machine-readable report and separate diagnostics. Exit `0` for success, `1` for assertion failure, `2` for invalid input or I/O failure; errors take precedence. No display, Qt installation or ambient desktop config required. |
 
 **Repeatable acceptance case:** use AV 0.5, N=2, alternation on and complementary display off. Start, advance 60, then 1: the source role is Paired at both observations, and emission index 2 first appears at frame 61 as Chosen. Pause, set AV to 1 and N to 5: remain Paused/61 with six emitted shells. Resume and advance 539: Held/600, `sourceX=10`, 50 emitted, 30 Chosen. Repeat from the same revision and compare deterministic report fields. A deliberately wrong expected count must fail at the named checkpoint.
+
+The [S4 reference trace](../../../tests/simulation/fixtures.h) starts with AV 0.5. Desktop `Session::open` starts with AV 0. Set AV to 0.5 before Start in the desktop comparison. This adds one applied mutation. Compare domain observations across drivers and check revision counters within each driver; advancing several frames in one command also changes the number of commits.
 
 ## Capability map
 
@@ -328,21 +443,26 @@ erDiagram
 
 **Continuing simulation ownership.** [`initiative-chaos-simulation`](../tickets/initiative-chaos-simulation/initiative-chaos-simulation.md) stays open as the simulation module owner. Its seven foundation epics remain the historical baseline. Its extraction epics S0–S4 are complete.
 
-**Three new sibling initiatives.** After S4, `initiative-interaction-engine` takes over interaction extraction (I1–I2) and `initiative-tools` takes over tools (T1–T3) in parallel. `initiative-gui` takes over GUI extraction (G1–G3) after the session and presentation API pass contract tests at I2. GUI extraction does not wait on storage. Only the [final test optimization](#test-suites-by-responsibility) waits for joint proof. See [entry and exit gates](../migration-plan-chaos-modules/migration-plan-chaos-modules.md#initiative-order).
+**Migration ownership.** [Interaction](../tickets/initiative-interaction-engine/initiative-interaction-engine.md) retains I1–I2 and owns façade isolation. [Tools](../tickets/initiative-tools/initiative-tools.md) owns T1–T3. [GUI](../tickets/initiative-gui/initiative-gui.md) owns G1–G3 and the final test optimization. The new Source Interaction initiative is proposed for structural work only. Its future research scope derives from parked CAP-4. Keep CAP-6 multiple sources with Simulation and distinguish CAP-5 future UI from desktop parity.
 
-**Source traceability.** Each new sibling must include `_bmad-output/program-chaos-simulation/tickets/initiative-chaos-simulation/initiative-chaos-simulation.md` in its `sources:` frontmatter.
+**Source traceability.** Each new sibling must include `_bmad-output/program-chaos-simulation/tickets/initiative-chaos-simulation/initiative-chaos-simulation.md` in its `sources:` frontmatter. Preserve closed epics and their evidence. Record new work through Sofia's program replan.
+
+**Migration handoff · 2026-12-28 · `bmad-agent-architect`.** Apply the owner's five-module graph and controlled value sharing decision to [the existing Migration Plan](../migration-plan-chaos-modules/migration-plan-chaos-modules.md). Record I1–I2 as complete. Stage AD-19–23 checks and the no-interaction boundary, preserve independent T1/G1 starts after the shared prerequisites, gate T3 on parameter definitions, and retain joint proof before and after the test split. Include the Sofia replan proposal there. Keep new screens and scientific implementation outside parity.
 
 ## Explicitly deferred decisions
 
 | Scope | Owner and trigger |
 |---|---|
-| Scientific interaction hypotheses, multiple sources, rotation and a different time horizon | Research and simulation owners when an experiment specifies a law and expected observations. The single-source snapshot can then evolve with comparison fixtures. |
-| New control panel, log/settings screens, GUI preset import and Step affordance | GUI and product owners before the corresponding UX work. Any new transport must preserve the dependency graph. |
+| GUI experiment screens, parameter editing, preset application and result presentation | GUI and product owners after the existing desktop and Tools migration. Specify UX and responsiveness before adding controls. Preserve the Tools-disabled desktop. |
+| 1. Source twist (*csavarodás*) | Simulation owner after migration, once the author supplies behavior and examples. No formula or representation is assumed here. |
+| 2. Multiple sources with interactions disabled | Simulation owner after twist. Define identity, per-source observations and compatibility with the single-source snapshot before changing the contract. |
+| 3. Scientific interaction models | Research owner after uncoupled multiple sources. Specify laws, model inputs and outputs, expected observations and failure handling before implementing them in Source Interaction. |
+| New control panel, log/settings screens, Step, different time horizon or automated parameter searches | Product and research owners when separately requested. Keep the reference endpoint and bounded runner until then. |
 | Concurrency, shared snapshot buffers, GPU rendering or alternate camera precision | Module owner after measurements show a limit and the parity matrix covers the replacement. |
 
 ## Open questions
 
-Neither question blocks I1 or T1.
+These decisions do not block boundary work, T1 or G1.
 
 | Decision still needed | Proposed starting point | Owner and deadline |
 |---|---|---|
