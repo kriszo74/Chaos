@@ -61,5 +61,5 @@ Verify: Run the G1, desktop, native GUI, session and timing gates.
 
 ## Notes
 
-- Unknown: the I2 session façade and camera values must pass their gate before G1 starts.
+- Decision (2026-12-28): The [I2 verification](../../../../initiative-interaction-engine/tickets/epic-i2-session/tickets/story-drive-a-coherent-session-with-virtual-time-result.md#verification) and owner acceptance at `60a32ae` satisfy the session and camera prerequisite. G1 can start.
 - Risk: high — a broken writer switch can corrupt timing and state. Extra check: a separate reviewer audits the recorded single-writer proof and rollback rehearsal.

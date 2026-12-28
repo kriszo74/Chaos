@@ -33,4 +33,3 @@ title = "GUI"
 description = "The existing Qt desktop consumes the tested I2 session and removes transitional direct simulation access."
 covers = ["INIT-04"]
 okrs = []
-after = [{ initiative = 2, needs = "I2 tested session façade and camera values; see program Notes for board gate reconciliation" }]

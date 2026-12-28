@@ -6,7 +6,7 @@ covers: ["INIT-04"]
 okrs: []
 sources: ["_bmad-output/program-chaos-simulation/program-chaos-simulation.md", "_bmad-output/program-chaos-simulation/tickets/initiative-chaos-simulation/initiative-chaos-simulation.md", "_bmad-output/program-chaos-simulation/arch-spine-chaos-modules/arch-spine-chaos-modules.md", "_bmad-output/program-chaos-simulation/migration-plan-chaos-modules/migration-plan-chaos-modules.md"]
 companions: ["_bmad-output/program-chaos-simulation/arch-spine-chaos-modules/arch-spine-chaos-modules.md", "_bmad-output/program-chaos-simulation/migration-plan-chaos-modules/migration-plan-chaos-modules.md", "_bmad-output/program-chaos-simulation/tickets/initiative-chaos-simulation/ux-source-preview.md", "_bmad-output/program-chaos-simulation/tickets/initiative-chaos-simulation/ux-resolution-increase.md", "_bmad-output/program-chaos-simulation/tickets/initiative-chaos-simulation/ux-colors.md", "_bmad-output/program-chaos-simulation/tickets/initiative-chaos-simulation/ux-alternating-existence.md"]
-after: ["initiative-interaction-engine"]
+after: []
 risk: high
 model: "GPT-6.1 Terra (openai/gpt-6.1-terra); GPT-6.3 Astra (openai/gpt-6.3-astra)"
 ---
@@ -67,4 +67,5 @@ No target OKRs are specified.
 - Decision (2026-12-27): the existing initiative remains the simulation owner with seven historical epics; interaction, GUI and tools extraction belongs to the three new siblings. GUI starts after the tested I2 façade, without waiting on tools.
 - Decision (2026-12-27): the author explicitly requests G1–G3 as phase epics.
 - Decision (2026-12-27): GUI coordinates the single [test optimization story](tickets/epic-test-optimization/tickets/story-optimize-cross-module-test-coverage-and-execution.md) because it owns the existing Qt suite. A separate epic lets G3 close independently of T3 while the optimization waits for both and their joint result.
+- Decision (2026-12-28): The [verified I2 session and camera values](../initiative-interaction-engine/tickets/epic-i2-session/tickets/story-drive-a-coherent-session-with-virtual-time-result.md#verification) are available on `main` at `60a32ae`. G1 can start. Keep the existing desktop run owner until the G1 switch.
 - Model assignment: Astra 6.3 for architecture and decisive review; Terra 6.1 for medium-risk implementation and review; DeepSeek V4.1 Flash for bounded bulk implementation and tests. Sol is excluded, including fallback.
