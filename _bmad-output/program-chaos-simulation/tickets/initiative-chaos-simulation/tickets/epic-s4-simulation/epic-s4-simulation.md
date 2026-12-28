@@ -8,6 +8,7 @@ sources: ["_bmad-output/program-chaos-simulation/tickets/initiative-chaos-simula
 companions: ["_bmad-output/program-chaos-simulation/arch-spine-chaos-modules/arch-spine-chaos-modules.md", "_bmad-output/program-chaos-simulation/migration-plan-chaos-modules/migration-plan-chaos-modules.md"]
 after: ["epic-s3-startup"]
 refined: true
+status: done
 risk: high
 model: "GPT-6.1 Terra (openai/gpt-6.1-terra)"
 ---
@@ -62,3 +63,4 @@ No target OKRs are specified.
 ## Notes
 
 - Decision (2026-12-27): S4 follows S3 and gates I1 and T1; the live ownership switch is G1.
+- Decision (2026-12-28): the owner confirmed 12.1 done and accepted closure of the epic after the S4 retrospective; the closure check passed, DW-6 is resolved, and the Qt-free simulation API, schedule, owned snapshots, independent fixtures and Qt-free/desktop gates passed.

@@ -1,5 +1,3 @@
-<!-- Verified 2026-12-27 against aba43df. -->
-
 ## Communication
 
 - Reply to the user in Hungarian; write documentation in English.
@@ -45,7 +43,7 @@ These are gitignored and can be regenerated. Don't edit them expecting changes t
 
 - Configure `build/space-view` and build the app: `./src/compile.sh`.
 - Build all targets, including tests: `cmake --build build/space-view --parallel 3`.
-- Run the automated suite: `ctest --test-dir build/space-view --output-on-failure` (runs the six Qt-free `chaos-simulation`, `chaos-simulation-roles`, `chaos-simulation-startup`, `chaos-simulation-schedule`, `chaos-simulation-state` and `chaos-simulation-snapshot` suites plus the default and DPR 2 offscreen Qt suites; takes about 8–9 minutes). Run Qt-free topic suites directly with `./build/space-view/schedule-test`, `./build/space-view/state-test` and `./build/space-view/snapshot-test`.
+- Run the automated suite: `ctest --test-dir build/space-view --output-on-failure` (takes about 8–9 minutes). See `TESTING.md` for the suite roster, direct-run Qt-free topic-suite commands and the Qt-free core gate.
 - Qt-free core gate: configure with `-DCHAOS_BUILD_GUI=OFF -DBUILD_TESTING=ON -DCMAKE_DISABLE_FIND_PACKAGE_Qt6=ON` and run the `chaos-core` CTest command in `TESTING.md` (requires all six pure suites).
 - Simulation core ownership (AD-18): state/lifecycle rules live in `chaos-simulation-state`, owned snapshots/`classify` in `chaos-simulation-snapshot`, and the pure rational schedule in `chaos-simulation-schedule`; shared independent fixtures are in `tests/simulation/fixtures.h` with the mapping documented in `TESTING.md`. The desktop `EmissionClock` remains the only live run owner until G1; the desktop `FrameSchedule` adapter delegates to the core schedule.
 - Run one test function: `./build/space-view/space-view-test <function> -platform offscreen`; prefix `QT_SCALE_FACTOR=2` for DPR 2.

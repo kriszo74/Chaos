@@ -57,4 +57,5 @@ location: AGENTS.md:48
 source_spec: `tickets/epic-s4-simulation/tickets/story-run-deterministic-state-and-retain-snapshots-result.md`
 severity: low
 reason: REVIEW.md Always check rule 4 requires AGENTS.md commands to match CMakeLists.txt; CMakeLists registers six Qt-free test targets, while AGENTS.md:48 lists direct-run commands only for schedule-test, state-test and snapshot-test.
-status: open
+status: done 2026-12-28
+resolution: resolved by pointing AGENTS.md to TESTING.md as the single suite-roster and command source; removed the partial duplicate command list
