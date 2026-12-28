@@ -8,6 +8,7 @@ sources: ["_bmad-output/program-chaos-simulation/tickets/initiative-interaction-
 companions: ["_bmad-output/program-chaos-simulation/arch-spine-chaos-modules/arch-spine-chaos-modules.md", "_bmad-output/program-chaos-simulation/migration-plan-chaos-modules/migration-plan-chaos-modules.md"]
 after: ["epic-i1-input-camera"]
 refined: true
+status: done
 risk: high
 model: "GPT-6.1 Terra (openai/gpt-6.1-terra)"
 ---
@@ -63,3 +64,4 @@ No target OKRs are specified.
 
 - Decision (2026-12-27): I2 follows I1; its tested façade, not closure of future research, gates GUI.
 - Risk: high — incorrect scheduling can skip observations or duplicate time. Extra check: independently review callback token invalidation and recovery evidence.
+- Decision (2026-12-28): the owner confirmed 2.1 done and accepted closure of the epic after the I2 retrospective; the closure check passed against REQ-01..REQ-06, INV-1/INV-2/INV-3 and `Done when`, with desktop wiring and real Qt timer/paint/gesture residuals remaining in G1/G2 scope.
