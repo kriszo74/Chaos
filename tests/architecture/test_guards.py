@@ -7,6 +7,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -77,6 +78,9 @@ def base_allowlist() -> Dict:
             "chaos": [],
         },
         "approved_private_include_roots": {},
+        "approved_compile_definitions": [],
+        "approved_compile_features": [],
+        "approved_compile_options": [],
         "required_test_suites": ["chaos-simulation"],
         "exceptions": [],
     }
@@ -143,17 +147,24 @@ int main() { chaos::interaction::FrameView view; return view.frame == 0 ? 0 : 1;
     write(root / "allowlist.json", json.dumps(base_allowlist(), indent=2) + "\n")
 
 
-def run_guard(root: Path, *, allowlist: Optional[Path] = None, compile_headers: bool = True) -> subprocess.CompletedProcess:
+def run_guard(
+    root: Path,
+    *,
+    allowlist: Optional[Path] = None,
+    compile_headers: bool = True,
+    subcommand: str = "check",
+    env: Optional[Dict[str, str]] = None,
+) -> subprocess.CompletedProcess:
     allowlist_path = allowlist or (root / "allowlist.json")
     cmd = [
-        PYTHON, str(GUARD), "check",
+        PYTHON, str(GUARD), subcommand,
         "--root", str(root),
         "--allowlist", str(allowlist_path),
         "--today", TODAY,
     ]
-    if not compile_headers:
+    if not compile_headers and subcommand in ("check", "headers"):
         cmd.append("--no-compile")
-    return subprocess.run(cmd, capture_output=True, text=True)
+    return subprocess.run(cmd, capture_output=True, text=True, env=env)
 
 
 def load_allowlist(root: Path) -> Dict:
@@ -193,10 +204,16 @@ class TestRunner:
                 proc = run_guard(root)
                 output = proc.stdout + proc.stderr
                 assert proc.returncode != 0, f"fixture unexpectedly passed:\n{output}"
+                assert "Traceback (most recent call last)" not in output, f"guard crashed with traceback:\n{output}"
                 for line in output.splitlines():
                     if " | target=" in line:
-                        for field in ("target=", "source=", "destination="):
-                            assert field in line, f"violation line lacks {field}: {line}"
+                        fields = {}
+                        for part in line.split(" | "):
+                            if "=" in part:
+                                key, value = part.split("=", 1)
+                                fields[key.strip()] = value.strip()
+                        for field in ("target", "source", "destination"):
+                            assert field in fields and fields[field], f"violation line lacks non-empty {field}: {line}"
                 for rule, text in expected:
                     matching = [line for line in output.splitlines() if rule in line and text in line]
                     assert matching, f"expected {rule!r} containing {text!r}; got:\n{output}"
@@ -530,6 +547,473 @@ def mut_public_header_compile_fail(root: Path) -> None:
     ))
 
 
+def mut_unapproved_export_boundary(root: Path) -> None:
+    source = root / "src/interaction/session.cpp"
+    source.write_text(source.read_text() + '#include "../simulation/simulation.h"\n')
+
+
+def mut_public_private_header_closure(root: Path) -> None:
+    write(root / "src/simulation/private.h", """#pragma once
+struct PrivateValue { int value = 0; };
+""")
+    frame = root / "src/simulation/include/chaos/simulation/values/frame.h"
+    frame.write_text(frame.read_text().replace(
+        "#include <cstdint>",
+        '#include <cstdint>\n#include "../../../../private.h"',
+    ))
+
+
+def mut_public_header_private_dep_leak(root: Path) -> None:
+    cmake = root / "src/interaction/CMakeLists.txt"
+    cmake.write_text(cmake.read_text().replace(
+        '\n    "${PROJECT_SOURCE_DIR}/src/simulation/include"',
+        "",
+    ))
+
+
+def mut_unresolved_link_generator(root: Path) -> None:
+    cmake = root / "src/gui/CMakeLists.txt"
+    cmake.write_text(cmake.read_text().replace(
+        "target_link_libraries(chaos PRIVATE chaos-interaction)",
+        'target_link_libraries(chaos PRIVATE "$<$<CONFIG:Debug>:chaos-simulation>")',
+    ))
+
+
+def mut_bracket_comment_ignored(root: Path) -> None:
+    cmake = root / "CMakeLists.txt"
+    cmake.write_text(cmake.read_text() + "#[[ add_library(chaos-ghost STATIC ghost.cpp) ]]\n")
+
+
+def mut_raw_string_include_ignored(root: Path) -> None:
+    main = root / "src/gui/main.cpp"
+    main.write_text(main.read_text() + 'const char* raw = R"tag(\n#include "chaos/simulation/values/frame.h"\n)tag";\n')
+
+
+def mut_qt_lowercase_include(root: Path) -> None:
+    source = root / "src/simulation/geometry.cpp"
+    source.write_text(source.read_text() + "#include <qstring.h>\n")
+
+
+def mut_unresolved_hh_include(root: Path) -> None:
+    main = root / "src/gui/main.cpp"
+    main.write_text(main.read_text() + '#include "missing/module.hh"\n')
+
+
+def mut_system_angle_include_ignored(root: Path) -> None:
+    main = root / "src/gui/main.cpp"
+    main.write_text(main.read_text() + "#include <sys/types.h>\n")
+
+
+def mut_nested_namespace_declaration(root: Path) -> None:
+    main = root / "src/gui/main.cpp"
+    main.write_text(main.read_text() + "\nnamespace chaos::simulation::detail { struct Hidden {}; }\n")
+
+
+def mut_enum_underlying_forward(root: Path) -> None:
+    main = root / "src/gui/main.cpp"
+    main.write_text(main.read_text() + "\nenum class Geometry : int;\n")
+
+
+def mut_plain_enum_forward(root: Path) -> None:
+    write(root / "src/simulation/simulation.h", """#pragma once
+namespace chaos::simulation {
+enum Mode { A };
+}
+""")
+    main = root / "src/gui/main.cpp"
+    main.write_text(main.read_text() + "\nenum Mode;\n")
+
+
+def mut_trailing_return_leak(root: Path) -> None:
+    frame = root / "src/simulation/include/chaos/simulation/values/frame.h"
+    frame.write_text(frame.read_text().replace(
+        "using Frame = std::int64_t;",
+        "using Frame = std::int64_t;\nauto classify(Frame frame) -> int;",
+    ))
+
+
+def mut_wildcard_exception(root: Path) -> None:
+    mut_forbidden_link(root)
+    data = load_allowlist(root)
+    data["exceptions"] = [{
+        "id": "wildcard-match",
+        "kind": "temporary-production-exception",
+        "owner": "GUI",
+        "approved_by": "integration owner",
+        "expires_on": "2027-01-01",
+        "removal_trigger": "G3",
+        "rule": "forbidden-direct-link",
+        "match": {"rule": "forbidden-direct-link", "target": "chaos", "destination": "*"},
+    }]
+    save_allowlist(root, data)
+
+
+def mut_test_exception_without_operation(root: Path) -> None:
+    mut_forbidden_link(root)
+    data = load_allowlist(root)
+    data["exceptions"] = [{
+        "id": "overbroad-test-access",
+        "kind": "test-only-exception",
+        "owner": "GUI test owner",
+        "approved_by": "integration owner",
+        "expires_on": "2027-01-01",
+        "removal_trigger": "G3",
+        "rule": "forbidden-direct-link",
+        "match": {"rule": "forbidden-direct-link"},
+    }]
+    save_allowlist(root, data)
+
+
+def mut_missing_schema(root: Path) -> None:
+    data = load_allowlist(root)
+    data.pop("schema", None)
+    save_allowlist(root, data)
+
+
+def mut_malformed_allowlist(root: Path) -> None:
+    write(root / "allowlist.json", "{not json\n")
+
+
+def mut_missing_declared_target(root: Path) -> None:
+    data = load_allowlist(root)
+    data["modules"]["simulation"]["production_targets"].append("chaos-ghost")
+    save_allowlist(root, data)
+
+
+def mut_missing_required_key(root: Path) -> None:
+    data = load_allowlist(root)
+    data.pop("approved_exports", None)
+    save_allowlist(root, data)
+
+
+def mut_modules_wrong_type(root: Path) -> None:
+    data = load_allowlist(root)
+    data["modules"] = []
+    save_allowlist(root, data)
+
+
+def mut_overlapping_source_paths(root: Path) -> None:
+    data = load_allowlist(root)
+    data["modules"]["gui"]["source_paths"].append("src/simulation/**")
+    save_allowlist(root, data)
+
+
+def mut_unresolved_variable_link(root: Path) -> None:
+    cmake = root / "src/gui/CMakeLists.txt"
+    cmake.write_text(cmake.read_text().replace(
+        "target_link_libraries(chaos PRIVATE chaos-interaction)",
+        "target_link_libraries(chaos PRIVATE chaos-interaction ${FORBIDDEN_LIB})",
+    ))
+
+
+def mut_generator_source(root: Path) -> None:
+    cmake = root / "src/simulation/CMakeLists.txt"
+    cmake.write_text(cmake.read_text().replace(
+        "add_library(chaos-simulation STATIC geometry.cpp)",
+        "add_library(chaos-simulation STATIC geometry.cpp $<TARGET_OBJECTS:ghost>)",
+    ))
+
+
+def mut_generator_include(root: Path) -> None:
+    cmake = root / "src/simulation/CMakeLists.txt"
+    cmake.write_text(cmake.read_text().replace(
+        '"${PROJECT_SOURCE_DIR}/src/simulation/include")',
+        '"${PROJECT_SOURCE_DIR}/src/simulation/include" "$<IF:$<CONFIG:Debug>,${PROJECT_SOURCE_DIR}/src,${PROJECT_SOURCE_DIR}/src>")',
+    ))
+
+
+def mut_generator_compile_option(root: Path) -> None:
+    cmake = root / "src/simulation/CMakeLists.txt"
+    cmake.write_text(cmake.read_text() + 'target_compile_options(chaos-simulation PUBLIC "$<$<CONFIG:Debug>:-Wall>")\n')
+
+
+def mut_foreach_implicit_items(root: Path) -> None:
+    cmake = root / "src/gui/CMakeLists.txt"
+    cmake.write_text(cmake.read_text() + """foreach(dep chaos-simulation)
+    target_link_libraries(chaos PRIVATE ${dep})
+endforeach()
+""")
+
+
+def mut_foreach_range(root: Path) -> None:
+    cmake = root / "src/gui/CMakeLists.txt"
+    cmake.write_text(cmake.read_text() + """foreach(index RANGE 1 1)
+    target_link_libraries(chaos PRIVATE chaos-simulation)
+endforeach()
+""")
+
+
+def mut_alias_and_imported_targets(root: Path) -> None:
+    cmake = root / "src/simulation/CMakeLists.txt"
+    cmake.write_text(cmake.read_text() + "add_library(sim-alias ALIAS chaos-simulation)\nadd_library(ExternalLib STATIC IMPORTED)\n")
+
+
+def mut_alias_link(root: Path) -> None:
+    cmake = root / "src/simulation/CMakeLists.txt"
+    cmake.write_text(cmake.read_text() + "add_library(sim-alias ALIAS chaos-simulation)\n")
+    gui = root / "src/gui/CMakeLists.txt"
+    gui.write_text(gui.read_text().replace(
+        "target_link_libraries(chaos PRIVATE chaos-interaction)",
+        "target_link_libraries(chaos PRIVATE chaos-interaction sim-alias)",
+    ))
+
+
+def mut_legacy_add_test(root: Path) -> None:
+    write(root / "tests/CMakeLists.txt", "add_test(chaos-simulation true)\n")
+
+
+def mut_unknown_exception_kind(root: Path) -> None:
+    mut_forbidden_link(root)
+    data = load_allowlist(root)
+    data["exceptions"] = [{
+        "id": "unknown-kind-exception",
+        "kind": "bogus-exception",
+        "owner": "GUI",
+        "approved_by": "integration owner",
+        "expires_on": "2027-01-01",
+        "removal_trigger": "G3",
+        "rule": "forbidden-direct-link",
+        "match": {"rule": "forbidden-direct-link", "target": "chaos", "destination": "chaos-simulation"},
+    }]
+    save_allowlist(root, data)
+
+
+def mut_duplicate_exception_id(root: Path) -> None:
+    mut_forbidden_link(root)
+    data = load_allowlist(root)
+    first = {
+        "id": "duplicate-id",
+        "kind": "temporary-production-exception",
+        "owner": "GUI",
+        "approved_by": "integration owner",
+        "expires_on": "2027-01-01",
+        "removal_trigger": "G3",
+        "rule": "forbidden-direct-link",
+        "match": {"rule": "forbidden-direct-link", "target": "chaos", "destination": "chaos-simulation"},
+    }
+    second = dict(first, match={"rule": "forbidden-direct-link", "target": "crux", "destination": "missing"})
+    data["exceptions"] = [first, second]
+    save_allowlist(root, data)
+
+
+def mut_production_links_test_target(root: Path) -> None:
+    data = load_allowlist(root)
+    data["modules"]["interaction"]["test_targets"] = ["interaction-test"]
+    save_allowlist(root, data)
+    write(root / "tests/interaction/test.cpp", "int main() { return 0; }\n")
+    cmake = root / "src/interaction/CMakeLists.txt"
+    cmake.write_text(cmake.read_text() + "add_executable(interaction-test ../../tests/interaction/test.cpp)\n")
+    gui = root / "src/gui/CMakeLists.txt"
+    gui.write_text(gui.read_text().replace(
+        "target_link_libraries(chaos PRIVATE chaos-interaction)",
+        "target_link_libraries(chaos PRIVATE chaos-interaction interaction-test)",
+    ))
+
+
+def mut_test_target_foreign_source(root: Path) -> None:
+    data = load_allowlist(root)
+    data["modules"]["gui"]["test_targets"] = ["gui-test"]
+    save_allowlist(root, data)
+    cmake = root / "src/gui/CMakeLists.txt"
+    cmake.write_text(cmake.read_text() + "add_executable(gui-test ../interaction/session.cpp)\n")
+
+
+def mut_public_edge_private_link(root: Path) -> None:
+    data = load_allowlist(root)
+    data["allowed_edges"][0]["visibility"] = "public"
+    save_allowlist(root, data)
+
+
+def mut_approved_private_and_compile(root: Path) -> None:
+    data = load_allowlist(root)
+    data["approved_private_include_roots"] = {"chaos-simulation": ["src/simulation/internal"]}
+    data["approved_compile_features"] = ["cxx_std_17"]
+    data["approved_compile_options"] = ["-Wall"]
+    save_allowlist(root, data)
+    cmake = root / "src/simulation/CMakeLists.txt"
+    cmake.write_text(
+        cmake.read_text()
+        + 'target_include_directories(chaos-simulation PRIVATE "${PROJECT_SOURCE_DIR}/src/simulation/internal")\n'
+        + "target_compile_features(chaos-simulation PUBLIC cxx_std_17)\n"
+        + "target_compile_options(chaos-simulation PUBLIC -Wall)\n"
+    )
+
+
+def mut_unapproved_resolved_include(root: Path) -> None:
+    write(root / "outside.h", "#pragma once\nstruct Outside { int value = 0; };\n")
+    source = root / "src/simulation/geometry.cpp"
+    source.write_text(source.read_text() + '#include "../../outside.h"\n')
+
+
+def mut_spaced_qualified_refs(root: Path) -> None:
+    main = root / "src/gui/main.cpp"
+    main.write_text(main.read_text() + """
+void spacedReferences() { chaos :: simulation :: Geometry geometry; (void)geometry; }
+namespace sim2 = ::chaos::simulation;
+""")
+
+
+def mut_values_namespace_reference(root: Path) -> None:
+    main = root / "src/gui/main.cpp"
+    main.write_text(main.read_text() + """
+namespace vals = chaos::simulation::values;
+void useValues() { chaos::simulation::values::Snapshot snapshot; (void)snapshot; }
+""")
+
+
+def mut_same_line_callable(root: Path) -> None:
+    frame = root / "src/simulation/include/chaos/simulation/values/frame.h"
+    frame.write_text(frame.read_text() + "struct InlineOps { int v = 0; int classify() { return v; } };\n")
+
+
+def mut_defaulted_destructor(root: Path) -> None:
+    frame = root / "src/simulation/include/chaos/simulation/values/frame.h"
+    frame.write_text(frame.read_text() + "struct DefaultedOps { ~DefaultedOps() = default; };\n")
+
+
+def mut_aligned_forward_declaration(root: Path) -> None:
+    write(root / "src/simulation/aligned.h", """#pragma once
+namespace chaos::simulation {
+struct alignas(16) Aligned { int value = 0; };
+}
+""")
+    main = root / "src/gui/main.cpp"
+    main.write_text(main.read_text() + "\nstruct Aligned;\n")
+
+
+def mut_local_queue_header(root: Path) -> None:
+    write(root / "src/simulation/queue.h", "#pragma once\nstruct QueueItem { int value = 0; };\n")
+    source = root / "src/simulation/geometry.cpp"
+    source.write_text(source.read_text() + '#include "queue.h"\n')
+
+
+def test_missing_cxx_compiler() -> None:
+    with tempfile.TemporaryDirectory(prefix="chaos-arch-fixture-") as tmp:
+        root = Path(tmp)
+        make_base(root)
+        env = os.environ.copy()
+        env["CXX"] = "definitely-not-a-real-compiler-binary"
+        proc = run_guard(root, env=env)
+        output = proc.stdout + proc.stderr
+        assert proc.returncode != 0, output
+        assert "Traceback (most recent call last)" not in output, output
+        assert "public-header-compile-failure" in output and "could not start compiler" in output, output
+
+
+def test_subcommand_domain_exceptions() -> None:
+    with tempfile.TemporaryDirectory(prefix="chaos-arch-fixture-") as tmp:
+        root = Path(tmp)
+        make_base(root)
+        mut_forbidden_link(root)
+        main = root / "src/gui/main.cpp"
+        main.write_text(main.read_text() + "\nvoid forbidden() { chaos::simulation::Geometry geometry; (void)geometry; }\n")
+        data = load_allowlist(root)
+        data["exceptions"] = [
+            {
+                "id": "graph-domain",
+                "kind": "temporary-production-exception",
+                "owner": "GUI",
+                "approved_by": "integration owner",
+                "expires_on": "2027-01-01",
+                "removal_trigger": "G3",
+                "rule": "forbidden-direct-link",
+                "match": {"rule": "forbidden-direct-link", "target": "chaos", "destination": "chaos-simulation"},
+            },
+            {
+                "id": "header-domain",
+                "kind": "temporary-production-exception",
+                "owner": "GUI",
+                "approved_by": "integration owner",
+                "expires_on": "2027-01-01",
+                "removal_trigger": "G3",
+                "rule": "forbidden-qualified-reference",
+                "match": {"rule": "forbidden-qualified-reference", "source": "src/gui/main.cpp", "symbol": "chaos::simulation::Geometry"},
+            },
+        ]
+        save_allowlist(root, data)
+        for subcommand in ("graph", "headers"):
+            proc = run_guard(root, subcommand=subcommand)
+            output = proc.stdout + proc.stderr
+            assert proc.returncode == 0, f"{subcommand} should accept its domain exception only:\n{output}"
+        expired = dict(data["exceptions"][1])
+        expired["id"] = "expired-header-domain"
+        expired["expires_on"] = "2020-01-01"
+        data["exceptions"].append(expired)
+        save_allowlist(root, data)
+        graph_proc = run_guard(root, subcommand="graph")
+        graph_output = graph_proc.stdout + graph_proc.stderr
+        assert graph_proc.returncode != 0, graph_output
+        assert "expired-exception" in graph_output and "expired-header-domain" in graph_output, graph_output
+
+
+def test_uncommitted_scope_record() -> None:
+    with tempfile.TemporaryDirectory(prefix="chaos-scope-uncommitted-") as tmp:
+        repo = Path(tmp) / "repo"
+        repo.mkdir()
+        write(repo / "src/allowed/file.txt", "base\n")
+        git(repo, "init", "-q")
+        git(repo, "config", "user.email", "fixture@example.test")
+        git(repo, "config", "user.name", "Fixture")
+        git(repo, "add", ".")
+        git(repo, "commit", "-q", "-m", "base")
+        base_sha = git(repo, "rev-parse", "HEAD").stdout.strip()
+        scope_path = repo / "tests/architecture/scope.json"
+        scope = {
+            "ticket": "fixture",
+            "base": base_sha,
+            "approved_by": "integration owner",
+            "owner": "fixture",
+            "allowed_paths": ["src/allowed/**"],
+        }
+        write(scope_path, json.dumps(scope, indent=2) + "\n")
+        proc = run_scope(repo, scope_path)
+        output = proc.stdout + proc.stderr
+        assert proc.returncode != 0, output
+        assert "invalid-scope" in output and "must be committed in HEAD" in output, output
+
+
+def test_scope_base_tampering_rejected() -> None:
+    with tempfile.TemporaryDirectory(prefix="chaos-scope-base-tamper-") as tmp:
+        repo, scope_file, scope = make_scope_repo(Path(tmp))
+        mut_committed_forbidden(repo)
+        tampered = dict(scope)
+        tampered["base"] = git(repo, "rev-parse", "HEAD").stdout.strip()
+        write(scope_file, json.dumps(tampered, indent=2) + "\n")
+        proc = run_scope(repo, scope_file)
+        output = proc.stdout + proc.stderr
+        assert proc.returncode != 0, output
+        assert "untrusted-scope-rewrite" in output, output
+        assert "out-of-scope-path" in output and "src/forbidden/file.txt" in output, output
+
+
+def test_scope_ticket_tampering_rejected() -> None:
+    with tempfile.TemporaryDirectory(prefix="chaos-scope-ticket-tamper-") as tmp:
+        repo, scope_file, scope = make_scope_repo(Path(tmp))
+        mut_committed_forbidden(repo)
+        tampered = dict(scope)
+        tampered["ticket"] = "other-ticket"
+        write(scope_file, json.dumps(tampered, indent=2) + "\n")
+        proc = run_scope(repo, scope_file)
+        output = proc.stdout + proc.stderr
+        assert proc.returncode != 0, output
+        assert "untrusted-scope-rewrite" in output and "ticket" in output, output
+        assert "out-of-scope-path" in output and "src/forbidden/file.txt" in output, output
+
+
+def test_invalid_today() -> None:
+    with tempfile.TemporaryDirectory(prefix="chaos-arch-fixture-") as tmp:
+        root = Path(tmp)
+        make_base(root)
+        proc = subprocess.run(
+            [PYTHON, str(GUARD), "check", "--root", str(root), "--allowlist", str(root / "allowlist.json"), "--today", "not-a-date"],
+            capture_output=True,
+            text=True,
+        )
+        output = proc.stdout + proc.stderr
+        assert proc.returncode == 2, output
+        assert "invalid-argument" in output and "--today" in output, output
+
+
 # ---------------------------------------------------------------------------
 # Scope fixtures
 
@@ -563,10 +1047,13 @@ def make_scope_repo(base: Path) -> Tuple[Path, Path, Dict]:
         "allowed_paths": [
             "src/allowed/**",
             "tests/result/**",
+            "tests/architecture/scope.json",
         ],
     }
-    scope_path = base / "scope.json"
+    scope_path = repo / "tests/architecture/scope.json"
     write(scope_path, json.dumps(scope, indent=2) + "\n")
+    git(repo, "add", "tests/architecture/scope.json")
+    git(repo, "commit", "-q", "-m", "trusted scope")
     return repo, scope_path, scope
 
 
@@ -642,32 +1129,52 @@ def mut_policy_expansion(repo: Path) -> None:
 
 def test_trusted_committed_scope() -> None:
     with tempfile.TemporaryDirectory(prefix="chaos-scope-trusted-") as tmp:
-        repo, _, _ = make_scope_repo(Path(tmp))
-        head = git(repo, "rev-parse", "HEAD").stdout.strip()
-        scope_file = repo / "tests/architecture/scope.json"
-        trusted = {
-            "ticket": "fixture",
-            "base": head,
-            "approved_by": "integration owner",
-            "owner": "fixture",
-            "allowed_paths": [
-                "src/allowed/**",
-                "tests/result/**",
-                "tests/architecture/scope.json",
-            ],
-        }
-        write(scope_file, json.dumps(trusted, indent=2) + "\n")
-        git(repo, "add", "tests/architecture/scope.json")
-        git(repo, "commit", "-q", "-m", "trusted scope")
-        # A worker rewrites its own scope record to allow the forbidden path.
+        repo, scope_file, trusted = make_scope_repo(Path(tmp))
+        # A worker rewrites its own committed scope record and commits it with a forbidden edit.
         widened = dict(trusted)
         widened["allowed_paths"] = list(trusted["allowed_paths"]) + ["src/forbidden/**"]
         write(scope_file, json.dumps(widened, indent=2) + "\n")
         write(repo / "src/forbidden/file.txt", "worker edit\n")
+        git(repo, "add", "tests/architecture/scope.json", "src/forbidden/file.txt")
+        git(repo, "commit", "-q", "-m", "self-expanded scope and forbidden edit")
         proc = run_scope(repo, scope_file)
         output = proc.stdout + proc.stderr
         assert proc.returncode != 0, f"trusted committed scope fixture unexpectedly passed:\n{output}"
+        assert "untrusted-scope-rewrite" in output, output
         assert "out-of-scope-path" in output and "src/forbidden/file.txt" in output, output
+
+
+def test_scope_outside_repository_rejected() -> None:
+    with tempfile.TemporaryDirectory(prefix="chaos-scope-outside-") as tmp:
+        root = Path(tmp)
+        repo, scope_file, _ = make_scope_repo(root)
+        outside = root / "outside-scope.json"
+        write(outside, scope_file.read_text(encoding="utf-8"))
+        proc = run_scope(repo, outside)
+        output = proc.stdout + proc.stderr
+        assert proc.returncode != 0, output
+        assert "invalid-scope" in output, output
+
+
+def test_real_test_exceptions_are_specific() -> None:
+    sys.path.insert(0, str(HERE))
+    import guard
+
+    allowlist = json.loads((HERE / "allowlist.json").read_text(encoding="utf-8"))
+    exceptions = {ex["id"]: ex for ex in allowlist["exceptions"]}
+    event = {
+        "rule": "forbidden-qualified-reference",
+        "source": "tests/interaction/input-test.cpp",
+        "provider": "simulation",
+        "destination": "chaos::simulation::UnrelatedType",
+        "symbol": "chaos::simulation::UnrelatedType",
+        "target": "input-test",
+    }
+    assert not guard.exception_matches(exceptions["test-input-simulation-access"], event), (
+        "test-only exception still matches an unlisted operation in the same source"
+    )
+    known = dict(event, destination="chaos::simulation::Snapshot", symbol="chaos::simulation::Snapshot")
+    assert guard.exception_matches(exceptions["test-input-simulation-access"], known)
 
 
 def test_isolation_matrix_fixture() -> None:
@@ -726,6 +1233,202 @@ add_test(NAME unexpected-suite COMMAND fixture-test)
             raise AssertionError("isolation matrix unexpectedly accepted an extra suite")
 
 
+def test_isolation_matrix_cli_fixtures() -> None:
+    with tempfile.TemporaryDirectory(prefix="chaos-matrix-cli-") as tmp:
+        root = Path(tmp) / "repo"
+        root.mkdir()
+        write(root / "CMakeLists.txt", "add_library(chaos-simulation STATIC source.cpp)\n")
+        write(root / "source.cpp", "int fixtureValue() { return 0; }\n")
+        allowlist = {
+            "modules": {
+                "simulation": {
+                    "path": "src/simulation",
+                    "production_targets": ["chaos-simulation"],
+                    "test_targets": [],
+                }
+            }
+        }
+        config = {
+            "schema": 1,
+            "owner": "integration",
+            "rows": [
+                {
+                    "id": "planned-row",
+                    "planned": True,
+                    "modules": ["simulation"],
+                    "test_modules": [],
+                    "product_targets": ["chaos-simulation"],
+                    "test_targets": [],
+                    "suites": [],
+                    "gui": False,
+                    "qt": False,
+                }
+            ],
+        }
+        allowlist_path = root / "allowlist.json"
+        config_path = root / "matrix.json"
+        write(allowlist_path, json.dumps(allowlist, indent=2) + "\n")
+        write(config_path, json.dumps(config, indent=2) + "\n")
+        planned_proc = subprocess.run(
+            [PYTHON, str(HERE / "isolation_matrix.py"), "--root", str(root),
+             "--config", str(config_path), "--allowlist", str(allowlist_path), "--row", "planned-row"],
+            capture_output=True, text=True,
+        )
+        planned_output = planned_proc.stdout + planned_proc.stderr
+        assert planned_proc.returncode == 1, planned_output
+        assert "FAIL planned-row" in planned_output and "planned row target" in planned_output, planned_output
+        unknown_proc = subprocess.run(
+            [PYTHON, str(HERE / "isolation_matrix.py"), "--root", str(root),
+             "--config", str(config_path), "--allowlist", str(allowlist_path), "--row", "no-such-row"],
+            capture_output=True, text=True,
+        )
+        unknown_output = unknown_proc.stdout + unknown_proc.stderr
+        assert unknown_proc.returncode == 2, unknown_output
+        assert "FAIL unknown isolation matrix row" in unknown_output, unknown_output
+
+        bad_config = dict(config)
+        bad_config.pop("schema", None)
+        bad_config["rows"] = [dict(config["rows"][0], gui="no")]
+        bad_path = root / "bad-matrix.json"
+        write(bad_path, json.dumps(bad_config, indent=2) + "\n")
+        bad_proc = subprocess.run(
+            [PYTHON, str(HERE / "isolation_matrix.py"), "--root", str(root),
+             "--config", str(bad_path), "--allowlist", str(allowlist_path)],
+            capture_output=True, text=True,
+        )
+        bad_output = bad_proc.stdout + bad_proc.stderr
+        assert bad_proc.returncode == 2, bad_output
+        assert "FAIL config:" in bad_output and "schema" in bad_output and "gui must be boolean" in bad_output, bad_output
+
+        # Active row CLI end-to-end: a clean fixture passes, a failed row fails.
+        active_root = Path(tmp) / "active"
+        active_root.mkdir()
+        write(active_root / "src/simulation/CMakeLists.txt", "add_library(chaos-simulation STATIC source.cpp)\n")
+        write(active_root / "src/simulation/source.cpp", "int fixtureValue() { return 0; }\n")
+        write(active_root / "tests/simulation/CMakeLists.txt", """add_executable(fixture-test test.cpp)
+add_test(NAME fixture-suite COMMAND fixture-test)
+""")
+        write(active_root / "tests/simulation/test.cpp", "int main() { return 0; }\n")
+        active_allowlist = {
+            "modules": {
+                "simulation": {
+                    "path": "src/simulation",
+                    "production_targets": ["chaos-simulation"],
+                    "test_targets": ["fixture-test"],
+                    "source_paths": ["src/simulation/**"],
+                    "pure": True,
+                    "planned": False,
+                    "public_header_roots": [],
+                    "value_header_roots": [],
+                    "internal_paths": [],
+                }
+            }
+        }
+        active_config = {
+            "schema": 1,
+            "owner": "integration",
+            "rows": [{
+                "id": "active-row",
+                "planned": False,
+                "modules": ["simulation"],
+                "test_modules": ["simulation"],
+                "product_targets": ["chaos-simulation"],
+                "test_targets": ["fixture-test"],
+                "suites": ["fixture-suite"],
+                "gui": False,
+                "qt": False,
+            }],
+        }
+        active_allowlist_path = active_root / "allowlist.json"
+        active_config_path = active_root / "matrix.json"
+        write(active_allowlist_path, json.dumps(active_allowlist, indent=2) + "\n")
+        write(active_config_path, json.dumps(active_config, indent=2) + "\n")
+        pass_proc = subprocess.run(
+            [PYTHON, str(HERE / "isolation_matrix.py"), "--root", str(active_root),
+             "--config", str(active_config_path), "--allowlist", str(active_allowlist_path),
+             "--row", "active-row"],
+            capture_output=True, text=True, timeout=180,
+        )
+        pass_output = pass_proc.stdout + pass_proc.stderr
+        assert pass_proc.returncode == 0, pass_output
+        assert "PASS active-row" in pass_output, pass_output
+        write(active_root / "tests/simulation/CMakeLists.txt", """add_executable(fixture-test test.cpp)
+add_test(NAME fixture-suite COMMAND fixture-test)
+add_test(NAME unexpected-suite COMMAND fixture-test)
+""")
+        fail_proc = subprocess.run(
+            [PYTHON, str(HERE / "isolation_matrix.py"), "--root", str(active_root),
+             "--config", str(active_config_path), "--allowlist", str(active_allowlist_path),
+             "--row", "active-row"],
+            capture_output=True, text=True, timeout=180,
+        )
+        fail_output = fail_proc.stdout + fail_proc.stderr
+        assert fail_proc.returncode == 1, fail_output
+        assert "FAIL active-row" in fail_output and "unexpected test registrations" in fail_output, fail_output
+
+
+def test_verification_scripts_fixture() -> None:
+    with tempfile.TemporaryDirectory(prefix="chaos-wrappers-") as tmp:
+        base = Path(tmp)
+        repo = base / "repo"
+        arch = repo / "tests/architecture"
+        arch.mkdir(parents=True)
+        for name in ("run-local-verification.sh", "run-integration-check.sh"):
+            destination = arch / name
+            destination.write_text((HERE / name).read_text(encoding="utf-8"), encoding="utf-8")
+            os.chmod(destination, 0o755)
+        write(arch / "guard.py", """import os, sys
+with open(os.environ["STUB_LOG"], "a", encoding="utf-8") as handle:
+    handle.write("guard " + (sys.argv[1] if len(sys.argv) > 1 else "") + "\\n")
+if os.environ.get("STUB_FAIL") == "guard:" + (sys.argv[1] if len(sys.argv) > 1 else ""):
+    sys.exit(1)
+""")
+        write(arch / "test_guards.py", """import os, sys
+with open(os.environ["STUB_LOG"], "a", encoding="utf-8") as handle:
+    handle.write("test_guards\\n")
+if os.environ.get("STUB_FAIL") == "test_guards":
+    sys.exit(1)
+""")
+        matrix_stub = arch / "run-isolation-matrix.sh"
+        matrix_stub.write_text("""#!/usr/bin/env bash
+printf 'matrix\\n' >> "${STUB_LOG}"
+[[ "${STUB_FAIL:-}" == "matrix" ]] && exit 1
+exit 0
+""", encoding="utf-8")
+        os.chmod(matrix_stub, 0o755)
+        git(repo, "init", "-q")
+        git(repo, "config", "user.email", "fixture@example.test")
+        git(repo, "config", "user.name", "Fixture")
+        write(repo / "README.md", "fixture\n")
+        git(repo, "add", ".")
+        git(repo, "commit", "-q", "-m", "base")
+
+        def run_wrapper(script: str, fail: str = "") -> Tuple[subprocess.CompletedProcess, List[str]]:
+            log = base / "stub.log"
+            log.write_text("", encoding="utf-8")
+            env = os.environ.copy()
+            env["STUB_LOG"] = str(log)
+            env["STUB_FAIL"] = fail
+            proc = subprocess.run(
+                ["bash", str(arch / script), "scope.json"],
+                cwd=repo, env=env, capture_output=True, text=True,
+            )
+            return proc, [line for line in log.read_text(encoding="utf-8").splitlines() if line]
+
+        local_proc, local_log = run_wrapper("run-local-verification.sh")
+        assert local_proc.returncode == 0, local_proc.stdout + local_proc.stderr
+        assert local_log == ["guard check", "test_guards", "guard scope"], local_log
+        integration_proc, integration_log = run_wrapper("run-integration-check.sh")
+        assert integration_proc.returncode == 0, integration_proc.stdout + integration_proc.stderr
+        assert integration_log == ["guard check", "test_guards", "guard scope", "matrix"], integration_log
+        failed_local, failed_local_log = run_wrapper("run-local-verification.sh", "guard:check")
+        assert failed_local.returncode != 0, "local verification ignored a failing guard stage"
+        assert failed_local_log == ["guard check"], failed_local_log
+        failed_integration, failed_integration_log = run_wrapper("run-integration-check.sh", "matrix")
+        assert failed_integration.returncode != 0, "integration verification ignored a failing matrix stage"
+        assert failed_integration_log == ["guard check", "test_guards", "guard scope", "matrix"], failed_integration_log
+
+
 # ---------------------------------------------------------------------------
 # Static legal fixture and live repository
 
@@ -748,6 +1451,23 @@ def test_legal_fixture() -> None:
     cmd.append(str(fixture / "reader.cpp"))
     compile_proc = subprocess.run(cmd, capture_output=True, text=True)
     assert compile_proc.returncode == 0, f"legal FrameView reader did not compile:\n{compile_proc.stderr}"
+    with tempfile.TemporaryDirectory(prefix="chaos-legal-cmake-") as tmp:
+        build = Path(tmp) / "build"
+        configure = subprocess.run(
+            ["cmake", "-S", str(fixture), "-B", str(build)],
+            capture_output=True, text=True, timeout=120,
+        )
+        assert configure.returncode == 0, f"legal FrameView CMake configure failed:\n{configure.stdout}{configure.stderr}"
+        build_proc = subprocess.run(
+            ["cmake", "--build", str(build), "--parallel", "2"],
+            capture_output=True, text=True, timeout=120,
+        )
+        assert build_proc.returncode == 0, f"legal FrameView CMake build failed:\n{build_proc.stdout}{build_proc.stderr}"
+        run_proc = subprocess.run(
+            [str(build / "legal-frame-view-reader")],
+            capture_output=True, text=True, timeout=30,
+        )
+        assert run_proc.returncode == 0, f"legal FrameView reader failed:\n{run_proc.stdout}{run_proc.stderr}"
 
 
 def test_current_legal_reader(repo: Path) -> None:
@@ -768,6 +1488,9 @@ def test_live_repo(repo: Path) -> None:
 
 
 def main() -> int:
+    if not __debug__:
+        print("FAIL: fixture suite must not run with Python optimization (-O/PYTHONOPTIMIZE)", file=sys.stderr)
+        return 1
     parser = argparse.ArgumentParser()
     parser.add_argument("--root", default=str(HERE.parents[1]))
     args = parser.parse_args()
@@ -780,16 +1503,57 @@ def main() -> int:
     runner.expect_pass("positive: baseline fixture project passes")
     runner.expect_pass("positive: approved matching exception suppresses violation", mut_used_exception)
     runner.expect_pass("positive: commented-out include is ignored", mut_commented_include)
+    runner.expect_pass("positive: bracket CMake comment is ignored", mut_bracket_comment_ignored)
+    runner.expect_pass("positive: raw string include is ignored", mut_raw_string_include_ignored)
+    runner.expect_pass("positive: unresolved system angle include is ignored", mut_system_angle_include_ignored)
+    runner.expect_pass("positive: alias and imported targets do not become model targets", mut_alias_and_imported_targets)
+    runner.expect_pass("positive: legacy add_test signature registers required suite", mut_legacy_add_test)
+    runner.expect_pass("positive: approved private include root and compile usage pass", mut_approved_private_and_compile)
+    runner.expect_pass("positive: local queue.h in pure module is not Qt", mut_local_queue_header)
 
     # Graph negatives.
     runner.expect_reject("graph: forbidden direct link", mut_forbidden_link, [("forbidden-direct-link", "chaos-simulation")])
     runner.expect_reject("graph: dependency cycle", mut_cycle, [("dependency-cycle", "chaos-simulation")])
     runner.expect_reject("graph: unknown production target", mut_unknown_target, [("unknown-production-target", "chaos-extra")])
+    runner.expect_reject("graph: missing declared target", mut_missing_declared_target,
+                         [("missing-declared-target", "chaos-ghost")])
+    runner.expect_reject("graph: unresolved link generator expression", mut_unresolved_link_generator,
+                         [("unresolved-generator-expression", "CONFIG:Debug")])
+    runner.expect_reject("graph: unresolved CMake variable in link fails closed", mut_unresolved_variable_link,
+                         [("unresolved-cmake-variable", "FORBIDDEN_LIB")])
+    runner.expect_reject("graph: generator expression source fails closed", mut_generator_source,
+                         [("unresolved-generator-expression", "TARGET_OBJECTS")])
+    runner.expect_reject("graph: generator expression include root fails closed", mut_generator_include,
+                         [("unresolved-generator-expression", "CONFIG:Debug")])
+    runner.expect_reject("graph: generator expression compile option fails closed", mut_generator_compile_option,
+                         [("unresolved-generator-expression", "CONFIG:Debug")])
+    runner.expect_reject("graph: foreach legacy implicit items are modeled", mut_foreach_implicit_items,
+                         [("forbidden-direct-link", "chaos-simulation")])
+    runner.expect_reject("graph: foreach RANGE loop is modeled", mut_foreach_range,
+                         [("forbidden-direct-link", "chaos-simulation")])
+    runner.expect_reject("graph: ALIAS link is resolved to its target", mut_alias_link,
+                         [("forbidden-direct-link", "chaos-simulation")])
+    runner.expect_reject("graph: production target cannot link a test target", mut_production_links_test_target,
+                         [("forbidden-direct-link", "interaction-test")])
+    runner.expect_reject("graph: test target foreign source rejected", mut_test_target_foreign_source,
+                         [("foreign-implementation-source", "test target source")])
+    runner.expect_reject("graph: public edge requires PUBLIC visibility", mut_public_edge_private_link,
+                         [("unapproved-usage-requirement", "must be PUBLIC")])
     runner.expect_reject("graph: foreign implementation source", mut_foreign_source, [("foreign-implementation-source", "src/gui/main.cpp")])
     runner.expect_reject("graph: unauthorized test target cross-module link", mut_test_target_forbidden_link,
                          [("forbidden-direct-link", "chaos-simulation")])
     runner.expect_reject("graph: invalid allowlist schema", mut_invalid_visibility,
                          [("invalid-allowlist-schema", "visibility")])
+    runner.expect_reject("graph: missing allowlist schema version", mut_missing_schema,
+                         [("invalid-allowlist-schema", "schema")])
+    runner.expect_reject("graph: missing required allowlist key", mut_missing_required_key,
+                         [("invalid-allowlist-schema", "approved_exports")])
+    runner.expect_reject("graph: wrong allowlist field type is structured", mut_modules_wrong_type,
+                         [("invalid-allowlist-schema", "modules")])
+    runner.expect_reject("graph: overlapping module source paths rejected", mut_overlapping_source_paths,
+                         [("invalid-allowlist-schema", "declared by simulation")])
+    runner.expect_reject("graph: malformed allowlist rejected cleanly", mut_malformed_allowlist,
+                         [("invalid-allowlist-schema", "cannot load allowlist")])
     runner.expect_reject("graph: unapproved include root", mut_unapproved_include_root, [("unapproved-include-root", "destination=src")])
     runner.expect_reject("graph: unapproved usage requirement", mut_unapproved_usage_requirement, [("unapproved-usage-requirement", "chaos-simulation")])
     runner.expect_reject("graph: exported compile definition rejected", mut_compile_definition_usage,
@@ -802,27 +1566,72 @@ def main() -> int:
     runner.expect_reject("exceptions: unapproved exception", mut_unapproved_exception, [("unapproved-exception", "missing-approval")])
     runner.expect_reject("exceptions: whitespace approval rejected", mut_unapproved_whitespace_exception,
                          [("unapproved-exception", "blank-approval")])
+    runner.expect_reject("exceptions: unknown kind rejected", mut_unknown_exception_kind,
+                         [("unapproved-exception", "unknown-kind-exception")])
+    runner.expect_reject("exceptions: duplicate id rejected", mut_duplicate_exception_id,
+                         [("unapproved-exception", "duplicate-id")])
+    runner.expect_reject("exceptions: wildcard match rejected", mut_wildcard_exception,
+                         [("unapproved-exception", "wildcard-match")])
+    runner.expect_reject("exceptions: overbroad test exception rejected", mut_test_exception_without_operation,
+                         [("unapproved-exception", "overbroad-test-access")])
     runner.expect_reject("exceptions: expired exception", mut_expired_exception, [("expired-exception", "expired-bridge")])
     runner.expect_reject("exceptions: unused exception", mut_unused_exception, [("unused-exception", "never-used")])
     runner.expect_reject("exceptions: mismatched exception does not suppress", mut_exception_mismatch,
                          [("forbidden-direct-link", "chaos-simulation"), ("unused-exception", "mismatched-bridge")])
+    runner.case("guard: invalid --today exits 2 with structured violation", test_invalid_today)
+    runner.case("guard: missing CXX executable is a structured violation", test_missing_cxx_compiler)
+    runner.case("guard: graph and headers subcommands isolate exception domains", test_subcommand_domain_exceptions)
 
     # Header negatives.
     runner.expect_reject("headers: GUI imports Simulation value directly", mut_gui_import_value,
                          [("forbidden-direct-include", "chaos/simulation/values/frame.h")])
     runner.expect_reject("headers: transitive operation leak in value closure", mut_operation_leak,
                          [("operational-declaration-in-value-closure", "classify")])
+    runner.expect_reject("headers: trailing-return operation leak in value closure", mut_trailing_return_leak,
+                         [("operational-declaration-in-value-closure", "classify")])
     runner.expect_reject("headers: non-value data header in value closure", mut_value_internal_leak,
                          [("operational-declaration-in-value-closure", "src/simulation/other.h"),
                           ("operational-declaration-in-value-closure", "non-value header")])
+    runner.expect_reject("headers: public closure rejects non-public same-module header", mut_public_private_header_closure,
+                         [("internal-header-in-public-closure", "src/simulation/private.h")])
     runner.expect_reject("headers: Qt include in pure target", mut_qt_include_in_pure,
                          [("qt-in-pure-target", "QString")])
+    runner.expect_reject("headers: lowercase Qt include in pure target", mut_qt_lowercase_include,
+                         [("qt-in-pure-target", "qstring.h")])
     runner.expect_reject("headers: computed macro include rejected", mut_computed_include,
                          [("unresolved-project-include", "BAD_HEADER")])
+    runner.expect_reject("headers: unresolved .hh project include rejected", mut_unresolved_hh_include,
+                         [("unresolved-project-include", "module.hh")])
+    runner.expect_reject("headers: allowed edge outside provider exports rejected", mut_unapproved_export_boundary,
+                         [("unapproved-export-boundary", "src/simulation/simulation.h")])
+    runner.expect_reject("headers: public header compile cannot use private dependency exports", mut_public_header_private_dep_leak,
+                         [("public-header-compile-failure", "chaos/interaction/session.h")])
     runner.expect_reject("headers: namespace alias rejected", mut_namespace_alias,
                          [("forbidden-qualified-reference", "chaos::simulation")])
+    runner.expect_reject("headers: nested foreign namespace declaration rejected", mut_nested_namespace_declaration,
+                         [("forbidden-forward-declaration", "namespace:chaos::simulation")])
+    runner.expect_reject("headers: foreign scoped enum underlying-type forward rejected", mut_enum_underlying_forward,
+                         [("forbidden-forward-declaration", "Geometry")])
+    runner.expect_reject("headers: foreign unscoped enum forward rejected", mut_plain_enum_forward,
+                         [("forbidden-forward-declaration", "Mode")])
     runner.expect_reject("headers: production code cannot include test fixture", mut_production_includes_test_fixture,
                          [("forbidden-test-include", "tests/simulation/fixtures.h")])
+    runner.expect_reject("headers: unapproved resolved include rejected", mut_unapproved_resolved_include,
+                         [("unapproved-resolved-include", "outside.h")])
+    runner.expect_reject("headers: spaces around qualified reference rejected", mut_spaced_qualified_refs,
+                         [("forbidden-qualified-reference", "chaos::simulation::Geometry")])
+    runner.expect_reject("headers: leading-scope namespace alias rejected", mut_spaced_qualified_refs,
+                         [("forbidden-qualified-reference", "chaos::simulation")])
+    runner.expect_reject("headers: nested values namespace reference keeps full symbol", mut_values_namespace_reference,
+                         [("forbidden-qualified-reference", "chaos::simulation::values::Snapshot")])
+    runner.expect_reject("headers: nested values namespace alias rejected", mut_values_namespace_reference,
+                         [("forbidden-qualified-reference", "chaos::simulation::values")])
+    runner.expect_reject("headers: same-line operational declaration in value closure", mut_same_line_callable,
+                         [("operational-declaration-in-value-closure", "classify")])
+    runner.expect_reject("headers: defaulted destructor in value closure", mut_defaulted_destructor,
+                         [("operational-declaration-in-value-closure", "DefaultedOps")])
+    runner.expect_reject("headers: alignas type forward declaration detected", mut_aligned_forward_declaration,
+                         [("forbidden-forward-declaration", "Aligned")])
     runner.expect_reject("headers: relative internal include", mut_relative_internal,
                          [("forbidden-internal-include", "src/simulation/internal/secret.h")])
     runner.expect_reject("headers: public header indirectly includes internal", mut_public_indirect_internal,
@@ -849,7 +1658,14 @@ def main() -> int:
     runner.case("scope: committed unauthorized edit rejected", scope_case_rejected(mut_committed_forbidden, "src/forbidden/file.txt"))
     runner.case("scope: self-expanding policy edit rejected", scope_case_rejected(mut_policy_expansion, "tests/architecture/allowlist.json"))
     runner.case("scope: committed trusted scope resists self-expansion", test_trusted_committed_scope)
+    runner.case("scope: scope outside repository rejected", test_scope_outside_repository_rejected)
+    runner.case("scope: uncommitted scope record rejected", test_uncommitted_scope_record)
+    runner.case("scope: base tampering rejected", test_scope_base_tampering_rejected)
+    runner.case("scope: ticket tampering rejected", test_scope_ticket_tampering_rejected)
+    runner.case("exceptions: real test-only exceptions match only listed operations", test_real_test_exceptions_are_specific)
     runner.case("isolation matrix: clean row accepted and unexpected suite rejected", test_isolation_matrix_fixture)
+    runner.case("isolation matrix: unknown row and planned activation fail", test_isolation_matrix_cli_fixtures)
+    runner.case("verification scripts: stages run and failures propagate", test_verification_scripts_fixture)
 
     print(f"\nArchitecture guard fixtures: {runner.passed} passed, {len(runner.failures)} failed")
     if runner.failures:

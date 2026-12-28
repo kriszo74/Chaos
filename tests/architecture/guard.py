@@ -7,6 +7,7 @@ from __future__ import annotations
 import argparse
 import datetime as _dt
 import fnmatch
+import glob as _glob
 import json
 import os
 import re
@@ -20,8 +21,20 @@ from typing import Any, Dict, Iterable, List, Optional, Sequence, Set, Tuple
 
 
 MODEL = "DeepSeek V4.1 Flash 1214 (opencode-go/deepseek-v4.1-flash)"
-SOURCE_SUFFIXES = {".h", ".hpp", ".hh", ".hxx", ".c", ".cc", ".cpp", ".cxx"}
+HEADER_SUFFIXES = {".h", ".hpp", ".hh", ".hxx", ".inl", ".ipp", ".tpp", ".inc"}
+SOURCE_SUFFIXES = HEADER_SUFFIXES | {".c", ".cc", ".cpp", ".cxx"}
 SKIP_TREES = {"build", ".git", "_bmad", "_bmad-output", ".agents", ".claude", ".bmad-loop"}
+EXCEPTION_MATCH_KEYS = {"rule", "target", "source", "destination", "path", "provider", "symbol", "module"}
+
+
+def is_qt_header(name: str) -> bool:
+    normalized = name.replace("\\", "/").lstrip("./")
+    base = normalized.rsplit("/", 1)[-1]
+    if normalized.lower().startswith("qt"):
+        return True
+    if base.endswith(".h") and base.startswith("q"):
+        return True
+    return re.match(r"^Q[A-Z]", base) is not None
 
 
 def posix_rel(path: Path, root: Path) -> str:
@@ -120,24 +133,42 @@ def load_allowlist(path: Path) -> Dict[str, Any]:
     return data
 
 
+def _exception_rule_tokens(ex: Dict[str, Any]) -> Set[str]:
+    return {part.strip() for part in str(ex.get("rule", "")).split("/") if part.strip()}
+
+
 def _required_exception_fields(ex: Dict[str, Any]) -> List[str]:
     required_strings = ["id", "kind", "owner", "approved_by", "expires_on", "removal_trigger", "rule"]
     bad = [key for key in required_strings if not isinstance(ex.get(key), str) or not ex[key].strip()]
     match = ex.get("match")
     if not isinstance(match, dict) or not match:
         bad.append("match")
+        return bad
+    match_rules: Set[str] = set()
+    for key, expected in match.items():
+        if not isinstance(key, str) or key.strip() not in EXCEPTION_MATCH_KEYS:
+            bad.append("match")
+            break
+        values = expected if isinstance(expected, list) else [expected]
+        if not values or not all(isinstance(value, str) and value.strip() for value in values):
+            bad.append("match")
+            break
+        if any("*" in value or "?" in value for value in values):
+            bad.append("match")
+            break
+        if key == "rule":
+            match_rules.update(str(value) for value in values)
+    if "rule" not in match or not match_rules:
+        bad.append("match")
     else:
-        for key, expected in match.items():
-            if not isinstance(key, str) or not key.strip():
-                bad.append("match")
-                break
-            if isinstance(expected, list):
-                if not expected or not all(isinstance(value, str) and value.strip() for value in expected):
-                    bad.append("match")
-                    break
-            elif not isinstance(expected, str) or not expected.strip():
-                bad.append("match")
-                break
+        top_rules = _exception_rule_tokens(ex)
+        if top_rules and not top_rules.issubset(match_rules):
+            bad.append("match")
+    if ex.get("kind") not in ("temporary-production-exception", "test-only-exception"):
+        bad.append("kind")
+    if ex.get("kind") == "test-only-exception":
+        if not any(k in match for k in ("destination", "symbol", "target", "path")):
+            bad.append("match")
     return bad
 
 
@@ -145,12 +176,32 @@ def validate_allowlist_schema(allowlist: Dict[str, Any], allowlist_rel: str) -> 
     vs: List[Dict[str, Any]] = []
     def invalid(destination: str, detail: str) -> None:
         vs.append(violation("invalid-allowlist-schema", target="allowlist", source=allowlist_rel, destination=destination, detail=detail))
+    schema = allowlist.get("schema")
+    if isinstance(schema, bool) or schema != 1:
+        invalid("schema", "schema must be version 1")
     if not isinstance(allowlist.get("owner"), str) or not allowlist["owner"].strip():
         invalid("owner", "owner must be a non-empty string")
+    required_top_level = [
+        "modules",
+        "allowed_edges",
+        "approved_exports",
+        "approved_private_include_roots",
+        "approved_compile_definitions",
+        "approved_compile_features",
+        "approved_compile_options",
+        "required_test_suites",
+        "exceptions",
+    ]
+    for key in required_top_level:
+        if key not in allowlist:
+            invalid(key, "required allowlist field is missing")
     modules = allowlist.get("modules")
     if not isinstance(modules, dict) or not modules:
         invalid("modules", "modules must be a non-empty object")
         modules = {}
+    seen_targets: Dict[str, str] = {}
+    seen_module_paths: Dict[str, str] = {}
+    source_pattern_owners: Dict[str, str] = {}
     for mod_name, mod in modules.items():
         if not isinstance(mod, dict):
             invalid(f"modules.{mod_name}", "module must be an object")
@@ -160,12 +211,56 @@ def validate_allowlist_schema(allowlist: Dict[str, Any], allowlist_rel: str) -> 
                 invalid(f"modules.{mod_name}.{key}", "missing required module field")
         if "path" in mod and (not isinstance(mod["path"], str) or not mod["path"].strip()):
             invalid(f"modules.{mod_name}.path", "path must be a non-empty string")
+        elif isinstance(mod.get("path"), str):
+            path_value = mod["path"].strip().rstrip("/")
+            if path_value in seen_module_paths:
+                invalid(f"modules.{mod_name}.path", f"module path {path_value} is already declared by {seen_module_paths[path_value]}")
+            else:
+                seen_module_paths[path_value] = mod_name
+        patterns = mod.get("source_paths")
+        if isinstance(patterns, list):
+            for pattern in patterns:
+                if not isinstance(pattern, str) or not pattern.strip():
+                    continue
+                previous = source_pattern_owners.get(pattern)
+                if previous is not None and previous != mod_name:
+                    invalid(f"modules.{mod_name}.source_paths", f"source path glob {pattern} is also declared by {previous}")
+                else:
+                    source_pattern_owners[pattern] = mod_name
         for key in ("production_targets", "test_targets", "source_paths"):
             if key in mod and (not isinstance(mod[key], list) or not all(isinstance(v, str) and v.strip() for v in mod[key])):
                 invalid(f"modules.{mod_name}.{key}", f"{key} must be a list of non-empty strings")
+            elif key in ("production_targets", "test_targets") and isinstance(mod.get(key), list):
+                for target in mod[key]:
+                    if target in seen_targets:
+                        invalid(f"modules.{mod_name}.{key}", f"target {target} is already declared by {seen_targets[target]}")
+                    else:
+                        seen_targets[target] = mod_name
+        for key in ("public_header_roots", "value_header_roots", "internal_paths", "test_source_paths"):
+            if key not in mod:
+                continue
+            value = mod[key]
+            if not isinstance(value, list) or not all(isinstance(v, str) and v.strip() for v in value):
+                invalid(f"modules.{mod_name}.{key}", f"{key} must be a list of non-empty strings")
+                continue
+            if key in ("public_header_roots", "value_header_roots"):
+                for pattern in value:
+                    prefix = pattern.split("*")[0].rstrip("/")
+                    if not prefix or pattern.startswith(("*", "/")):
+                        invalid(f"modules.{mod_name}.{key}", "header root globs need a non-empty literal path prefix")
         for key in ("pure", "planned"):
             if key in mod and not isinstance(mod[key], bool):
                 invalid(f"modules.{mod_name}.{key}", f"{key} must be boolean")
+    for mod_name, mod in modules.items():
+        if not isinstance(mod, dict):
+            continue
+        for pattern in mod.get("source_paths", []) if isinstance(mod.get("source_paths"), list) else []:
+            if not isinstance(pattern, str) or not pattern.strip():
+                continue
+            for other_name, other_path in seen_module_paths.items():
+                if other_name != mod_name and path_matches_any(other_path, [pattern]):
+                    invalid(f"modules.{mod_name}.source_paths", f"source path glob {pattern} overlaps module {other_name} path {other_path}")
+    allowed_module_paths = {mod.get("path", "") for mod in modules.values() if isinstance(mod, dict)}
     edges = allowlist.get("allowed_edges")
     if not isinstance(edges, list):
         invalid("allowed_edges", "allowed_edges must be a list")
@@ -185,8 +280,12 @@ def validate_allowlist_schema(allowlist: Dict[str, Any], allowlist_rel: str) -> 
             invalid(f"allowed_edges[{index}].visibility", "visibility must be 'private' or 'public'")
     for key in ("approved_exports", "approved_private_include_roots"):
         value = allowlist.get(key, {})
-        if not isinstance(value, dict) or not all(isinstance(k, str) and isinstance(v, list) and all(isinstance(p, str) for p in v) for k, v in value.items()):
-            invalid(key, f"{key} must map target names to lists of paths")
+        if not isinstance(value, dict) or not all(isinstance(k, str) and isinstance(v, list) and all(isinstance(p, str) and p.strip() for p in v) for k, v in value.items()):
+            invalid(key, f"{key} must map target names to lists of non-empty paths")
+            continue
+        for target in value:
+            if target not in seen_targets:
+                invalid(f"{key}.{target}", f"{key} names an undeclared target")
     for key in ("approved_compile_definitions", "approved_compile_features", "approved_compile_options", "required_test_suites"):
         value = allowlist.get(key, [])
         if not isinstance(value, list) or not all(isinstance(item, str) and item.strip() for item in value):
@@ -227,9 +326,6 @@ def apply_exceptions(
         if not isinstance(ex, dict):
             out.append(violation("unapproved-exception", target=f"exception[{index}]", source=allowlist_rel, destination="exceptions", detail="exception entry is not an object"))
             continue
-        if active_rules is not None and not (_exception_rules(ex) & active_rules):
-            # A partial subcommand only judges exceptions in its own rule domain.
-            continue
         missing = _required_exception_fields(ex)
         ex_id = str(ex.get("id", f"exception[{index}]"))
         if ex_id in seen_ids:
@@ -266,10 +362,15 @@ def apply_exceptions(
             continue
         valid.append(ex)
 
+    domain_valid = [
+        ex for ex in valid
+        if active_rules is None or (_exception_rules(ex) & active_rules)
+    ]
+
     used: Set[str] = set()
     for v in violations:
         matched = None
-        for ex in valid:
+        for ex in domain_valid:
             if exception_matches(ex, v):
                 matched = ex
                 used.add(str(ex["id"]))
@@ -279,7 +380,7 @@ def apply_exceptions(
             continue
         out.append(v)
 
-    for ex in valid:
+    for ex in domain_valid:
         if str(ex["id"]) not in used:
             out.append(violation(
                 "unused-exception",
@@ -298,17 +399,26 @@ def exception_matches(ex: Dict[str, Any], v: Dict[str, Any]) -> bool:
     for key, expected in match.items():
         actual = v.get(key)
         if isinstance(expected, list):
-            if actual not in expected:
+            if not any(_match_value(key, actual, item) for item in expected):
                 return False
             continue
-        if expected == "*":
-            continue
-        if isinstance(actual, str) and isinstance(expected, str):
-            if not fnmatch.fnmatchcase(actual, expected):
-                return False
-        elif actual != expected:
+        if not _match_value(key, actual, expected):
             return False
     return True
+
+
+def _match_value(key: str, actual: Any, expected: Any) -> bool:
+    actual_text = str(actual) if actual is not None else None
+    expected_text = str(expected)
+    if key == "symbol":
+        if actual_text == expected_text:
+            return True
+        return bool(actual_text and expected_text.startswith("chaos::") and actual_text.startswith(expected_text + "::"))
+    if key == "destination" and expected_text.startswith("chaos::"):
+        if actual_text == expected_text:
+            return True
+        return bool(actual_text and actual_text.startswith(expected_text + "::"))
+    return actual_text == expected_text if isinstance(expected, str) else actual == expected
 
 
 # ---------------------------------------------------------------------------
@@ -344,32 +454,50 @@ class BuildModel:
     tests: Set[str] = field(default_factory=set)
     qt_files: Dict[str, List[str]] = field(default_factory=dict)
     cmake_files: List[Path] = field(default_factory=list)
+    aliases: Dict[str, str] = field(default_factory=dict)
 
 
 def _strip_cmake_comments(text: str) -> str:
     result: List[str] = []
-    for line in text.splitlines():
-        out: List[str] = []
-        in_quote = False
-        escaped = False
-        for char in line:
-            if escaped:
-                out.append(char)
-                escaped = False
+    i = 0
+    n = len(text)
+    in_quote = False
+    escaped = False
+    while i < n:
+        char = text[i]
+        if escaped:
+            result.append(char)
+            escaped = False
+            i += 1
+            continue
+        if char == "\\":
+            result.append(char)
+            escaped = True
+            i += 1
+            continue
+        if char == '"':
+            in_quote = not in_quote
+            result.append(char)
+            i += 1
+            continue
+        if not in_quote and char == "#":
+            bracket = re.match(r"#\[(=*)\[", text[i:])
+            if bracket:
+                close = "]" + bracket.group(1) + "]"
+                j = text.find(close, i + bracket.end())
+                j = n if j == -1 else j + len(close)
+                segment = text[i:j]
+                result.append("".join("\n" if ch == "\n" else " " for ch in segment))
+                i = j
                 continue
-            if char == "\\":
-                out.append(char)
-                escaped = True
-                continue
-            if char == '"':
-                in_quote = not in_quote
-                out.append(char)
-                continue
-            if char == "#" and not in_quote:
-                break
-            out.append(char)
-        result.append("".join(out))
-    return "\n".join(result)
+            j = text.find("\n", i)
+            j = n if j == -1 else j
+            result.append(" " * (j - i))
+            i = j
+            continue
+        result.append(char)
+        i += 1
+    return "".join(result)
 
 
 def _split_cmake_args(content: str) -> List[str]:
@@ -503,12 +631,22 @@ class CMakeExecutor:
         self.scopes: List[Dict[str, str]] = []
         self.processed: Set[Path] = set()
         self.current_file: Optional[Path] = None
+        self.current_dir: Path = self.root
+        self.global_definitions: List[str] = []
+        self.global_options: List[str] = []
+        self.global_includes: List[str] = []
 
     def lookup(self, name: str) -> str:
         for scope in reversed(self.scopes):
             if name in scope:
                 return scope[name]
-        return self.globals.get(name, "")
+        if name in ("CMAKE_CURRENT_SOURCE_DIR", "CMAKE_CURRENT_LIST_DIR"):
+            return str(self.current_dir)
+        if name in self.globals:
+            return self.globals[name]
+        # Preserve unresolved variables so callers fail closed instead of
+        # silently dropping a source, include root or link dependency.
+        return "${" + name + "}"
 
     def expand(self, value: str) -> str:
         for _ in range(8):
@@ -576,11 +714,76 @@ class CMakeExecutor:
         self.execute(commands)
         self.current_file = old_file
 
+    def set_var(self, var: str, value: str) -> None:
+        if self.scopes:
+            self.scopes[-1][var] = value
+        else:
+            self.globals[var] = value
+
     def execute(self, commands: List[Command]) -> None:
         index = 0
         while index < len(commands):
             cmd = commands[index]
             name = cmd.name
+            self.current_dir = cmd.file.parent
+            if name == "foreach":
+                end_name = "endforeach"
+                depth = 1
+                body: List[Command] = []
+                j = index + 1
+                while j < len(commands):
+                    n = commands[j].name
+                    if n == "foreach":
+                        depth += 1
+                    elif n == end_name:
+                        depth -= 1
+                        if depth == 0:
+                            break
+                    body.append(commands[j])
+                    j += 1
+                args = self.expand_args(cmd.args)
+                items: List[str] = []
+                if args:
+                    loop_var = args[0]
+                    rest = args[1:]
+                    if rest and rest[0] == "IN":
+                        rest = rest[1:]
+                        if rest and rest[0] == "LISTS":
+                            for var_name in rest[1:]:
+                                items.extend(part for part in self.lookup(var_name).split(";") if part)
+                        else:
+                            if rest and rest[0] == "ITEMS":
+                                rest = rest[1:]
+                            items.extend(rest)
+                    elif rest and rest[0] == "RANGE":
+                        numbers: List[int] = []
+                        for value in rest[1:]:
+                            try:
+                                numbers.append(int(value))
+                            except ValueError:
+                                numbers.append(0)
+                        if len(numbers) == 1:
+                            start, stop, step = 0, numbers[0], 1
+                        elif len(numbers) == 2:
+                            start, stop, step = numbers[0], numbers[1], 1
+                        elif len(numbers) >= 3:
+                            start, stop, step = numbers[0], numbers[1], numbers[2] or 1
+                        else:
+                            start, stop, step = 0, -1, 1
+                        if step > 0 and start <= stop:
+                            items.extend(str(value) for value in range(start, min(stop, start + 10000) + 1, step))
+                        elif step < 0 and start >= stop:
+                            items.extend(str(value) for value in range(start, max(stop, start - 10000) - 1, step))
+                    elif rest:
+                        # Legacy foreach(<loop_var> <items>) form.
+                        items.extend(rest)
+                    for item in items:
+                        scope: Dict[str, str] = {loop_var: item}
+                        self.scopes.append(scope)
+                        self.execute(body)
+                        self.scopes.pop()
+                index = j + 1
+                continue
             if name in ("function", "macro"):
                 end_name = "end" + name
                 depth = 1
@@ -624,17 +827,100 @@ class CMakeExecutor:
 
     def handle_command(self, cmd: Command) -> None:
         name = cmd.name
+        self.current_dir = cmd.file.parent
         args = self.expand_args(cmd.args)
         file_rel = posix_rel(cmd.file, self.root)
         current_dir = cmd.file.parent
 
         if name == "set" and args:
-            var = args[0]
-            value = ";".join(args[1:])
-            if self.scopes:
-                self.scopes[-1][var] = value
+            self.set_var(args[0], ";".join(args[1:]))
+            return
+        if name == "file" and args:
+            action = args[0].upper()
+            if action in ("GLOB", "GLOB_RECURSE") and len(args) >= 2:
+                var_name = args[1]
+                patterns: List[str] = []
+                skip_next = False
+                for token in args[2:]:
+                    if skip_next:
+                        skip_next = False
+                        continue
+                    if token in ("LIST_DIRECTORIES", "RELATIVE"):
+                        skip_next = True
+                        continue
+                    if token == "CONFIGURE_DEPENDS":
+                        continue
+                    patterns.append(token)
+                found_items: List[str] = []
+                for pattern in patterns:
+                    search = pattern if os.path.isabs(pattern) else os.path.join(str(current_dir), pattern)
+                    for found in sorted(_glob.glob(search, recursive=(action == "GLOB_RECURSE"))):
+                        found_items.append(self.norm_path_arg(found, self.root))
+                self.set_var(var_name, ";".join(found_items))
+                return
+            return
+        if name == "aux_source_directory" and len(args) >= 2:
+            source_dir = Path(args[0])
+            if not source_dir.is_absolute():
+                source_dir = (current_dir / source_dir)
+            found_items = []
+            if source_dir.is_dir():
+                for path in sorted(source_dir.iterdir()):
+                    if path.is_file() and path.suffix in SOURCE_SUFFIXES:
+                        found_items.append(self.norm_path_arg(str(path), self.root))
+            self.set_var(args[1], ";".join(found_items))
+            return
+        if name == "option" and args:
+            if args[0] not in self.globals and self.lookup(args[0]) == "":
+                self.set_var(args[0], args[2] if len(args) > 2 else "ON")
+            return
+        if name == "list" and len(args) >= 2:
+            action = args[0].upper()
+            var = args[1]
+            current = [part for part in self.lookup(var).split(";") if part]
+            values = args[2:]
+            if action == "APPEND":
+                current.extend(values)
+            elif action == "PREPEND":
+                current = list(values) + current
+            elif action == "REMOVE_ITEM":
+                current = [part for part in current if part not in values]
             else:
-                self.globals[var] = value
+                return
+            self.set_var(var, ";".join(current))
+            return
+        if name == "include" and args:
+            candidate = (current_dir / args[0]).resolve()
+            if candidate.is_file():
+                self.execute_file(candidate)
+            return
+        if name == "add_compile_definitions":
+            self.global_definitions.extend(args)
+            return
+        if name == "add_compile_options":
+            self.global_options.extend(args)
+            return
+        if name == "include_directories":
+            for item in args:
+                if item in ("BEFORE", "AFTER", "SYSTEM"):
+                    continue
+                self.global_includes.append(self.norm_path_arg(item, current_dir))
+            return
+        if name == "set_property" and len(args) >= 4 and args[0] == "TARGET" and "PROPERTY" in args:
+            target = self.model.targets.get(args[1])
+            prop_index = args.index("PROPERTY")
+            if target and prop_index + 1 < len(args):
+                prop = args[prop_index + 1].upper()
+                values = args[prop_index + 2:]
+                if prop == "INCLUDE_DIRECTORIES":
+                    for item in values:
+                        target.includes.append((self.norm_path_arg(item, current_dir), "PRIVATE"))
+                elif prop == "LINK_LIBRARIES":
+                    for item in values:
+                        target.links.append((self._unwrap_generator(item), "PRIVATE"))
+                elif prop == "SOURCES":
+                    for item in values:
+                        target.sources.append(self.norm_path_arg(item, current_dir))
             return
         if name == "add_subdirectory" and args:
             subdir = (current_dir / args[0]).resolve()
@@ -643,12 +929,26 @@ class CMakeExecutor:
             return
         if name == "add_library" and args:
             target_name = args[0]
+            upper_args = [item.upper() for item in args[1:]]
+            if "ALIAS" in upper_args:
+                if len(args) >= 3:
+                    self.model.aliases[target_name] = args[2]
+                return
+            if "IMPORTED" in upper_args:
+                return
             kind = args[1].upper() if len(args) > 1 and args[1].upper() in {"STATIC", "SHARED", "MODULE", "OBJECT", "INTERFACE"} else "STATIC"
             sources = args[2:] if len(args) > 2 and args[1].upper() in {"STATIC", "SHARED", "MODULE", "OBJECT", "INTERFACE"} else args[1:]
             self._add_target(target_name, kind, sources, current_dir, cmd.file)
             return
         if name in ("add_executable", "qt_add_executable") and args:
             target_name = args[0]
+            upper_args = [item.upper() for item in args[1:]]
+            if name == "add_executable" and "ALIAS" in upper_args:
+                if len(args) >= 3:
+                    self.model.aliases[target_name] = args[2]
+                return
+            if name == "add_executable" and "IMPORTED" in upper_args:
+                return
             sources = args[1:]
             self._add_target(target_name, "EXECUTABLE", sources, current_dir, cmd.file)
             if name == "qt_add_executable":
@@ -714,6 +1014,9 @@ class CMakeExecutor:
                 if item.startswith("NAME=") and len(item) > 5:
                     test_name = item[5:]
                     break
+            if test_name is None and expanded and expanded[0] not in ("COMMAND", "WORKING_DIRECTORY", "CONFIGURATIONS"):
+                # Legacy add_test(<name> <command> [<arg>...]) signature.
+                test_name = expanded[0]
             if test_name:
                 self.model.tests.add(test_name)
             return
@@ -730,10 +1033,17 @@ class CMakeExecutor:
         if target is None:
             target = Target(name=name, kind=kind, cmake_file=file)
             self.model.targets[name] = target
+        option_keywords = {"PRIVATE", "PUBLIC", "INTERFACE", "EXCLUDE_FROM_ALL", "WIN32", "MACOSX_BUNDLE", "IMPORTED", "ALIAS", "GLOBAL"}
         for source in sources:
-            if not source or source in ("PRIVATE", "PUBLIC", "INTERFACE"):
+            if not source or source.upper() in option_keywords:
                 continue
             target.sources.append(self.norm_path_arg(source, current_dir))
+        for definition in self.global_definitions:
+            target.compile_definitions.append((self._unwrap_generator(definition), "PRIVATE"))
+        for option in self.global_options:
+            target.compile_options.append((self._unwrap_generator(option), "PRIVATE"))
+        for include_dir in self.global_includes:
+            target.includes.append((include_dir, "PRIVATE"))
 
     def _visibility_items(self, args: List[str]) -> List[Tuple[str, str]]:
         out: List[Tuple[str, str]] = []
@@ -776,7 +1086,9 @@ def module_primary_target(allowlist: Dict[str, Any], module_name: str) -> str:
 
 
 def file_module(rel_path: str, allowlist: Dict[str, Any], is_test_hint: bool = False) -> Tuple[Optional[str], bool]:
-    rel_path = rel_path.lstrip("./")
+    rel_path = rel_path.replace("\\", "/")
+    while rel_path.startswith("./"):
+        rel_path = rel_path[2:]
     # Test files map to the module directory they test.
     if rel_path.startswith("tests/"):
         parts = rel_path.split("/")
@@ -832,6 +1144,28 @@ def graph_violations(root: Path, allowlist: Dict[str, Any], model: BuildModel) -
                 detail="target is not declared in the integration allowlist",
                 path=name,
             ))
+    for mod_name, mod in sorted(allowlist.get("modules", {}).items()):
+        if mod.get("planned"):
+            continue
+        for key in ("production_targets", "test_targets"):
+            for declared in mod.get(key, []):
+                if declared not in model.targets:
+                    vs.append(violation(
+                        "missing-declared-target",
+                        target=declared,
+                        source="tests/architecture/allowlist.json",
+                        destination=declared,
+                        detail=f"allowlisted {key[:-1]} is not defined in the CMake model",
+                        module=mod_name,
+                        path=declared,
+                    ))
+
+    def unresolved_item_rule(item: str) -> Optional[str]:
+        if "${" in item:
+            return "unresolved-cmake-variable"
+        if "$<" in item:
+            return "unresolved-generator-expression"
+        return None
 
     # Source ownership for production targets.
     for name, target in sorted(model.targets.items()):
@@ -842,6 +1176,17 @@ def graph_violations(root: Path, allowlist: Dict[str, Any], model: BuildModel) -
         for source in target.sources:
             if not source or source.endswith("CMakeLists.txt"):
                 continue
+            unresolved_rule = unresolved_item_rule(source)
+            if unresolved_rule:
+                vs.append(violation(
+                    unresolved_rule,
+                    target=name,
+                    source=cmake_rel(target.cmake_file),
+                    destination=source,
+                    detail="source entry contains an unresolved CMake variable or generator expression",
+                    module=mod_name,
+                ))
+                continue
             if not path_matches_any(source, patterns):
                 vs.append(violation(
                     "foreign-implementation-source",
@@ -849,6 +1194,40 @@ def graph_violations(root: Path, allowlist: Dict[str, Any], model: BuildModel) -
                     source=source,
                     destination=source,
                     detail=f"source is not owned by module {mod_name}",
+                    module=mod_name,
+                    path=source,
+                ))
+
+    # Source ownership for test targets.
+    for name, target in sorted(model.targets.items()):
+        if name in prod_map or not (name in test_map or cmake_rel(target.cmake_file).startswith("tests/")):
+            continue
+        mod_name = test_map.get(name) or file_module(cmake_rel(target.cmake_file), allowlist)[0]
+        if not mod_name or mod_name not in allowlist.get("modules", {}):
+            continue
+        mod_cfg = allowlist["modules"][mod_name]
+        allowed_patterns = list(mod_cfg.get("source_paths", [])) + list(mod_cfg.get("test_source_paths", [])) + [f"tests/{mod_name}/**"]
+        for source in target.sources:
+            if not source or source.endswith("CMakeLists.txt"):
+                continue
+            unresolved_rule = unresolved_item_rule(source)
+            if unresolved_rule:
+                vs.append(violation(
+                    unresolved_rule,
+                    target=name,
+                    source=cmake_rel(target.cmake_file),
+                    destination=source,
+                    detail="test target source entry contains an unresolved CMake variable or generator expression",
+                    module=mod_name,
+                ))
+                continue
+            if not path_matches_any(source, allowed_patterns):
+                vs.append(violation(
+                    "foreign-implementation-source",
+                    target=name,
+                    source=source,
+                    destination=source,
+                    detail=f"test target source is not owned by module {mod_name}",
                     module=mod_name,
                     path=source,
                 ))
@@ -867,27 +1246,49 @@ def graph_violations(root: Path, allowlist: Dict[str, Any], model: BuildModel) -
         module = allowlist["modules"].get(from_mod, {})
         is_test_target = name in test_map or posix_rel(target.cmake_file, root).startswith("tests/")
         for item, visibility in target.links:
-            item_target = model.targets.get(item)
-            to_mod = prod_map.get(item) or test_map.get(item)
-            if module.get("pure") and item.lower().startswith("qt"):
+            unresolved_rule = unresolved_item_rule(item)
+            if unresolved_rule:
+                vs.append(violation(
+                    unresolved_rule,
+                    target=name,
+                    source=cmake_rel(target.cmake_file),
+                    destination=item,
+                    detail="link dependency uses an unresolved CMake variable or generator expression",
+                    module=from_mod,
+                ))
+                continue
+            resolved_item = model.aliases.get(item, item)
+            item_target = model.targets.get(resolved_item)
+            to_mod = prod_map.get(resolved_item) or test_map.get(resolved_item)
+            if module.get("pure") and resolved_item.lower().startswith("qt"):
                 vs.append(violation(
                     "qt-in-pure-target",
                     target=name,
                     source=cmake_rel(target.cmake_file),
-                    destination=item,
+                    destination=resolved_item,
                     detail=f"pure module {from_mod} links Qt",
                     module=from_mod,
                 ))
                 continue
-            if to_mod is None and (item.startswith("chaos-") or item.startswith("space-view") or item in all_known_targets):
-                if item not in model.targets:
+            if not is_test_target and resolved_item in test_map:
+                vs.append(violation(
+                    "forbidden-direct-link",
+                    target=name,
+                    source=cmake_rel(target.cmake_file),
+                    destination=resolved_item,
+                    detail=f"production target may not link test target {resolved_item}",
+                    module=from_mod,
+                ))
+                continue
+            if to_mod is None and (resolved_item.startswith("chaos-") or resolved_item.startswith("space-view") or resolved_item in all_known_targets):
+                if resolved_item not in model.targets:
                     vs.append(violation(
                         "unknown-production-target",
                         target=name,
                         source=cmake_rel(target.cmake_file),
-                        destination=item,
+                        destination=resolved_item,
                         detail="linked project target is not defined",
-                        path=item,
+                        path=resolved_item,
                     ))
                     continue
             if to_mod is None:
@@ -901,7 +1302,7 @@ def graph_violations(root: Path, allowlist: Dict[str, Any], model: BuildModel) -
                     "forbidden-direct-link",
                     target=name,
                     source=cmake_rel(target.cmake_file),
-                    destination=item,
+                    destination=resolved_item,
                     detail=f"test target may not directly link module {to_mod} without a named test exception",
                     module=from_mod,
                 ))
@@ -912,7 +1313,7 @@ def graph_violations(root: Path, allowlist: Dict[str, Any], model: BuildModel) -
                     "forbidden-direct-link",
                     target=name,
                     source=cmake_rel(target.cmake_file),
-                    destination=item,
+                    destination=resolved_item,
                     detail=f"edge {from_mod} -> {to_mod} is not in the allowlist",
                     module=from_mod,
                 ))
@@ -923,8 +1324,17 @@ def graph_violations(root: Path, allowlist: Dict[str, Any], model: BuildModel) -
                         "unapproved-usage-requirement",
                         target=name,
                         source=cmake_rel(target.cmake_file),
-                        destination=item,
+                        destination=resolved_item,
                         detail=f"edge {from_mod} -> {to_mod} must be PRIVATE, got {visibility}",
+                        module=from_mod,
+                    ))
+                elif required_vis == "public" and visibility != "PUBLIC":
+                    vs.append(violation(
+                        "unapproved-usage-requirement",
+                        target=name,
+                        source=cmake_rel(target.cmake_file),
+                        destination=resolved_item,
+                        detail=f"edge {from_mod} -> {to_mod} must be PUBLIC, got {visibility}",
                         module=from_mod,
                     ))
 
@@ -938,6 +1348,17 @@ def graph_violations(root: Path, allowlist: Dict[str, Any], model: BuildModel) -
         module = allowlist["modules"].get(mod_name, {})
         is_test_target = name in test_map or posix_rel(target.cmake_file, root).startswith("tests/")
         for inc_path, visibility in target.includes:
+            unresolved_rule = unresolved_item_rule(inc_path)
+            if unresolved_rule:
+                vs.append(violation(
+                    unresolved_rule,
+                    target=name,
+                    source=cmake_rel(target.cmake_file),
+                    destination=inc_path,
+                    detail="include root contains an unresolved CMake variable or generator expression",
+                    module=mod_name,
+                ))
+                continue
             if visibility in ("PUBLIC", "INTERFACE"):
                 allowed = approved_exports.get(name, []) if not is_test_target else []
                 if is_test_target:
@@ -975,15 +1396,27 @@ def graph_violations(root: Path, allowlist: Dict[str, Any], model: BuildModel) -
         ]
         for entries, approved_items, label in usage_groups:
             for item, visibility in entries:
-                if visibility in ("PUBLIC", "INTERFACE") and item not in approved_items:
-                    vs.append(violation(
-                        "unapproved-usage-requirement",
-                        target=name,
-                        source=cmake_rel(target.cmake_file),
-                        destination=item,
-                        detail=f"exported {label} {item!r} is not approved for {name}",
-                        module=mod_name,
-                    ))
+                if visibility in ("PUBLIC", "INTERFACE"):
+                    unresolved_rule = unresolved_item_rule(item)
+                    if unresolved_rule:
+                        vs.append(violation(
+                            unresolved_rule,
+                            target=name,
+                            source=cmake_rel(target.cmake_file),
+                            destination=item,
+                            detail=f"exported {label} contains an unresolved CMake variable or generator expression",
+                            module=mod_name,
+                        ))
+                        continue
+                    if item not in approved_items:
+                        vs.append(violation(
+                            "unapproved-usage-requirement",
+                            target=name,
+                            source=cmake_rel(target.cmake_file),
+                            destination=item,
+                            detail=f"exported {label} {item!r} is not approved for {name}",
+                            module=mod_name,
+                        ))
 
     # Qt discovery / autogeneration in a pure module.
     for qt_file, commands in sorted(model.qt_files.items()):
@@ -1066,6 +1499,27 @@ def graph_violations(root: Path, allowlist: Dict[str, Any], model: BuildModel) -
 # Header/include/declaration guard
 
 
+def _raw_string_end(text: str, start: int) -> Optional[int]:
+    if start > 0 and (text[start - 1].isalnum() or text[start - 1] == "_"):
+        return None
+    prefix_len = None
+    for prefix in ('u8R"', 'uR"', 'UR"', 'LR"', 'R"'):
+        if text.startswith(prefix, start):
+            prefix_len = len(prefix)
+            break
+    if prefix_len is None:
+        return None
+    paren = text.find("(", start + prefix_len)
+    if paren == -1:
+        return None
+    delimiter = text[start + prefix_len:paren]
+    if len(delimiter) > 16 or any(ch in delimiter for ch in " \t\r\n\\()"):
+        return None
+    close = ")" + delimiter + '"'
+    end = text.find(close, paren + 1)
+    return len(text) if end == -1 else end + len(close)
+
+
 def strip_cpp_comments_and_strings(text: str) -> str:
     out: List[str] = []
     i = 0
@@ -1075,6 +1529,11 @@ def strip_cpp_comments_and_strings(text: str) -> str:
         c = text[i]
         nxt = text[i + 1] if i + 1 < n else ""
         if state == "code":
+            raw_end = _raw_string_end(text, i)
+            if raw_end is not None:
+                out.append("".join("\n" if ch == "\n" else " " for ch in text[i:raw_end]))
+                i = raw_end
+                continue
             if c == "/" and nxt == "/":
                 state = "line"
                 out.append("  ")
@@ -1135,6 +1594,11 @@ def strip_cpp_comments(text: str) -> str:
         c = text[i]
         nxt = text[i + 1] if i + 1 < n else ""
         if state == "code":
+            raw_end = _raw_string_end(text, i)
+            if raw_end is not None:
+                out.append("".join("\n" if ch == "\n" else " " for ch in text[i:raw_end]))
+                i = raw_end
+                continue
             if c == "/" and nxt == "/":
                 state = "line"
                 out.append("  ")
@@ -1192,13 +1656,12 @@ class IncludeDirective:
     line: int
 
 
-def parse_includes(path: Path) -> List[IncludeDirective]:
+def parse_includes(path: Path, text: Optional[str] = None) -> List[IncludeDirective]:
     out: List[IncludeDirective] = []
-    try:
-        text = strip_cpp_comments(path.read_text(encoding="utf-8", errors="replace"))
-    except Exception:
-        return out
-    for index, line in enumerate(text.splitlines(), start=1):
+    if text is None:
+        text = path.read_text(encoding="utf-8", errors="replace")
+    stripped = strip_cpp_comments(text)
+    for index, line in enumerate(stripped.splitlines(), start=1):
         m = re.match(r"^\s*#\s*include\s*([<\"])([^>\"]+)[>\"]", line)
         if m:
             out.append(IncludeDirective(kind="quote" if m.group(1) == '"' else "angle", name=m.group(2), line=index))
@@ -1229,8 +1692,17 @@ class HeaderIndex:
                     if source not in production_sources:
                         self.test_sources.add(source)
         self.project_files: List[str] = []
-        for base in (self.root / "src", self.root / "tests", self.root / "cli"):
-            if not base.exists():
+        scan_bases: Set[Path] = {self.root / "src", self.root / "tests", self.root / "cli"}
+        for mod in allowlist.get("modules", {}).values():
+            mod_path = mod.get("path", "") if isinstance(mod, dict) else ""
+            if isinstance(mod_path, str) and mod_path:
+                scan_bases.add(self.root / mod_path.split("*")[0].rstrip("/"))
+            for pattern in mod.get("source_paths", []) if isinstance(mod, dict) else []:
+                prefix = pattern.split("*")[0].rstrip("/")
+                if prefix:
+                    scan_bases.add(self.root / prefix)
+        for base in sorted(scan_bases):
+            if not base.exists() or not base.is_dir():
                 continue
             for path in base.rglob("*"):
                 if not path.is_file() or path.suffix not in SOURCE_SUFFIXES:
@@ -1247,11 +1719,31 @@ class HeaderIndex:
                 if mod:
                     self.file_owner[rel_path] = mod
                     self.file_test[rel_path] = bool(is_test or hint_test)
+        self.project_files = sorted(set(self.project_files))
         self.type_owner: Dict[str, Set[str]] = {}
+        self._violations: List[Dict[str, Any]] = []
+        self._read_failure_keys: Set[Tuple[str, str]] = set()
         self._scan_types()
 
     def abs_path(self, rel_path: str) -> Path:
         return (self.root / rel_path).resolve()
+
+    def _note_read_failure(self, rel_path: str, source_rel: str, exc: Exception) -> None:
+        key = (source_rel, rel_path)
+        if key in self._read_failure_keys:
+            return
+        self._read_failure_keys.add(key)
+        mod = self.file_owner.get(rel_path) or self.file_owner.get(source_rel)
+        target_name = self.consumer_target(source_rel) or (module_primary_target(self.allowlist, mod) if mod else "")
+        self._violations.append(violation(
+            "source-read-failure",
+            target=target_name,
+            source=source_rel,
+            destination=rel_path,
+            detail=f"could not read source for verification: {exc}",
+            module=mod or "",
+            path=rel_path,
+        ))
 
     def _scan_types(self) -> None:
         for rel_path in sorted(self.project_files):
@@ -1262,7 +1754,12 @@ class HeaderIndex:
                 stripped = strip_cpp_comments_and_strings(self.abs_path(rel_path).read_text(encoding="utf-8", errors="replace"))
             except Exception:
                 continue
-            for m in re.finditer(r"\b(?:class|struct|enum\s+class|enum\s+struct|union)\s+([A-Za-z_]\w*)\s*(?:final\s*)?(?:[:{])", stripped):
+            for m in re.finditer(
+                r"\b(?:class|struct|enum(?:\s+(?:class|struct))?|union)\s+"
+                r"(?:(?:alignas\s*\([^)]*\)|\[\[[^\]]*\]\])\s+)*"
+                r"([A-Za-z_]\w*)\s*(?:final\s*)?(?:[:{])",
+                stripped,
+            ):
                 self.type_owner.setdefault(m.group(1), set()).add(mod)
 
     def targets_for_file(self, rel_path: str) -> List[Target]:
@@ -1304,8 +1801,9 @@ class HeaderIndex:
                     if path not in roots:
                         roots.append(path)
             for item, vis in t.links:
-                linked = self.model.targets.get(item)
-                if linked and (not transitive or vis in ("PUBLIC", "INTERFACE")):
+                linked = self.model.targets.get(self.model.aliases.get(item, item))
+                follows_private = not transitive and not consumer_only
+                if linked and (follows_private or vis in ("PUBLIC", "INTERFACE")):
                     visit(linked, True)
 
         visit(target, False)
@@ -1362,16 +1860,30 @@ class HeaderIndex:
         mod, _ = file_module(rel_real, self.allowlist)
         return mod
 
+    def _project_prefixes(self) -> Set[str]:
+        prefixes = {"chaos/", "simulation/", "interaction/", "tools/", "gui/", "source-interaction/", "cli/"}
+        for mod_name, mod in self.allowlist.get("modules", {}).items():
+            if mod_name:
+                prefixes.add(mod_name + "/")
+            mod_path = mod.get("path", "") if isinstance(mod, dict) else ""
+            if isinstance(mod_path, str) and mod_path:
+                base = mod_path.rstrip("/").split("/")[-1]
+                if base:
+                    prefixes.add(base + "/")
+        return prefixes
+
     def is_project_include(self, include: IncludeDirective) -> bool:
-        if include.name.startswith("chaos/") or include.name.startswith("simulation/") or include.name.startswith("interaction/") or include.name.startswith("tools/"):
+        normalized = include.name.replace("\\", "/")
+        if any(normalized.startswith(prefix) for prefix in self._project_prefixes()):
             return True
-        if include.name.endswith((".h", ".hpp")) and "/" in include.name:
+        if include.kind == "quote" and normalized.endswith(tuple(sorted(HEADER_SUFFIXES))):
             return True
         return False
 
     def scan_violations(self) -> List[Dict[str, Any]]:
         vs: List[Dict[str, Any]] = []
         self._violations = vs
+        self._read_failure_keys = set()
         allowlist = self.allowlist
         allowed_edges = {(e.get("from"), e.get("to")) for e in allowlist.get("allowed_edges", [])}
 
@@ -1386,12 +1898,13 @@ class HeaderIndex:
             path_obj = self.abs_path(rel_path)
             try:
                 raw_text = path_obj.read_text(encoding="utf-8", errors="replace")
-            except Exception:
+            except Exception as exc:
+                self._note_read_failure(rel_path, rel_path, exc)
                 continue
             stripped = strip_cpp_comments_and_strings(raw_text)
 
             # Direct includes, resolved includes, internal boundaries and Qt-in-pure.
-            for include in parse_includes(path_obj):
+            for include in parse_includes(path_obj, raw_text):
                 if include.kind == "computed":
                     vs.append(violation(
                         "unresolved-project-include",
@@ -1402,7 +1915,8 @@ class HeaderIndex:
                         module=mod,
                     ))
                     continue
-                if module.get("pure") and re.match(r"^Q[A-Za-z0-9_]*$|^Qt", include.name):
+                resolved, resolved_rel, resolution_note = self.resolve_include(rel_path, include, target_obj)
+                if module.get("pure") and is_qt_header(include.name) and resolved is None:
                     vs.append(violation(
                         "qt-in-pure-target",
                         target=target_name,
@@ -1412,7 +1926,6 @@ class HeaderIndex:
                         module=mod,
                     ))
                     continue
-                resolved, resolved_rel, resolution_note = self.resolve_include(rel_path, include, target_obj)
                 if resolved is None:
                     if self.is_project_include(include):
                         vs.append(violation(
@@ -1429,6 +1942,17 @@ class HeaderIndex:
                 provider = self.provider_for(resolved_rel)
                 internal = is_internal_path(resolved_rel, provider, allowlist)
                 note_suffix = f" ({resolution_note})" if resolution_note else ""
+                if provider is None:
+                    vs.append(violation(
+                        "unapproved-resolved-include",
+                        target=target_name,
+                        source=rel_path,
+                        destination=resolved_rel,
+                        detail=f"include at line {include.line} resolves outside declared module paths{note_suffix}",
+                        module=mod,
+                        path=resolved_rel,
+                    ))
+                    continue
                 if resolved_rel.startswith("tests/") and not is_test:
                     vs.append(violation(
                         "forbidden-test-include",
@@ -1507,32 +2031,56 @@ class HeaderIndex:
                                 path=resolved_rel,
                             ))
 
-            # Qualified references (including using-directives naming a module).
+            # Qualified references (including using-directives and aliases naming a module).
             ref_symbols: Dict[str, List[int]] = {}
-            for m in re.finditer(r"\bchaos::([A-Za-z_]\w*)::([A-Za-z_]\w*)", stripped):
-                line_no = stripped.count("\n", 0, m.start()) + 1
-                provider_ns = m.group(1).replace("-", "_")
+
+            def add_qualified_reference(raw_path: str, line_no: int) -> None:
+                parts = [part.strip() for part in raw_path.split("::") if part.strip()]
+                if not parts:
+                    return
+                provider_ns = parts[0].replace("-", "_")
                 provider = {"source_interaction": "source-interaction"}.get(provider_ns, provider_ns)
                 if provider not in allowlist.get("modules", {}):
-                    continue
-                symbol = f"chaos::{m.group(1)}::{m.group(2)}"
+                    return
+                symbol = "chaos::" + "::".join(parts)
                 ref_symbols.setdefault(symbol, []).append(line_no)
-            for m in re.finditer(r"\busing\s+namespace\s+chaos::([A-Za-z_]\w*)\s*;", stripped):
+
+            qualified_path = r"([A-Za-z_]\w*(?:\s*::\s*[A-Za-z_]\w*)*)"
+            for m in re.finditer(r"(?<![A-Za-z0-9_:])(?:::)?chaos\s*::\s*([A-Za-z_]\w*(?:\s*::\s*[A-Za-z_]\w*)+)", stripped):
                 line_no = stripped.count("\n", 0, m.start()) + 1
-                provider_ns = m.group(1).replace("-", "_")
-                provider = {"source_interaction": "source-interaction"}.get(provider_ns, provider_ns)
-                if provider not in allowlist.get("modules", {}):
-                    continue
-                symbol = f"chaos::{m.group(1)}"
-                ref_symbols.setdefault(symbol, []).append(line_no)
-            for m in re.finditer(r"\bnamespace\s+[A-Za-z_]\w*\s*=\s*chaos::([A-Za-z_]\w*)\s*;", stripped):
+                add_qualified_reference(m.group(1), line_no)
+            for pattern in (
+                rf"\busing\s+namespace\s+(?:::)?chaos\s*::\s*{qualified_path}\s*;",
+                rf"\busing\s+(?:::)?chaos\s*::\s*{qualified_path}\s*;",
+                rf"\bnamespace\s+[A-Za-z_]\w*\s*=\s*(?:::)?chaos\s*::\s*{qualified_path}\s*;",
+            ):
+                for m in re.finditer(pattern, stripped):
+                    line_no = stripped.count("\n", 0, m.start()) + 1
+                    add_qualified_reference(m.group(1), line_no)
+            for m in re.finditer(r"\busing\s+namespace\s+(?:::)?chaos\s*;", stripped):
                 line_no = stripped.count("\n", 0, m.start()) + 1
-                provider_ns = m.group(1).replace("-", "_")
-                provider = {"source_interaction": "source-interaction"}.get(provider_ns, provider_ns)
-                if provider not in allowlist.get("modules", {}):
-                    continue
-                symbol = f"chaos::{m.group(1)}"
-                ref_symbols.setdefault(symbol, []).append(line_no)
+                vs.append(violation(
+                    "forbidden-qualified-reference",
+                    target=target_name,
+                    source=rel_path,
+                    destination="chaos",
+                    detail=f"using-directive imports the root chaos namespace at line {line_no}",
+                    module=mod,
+                    symbol="chaos",
+                    provider="chaos",
+                ))
+            for m in re.finditer(r"\bnamespace\s+(?:::)?chaos\s*\{", stripped):
+                line_no = stripped.count("\n", 0, m.start()) + 1
+                vs.append(violation(
+                    "forbidden-qualified-reference",
+                    target=target_name,
+                    source=rel_path,
+                    destination="chaos",
+                    detail=f"unqualified root chaos namespace declaration at line {line_no}",
+                    module=mod,
+                    symbol="chaos",
+                    provider="chaos",
+                ))
             for symbol, lines in sorted(ref_symbols.items()):
                 provider_ns = symbol.split("::")[1].replace("-", "_")
                 provider = {"source_interaction": "source-interaction"}.get(provider_ns, provider_ns)
@@ -1564,7 +2112,7 @@ class HeaderIndex:
 
             # Forward declarations.
             seen_forward: Set[str] = set()
-            for m in re.finditer(r"\b(?:class|struct|enum\s+(?:class|struct)?)\s+([A-Za-z_]\w*)\s*;", stripped):
+            for m in re.finditer(r"\b(?:class|struct|enum(?:\s+(?:class|struct))?|union)\s+([A-Za-z_]\w*)\s*(?::\s*[A-Za-z_][\w:\s*<>]*)?\s*;", stripped):
                 declared = m.group(1)
                 owners = self.type_owner.get(declared, set())
                 foreign_owners = sorted(owner for owner in owners if owner != mod)
@@ -1584,7 +2132,7 @@ class HeaderIndex:
                         symbol=declared,
                         provider=foreign_owners[0],
                     ))
-            for m in re.finditer(r"\bnamespace\s+chaos::([A-Za-z_]\w*)\s*\{", stripped):
+            for m in re.finditer(r"\bnamespace\s+(?:::)?chaos\s*::\s*([A-Za-z_]\w*)(?:\s*::\s*[A-Za-z_]\w*)*\s*\{", stripped):
                 provider_ns = m.group(1).replace("-", "_")
                 provider = {"source_interaction": "source-interaction"}.get(provider_ns, provider_ns)
                 if provider not in allowlist.get("modules", {}) or provider == mod:
@@ -1648,25 +2196,23 @@ class HeaderIndex:
             visited.add(current)
             path_obj = self.abs_path(current)
             mod = self.file_owner.get(current)
-            target_name = self.consumer_target(current)
-            target = self.model.targets.get(target_name) if target_name else None
-            if target is None and mod:
-                tnames = self.allowlist["modules"].get(mod, {}).get("production_targets", [])
-                for tn in tnames:
-                    if tn in self.model.targets:
-                        target = self.model.targets[tn]
-                        break
-            for include in parse_includes(path_obj):
+            try:
+                includes = parse_includes(path_obj)
+            except Exception as exc:
+                self._note_read_failure(current, current, exc)
+                continue
+            for include in includes:
                 resolved = None
-                for root_rel in (self.module_usage_roots(mod) if mod else []):
-                    candidate = (self.root / root_rel).resolve() / include.name
-                    if candidate.exists() and candidate.is_file():
-                        resolved = candidate.resolve()
-                        break
-                if resolved is None:
+                if include.kind == "quote":
                     candidate = path_obj.parent / include.name
                     if candidate.exists() and candidate.is_file():
                         resolved = candidate.resolve()
+                if resolved is None:
+                    for root_rel in (self.module_usage_roots(mod) if mod else []):
+                        candidate = (self.root / root_rel).resolve() / include.name
+                        if candidate.exists() and candidate.is_file():
+                            resolved = candidate.resolve()
+                            break
                 if resolved is None:
                     continue
                 rel_resolved = posix_rel(resolved, self.root)
@@ -1691,10 +2237,12 @@ class HeaderIndex:
             for rel_file in sorted(closure):
                 if rel_file == public_rel:
                     continue
-                if is_internal_path(rel_file, self.provider_for(rel_file), self.allowlist):
+                if is_internal_path(rel_file, self.provider_for(rel_file), self.allowlist) or rel_file not in public:
                     offending_edge = next((e for e in edges if e[1] == rel_file), None)
                     source_for = offending_edge[0] if offending_edge else public_rel
                     detail = f"resolved include closure reaches internal header"
+                    if rel_file not in public and not is_internal_path(rel_file, self.provider_for(rel_file), self.allowlist):
+                        detail = "resolved include closure reaches a header outside public roots"
                     if offending_edge:
                         detail += f" via '{offending_edge[2].name}' at line {offending_edge[2].line}"
                     vs.append(violation(
@@ -1723,13 +2271,18 @@ class HeaderIndex:
                         ))
                     try:
                         content = strip_cpp_comments_and_strings(self.abs_path(rel_file).read_text(encoding="utf-8", errors="replace"))
-                    except Exception:
+                    except Exception as exc:
+                        self._note_read_failure(rel_file, public_rel, exc)
                         continue
                     # Data-only headers must not declare/define callable operations.
                     pattern = re.compile(
-                        r"(?m)^\s*(?!using\b|typedef\b|return\b|if\b|for\b|while\b|switch\b|static_assert\b|sizeof\b|alignof\b)"
-                        r"[A-Za-z_][\w:<>,\s*&]*?\b([A-Za-z_]\w*)\s*\([^;{}]*\)\s*"
-                        r"(?:const\s*)?(?:noexcept\s*)?(?:\{|;)"
+                        r"(?:^|[;{}])\s*"
+                        r"(?!using\b|typedef\b|return\b|if\b|for\b|while\b|switch\b|static_assert\b|sizeof\b|alignof\b)"
+                        r"[A-Za-z_~][\w:<>,\s*&~]*?(?<![A-Za-z0-9_])(~?[A-Za-z_]\w*)\s*\([^;{}]*\)\s*"
+                        r"(?:const\s*)?(?:noexcept(?:\s*\([^)]*\))?\s*)?"
+                        r"(?:override\s*|final\s*)?"
+                        r"(?:->\s*[^;{}]+?)?"
+                        r"(?:(?:=\s*(?:default|delete))|(?:\{|;))"
                     )
                     for match in pattern.finditer(content):
                         symbol = match.group(1)
@@ -1795,10 +2348,28 @@ class HeaderIndex:
             with tempfile.TemporaryDirectory(prefix="chaos-header-") as tmp:
                 src = Path(tmp) / "consumer.cpp"
                 src.write_text(f'#include "{include_name}"\nint main() {{ return 0; }}\n', encoding="utf-8")
-                cmd = [os.environ.get("CXX", "c++"), "-std=c++17", "-fsyntax-only", *extra_flags]
+                try:
+                    cxx_command = shlex.split(os.environ.get("CXX", "c++")) or ["c++"]
+                except ValueError as exc:
+                    cxx_command = []
+                    compiler_error = f"invalid CXX command: {exc}"
+                else:
+                    compiler_error = ""
+                cmd = [*cxx_command, "-std=c++17", "-fsyntax-only", *extra_flags]
                 for inc in inc_dirs:
                     cmd.extend(["-I", str((self.root / inc).resolve())])
                 cmd.append(str(src))
+                compile_target = self.consumer_target(public_rel) or module_primary_target(self.allowlist, mod)
+                if compiler_error:
+                    vs.append(violation(
+                        "public-header-compile-failure",
+                        target=compile_target,
+                        source=public_rel,
+                        destination=include_name,
+                        detail=compiler_error,
+                        module=mod,
+                    ))
+                    continue
                 try:
                     proc = subprocess.run(cmd, capture_output=True, text=True, timeout=30)
                     if proc.returncode != 0:
@@ -1806,7 +2377,7 @@ class HeaderIndex:
                         msg = first[0] if first else f"exit {proc.returncode}"
                         vs.append(violation(
                             "public-header-compile-failure",
-                            target=self.consumer_target(public_rel) or module_primary_target(self.allowlist, mod),
+                            target=compile_target,
                             source=public_rel,
                             destination=include_name,
                             detail=f"standalone compile failed: {msg}",
@@ -1815,10 +2386,19 @@ class HeaderIndex:
                 except subprocess.TimeoutExpired:
                     vs.append(violation(
                         "public-header-compile-failure",
-                        target=self.consumer_target(public_rel) or module_primary_target(self.allowlist, mod),
+                        target=compile_target,
                         source=public_rel,
                         destination=include_name,
                         detail="standalone compile timed out after 30 seconds",
+                        module=mod,
+                    ))
+                except OSError as exc:
+                    vs.append(violation(
+                        "public-header-compile-failure",
+                        target=compile_target,
+                        source=public_rel,
+                        destination=include_name,
+                        detail=f"could not start compiler {cxx_command!r}: {exc}",
                         module=mod,
                     ))
         return vs
@@ -1878,40 +2458,87 @@ def _path_allowed(path: str, patterns: Sequence[str]) -> bool:
 def scope_violations(root: Path, scope_path: Path) -> List[Dict[str, Any]]:
     vs: List[Dict[str, Any]] = []
     root = root.resolve()
-    scope_rel = posix_rel(scope_path, root)
+    own_rel = posix_rel(scope_path, root)
+    try:
+        inside_rel = scope_path.resolve().relative_to(root).as_posix()
+    except Exception:
+        return [violation("invalid-scope", target="scope", source=own_rel, destination=own_rel, detail="trusted task scope must be a tracked record inside the repository")]
+    scope_rel = inside_rel
     try:
         worktree_scope = load_json(scope_path)
     except Exception as exc:
         return [violation("invalid-scope", target="scope", source=scope_rel, destination=scope_rel, detail=str(exc))]
-    scope = worktree_scope
-    # Prefer the committed trusted scope record when the same scope file is tracked at HEAD.
+    if not isinstance(worktree_scope, dict):
+        return [violation("invalid-scope", target="scope", source=scope_rel, destination=scope_rel, detail="scope record must be a JSON object")]
+    if git(root, "rev-parse", "--is-inside-work-tree", check=False).returncode != 0:
+        return [violation("invalid-scope", target=str(worktree_scope.get("ticket", "scope")), source=scope_rel, destination="git", detail="not a git worktree")]
+    head_check = git(root, "cat-file", "-e", f"HEAD:{scope_rel}", check=False)
+    if head_check.returncode != 0:
+        return [violation("invalid-scope", target=str(worktree_scope.get("ticket", "scope")), source=scope_rel, destination=scope_rel, detail="trusted task scope must be committed in HEAD")]
+    candidate_base = worktree_scope.get("base")
+    if not isinstance(candidate_base, str) or not candidate_base.strip():
+        return [violation("invalid-scope", target=str(worktree_scope.get("ticket", "scope")), source=scope_rel, destination="base", detail="missing required scope field base")]
+    candidate_base = candidate_base.strip()
+    # Load the trusted record from the first commit in HEAD history that
+    # introduced the scope path. History cannot be rewritten by a later commit,
+    # so a worktree record cannot select an older/wider base or trust its own
+    # widening commit. The P1 introduction commit itself remains the reviewed
+    # bootstrap record.
+    trusted_source = ""
+    trusted_text: Optional[str] = None
+    log_proc = git(root, "log", "--reverse", "--format=%H", "--diff-filter=A", "HEAD", "--", scope_rel, check=False)
+    if log_proc.returncode != 0:
+        return [violation("scope-check-failure", target=str(worktree_scope.get("ticket", "scope")), source=scope_rel, destination="trusted-record", detail=log_proc.stderr.strip() or "git log failed")]
+    commits = [line.strip() for line in log_proc.stdout.splitlines() if line.strip()]
+    if commits:
+        trusted_source = commits[0]
+    else:
+        trusted_source = "HEAD"
+    show_proc = git(root, "show", f"{trusted_source}:{scope_rel}", check=False)
+    if show_proc.returncode == 0:
+        trusted_text = show_proc.stdout
+    if trusted_text is None:
+        return [violation("invalid-scope", target=str(worktree_scope.get("ticket", "scope")), source=scope_rel, destination="trusted-record", detail="could not load trusted scope record from introduction commit")]
     try:
-        inside_rel = scope_path.resolve().relative_to(root).as_posix()
-    except Exception:
-        inside_rel = None
-    if inside_rel:
-        show_proc = git(root, "show", f"HEAD:{inside_rel}", check=False)
-        if show_proc.returncode == 0:
-            try:
-                committed_scope = json.loads(show_proc.stdout)
-                if isinstance(committed_scope, dict):
-                    scope = committed_scope
-            except Exception:
-                pass
+        trusted_scope = json.loads(trusted_text)
+    except Exception as exc:
+        return [violation("invalid-scope", target=str(worktree_scope.get("ticket", "scope")), source=scope_rel, destination="trusted-record", detail=f"trusted scope record at {trusted_source} is not valid JSON: {exc}")]
+    if not isinstance(trusted_scope, dict):
+        return [violation("invalid-scope", target=str(worktree_scope.get("ticket", "scope")), source=scope_rel, destination="trusted-record", detail=f"trusted scope record at {trusted_source} is not a JSON object")]
     for key in ("base", "allowed_paths", "approved_by", "ticket"):
-        if key not in scope or scope[key] in ("", None, []):
-            vs.append(violation("invalid-scope", target=str(scope.get("ticket", "scope")), source=scope_rel, destination=key, detail=f"missing required scope field {key}"))
+        if key not in trusted_scope or trusted_scope[key] in ("", None, []):
+            vs.append(violation("invalid-scope", target=str(trusted_scope.get("ticket", "scope")), source=scope_rel, destination=key, detail=f"missing required trusted scope field {key}"))
+    if not isinstance(trusted_scope.get("allowed_paths"), list) or not all(isinstance(p, str) and p for p in trusted_scope.get("allowed_paths", [])):
+        return [violation("invalid-scope", target=str(trusted_scope.get("ticket", "scope")), source=scope_rel, destination="allowed_paths", detail="trusted allowed_paths must be a non-empty list of path globs")]
     if vs:
         return vs
-    base = str(scope["base"])
-    if not isinstance(scope["allowed_paths"], list) or not all(isinstance(p, str) and p for p in scope["allowed_paths"]):
-        return [violation("invalid-scope", target=str(scope.get("ticket", "scope")), source=scope_rel, destination="allowed_paths", detail="allowed_paths must be a non-empty list of path globs")]
+
+    trusted_base = str(trusted_scope["base"])
+    if str(worktree_scope.get("base", "")) != trusted_base:
+        vs.append(violation(
+            "untrusted-scope-rewrite", target=str(trusted_scope.get("ticket", "scope")), source=scope_rel,
+            destination="base", detail=f"scope base {worktree_scope.get('base')!r} differs from trusted base {trusted_base}",
+        ))
+    if str(worktree_scope.get("ticket", "")) != str(trusted_scope.get("ticket", "")):
+        vs.append(violation(
+            "untrusted-scope-rewrite", target=str(trusted_scope.get("ticket", "scope")), source=scope_rel,
+            destination="ticket", detail="scope ticket differs from the trusted record",
+        ))
+    candidate_paths = worktree_scope.get("allowed_paths")
+    if not isinstance(candidate_paths, list) or not all(isinstance(p, str) and p for p in candidate_paths):
+        candidate_paths = []
+        vs.append(violation("invalid-scope", target=str(trusted_scope.get("ticket", "scope")), source=scope_rel, destination="allowed_paths", detail="allowed_paths must be a non-empty list of path globs"))
+    trusted_patterns = [str(p) for p in trusted_scope["allowed_paths"]]
+    extra = [str(p) for p in candidate_paths if str(p) not in trusted_patterns]
+    if extra:
+        vs.append(violation(
+            "untrusted-scope-rewrite", target=str(trusted_scope.get("ticket", "scope")), source=scope_rel,
+            destination="allowed_paths", detail="scope widens trusted allowed_paths with: " + ", ".join(extra),
+        ))
+    scope = trusted_scope if (extra or not candidate_paths) else worktree_scope
     patterns = [str(p) for p in scope["allowed_paths"]]
-    # Canonicalize recorded base and require it to exist and be reachable from HEAD.
-    if git(root, "rev-parse", "--is-inside-work-tree", check=False).returncode != 0:
-        return [violation("invalid-scope", target=str(scope.get("ticket", "scope")), source=scope_rel, destination="git", detail="not a git worktree")]
-    base_check = git(root, "cat-file", "-e", f"{base}^{{commit}}", check=False)
-    if base_check.returncode != 0:
+    base = trusted_base
+    if git(root, "cat-file", "-e", f"{base}^{{commit}}", check=False).returncode != 0:
         return [violation("invalid-scope", target=str(scope.get("ticket", "scope")), source=scope_rel, destination="base", detail=f"approved base {base} is not a commit")]
     head = git(root, "rev-parse", "HEAD", check=False).stdout.strip()
     if head and git(root, "merge-base", "--is-ancestor", base, "HEAD", check=False).returncode != 0:
@@ -1927,7 +2554,8 @@ def scope_violations(root: Path, scope_path: Path) -> List[Dict[str, Any]]:
         for status, old, new in _parse_name_status_z(proc.stdout):
             code = status[0]
             if code in ("R", "C"):
-                assert new is not None
+                if new is None:
+                    continue
                 changes.append((view, status, old))
                 changes.append((view, status, new))
             else:
@@ -1984,6 +2612,8 @@ def run_check(root: Path, allowlist_path: Path, compile_headers: bool, today: _d
     model = parse_build(root)
     allowlist_rel = posix_rel(allowlist_path.resolve(), root)
     schema_vs = validate_allowlist_schema(allowlist, allowlist_rel)
+    if schema_vs:
+        return schema_vs, model, allowlist
     vs = graph_violations(root, allowlist, model)
     vs.extend(header_violations(root, allowlist, model, compile_headers=compile_headers))
     final = apply_exceptions(vs, allowlist, today, allowlist_rel) + schema_vs
@@ -2035,18 +2665,35 @@ def main(argv: Optional[List[str]] = None) -> int:
         print(f"OK: task scope guards passed ({scope_file.name})")
         return 0
 
-    today = _dt.date.fromisoformat(args.today)
+    try:
+        today = _dt.date.fromisoformat(args.today)
+    except ValueError as exc:
+        print_violations([violation("invalid-argument", target="guard", source="CLI", destination="--today", detail=str(exc))])
+        return 2
     allowlist_path = Path(args.allowlist)
     if not allowlist_path.is_absolute():
         allowlist_path = (root / allowlist_path).resolve()
-    allowlist = load_allowlist(allowlist_path)
-    allowlist["_root"] = str(root)
     allowlist_rel = posix_rel(allowlist_path, root)
+    try:
+        allowlist = load_allowlist(allowlist_path)
+    except Exception as exc:
+        print_violations([violation("invalid-allowlist-schema", target="allowlist", source=allowlist_rel, destination=str(allowlist_path), detail=f"cannot load allowlist: {exc}")])
+        return 1
+    if not isinstance(allowlist, dict):
+        print_violations([violation("invalid-allowlist-schema", target="allowlist", source=allowlist_rel, destination=str(allowlist_path), detail="allowlist must be a JSON object")])
+        return 1
+    allowlist["_root"] = str(root)
     schema_vs = validate_allowlist_schema(allowlist, allowlist_rel)
+    if schema_vs:
+        print_violations(schema_vs)
+        return 1
     model = parse_build(root)
 
     graph_rules = {
         "unknown-production-target",
+        "missing-declared-target",
+        "unresolved-generator-expression",
+        "unresolved-cmake-variable",
         "foreign-implementation-source",
         "qt-in-pure-target",
         "forbidden-direct-link",
@@ -2063,15 +2710,17 @@ def main(argv: Optional[List[str]] = None) -> int:
         "internal-header-in-public-closure",
         "forbidden-direct-include",
         "unapproved-export-boundary",
+        "unapproved-resolved-include",
         "forbidden-qualified-reference",
         "forbidden-forward-declaration",
         "operational-declaration-in-value-closure",
         "public-header-compile-failure",
+        "source-read-failure",
     }
     if args.command == "graph":
-        vs = apply_exceptions(graph_violations(root, allowlist, model), allowlist, today, allowlist_rel, graph_rules) + schema_vs
+        vs = apply_exceptions(graph_violations(root, allowlist, model), allowlist, today, allowlist_rel, graph_rules)
     elif args.command == "headers":
-        vs = apply_exceptions(header_violations(root, allowlist, model, compile_headers=not args.no_compile), allowlist, today, allowlist_rel, header_rules) + schema_vs
+        vs = apply_exceptions(header_violations(root, allowlist, model, compile_headers=not args.no_compile), allowlist, today, allowlist_rel, header_rules)
     else:
         vs, model, allowlist = run_check(root, allowlist_path, not args.no_compile, today)
 

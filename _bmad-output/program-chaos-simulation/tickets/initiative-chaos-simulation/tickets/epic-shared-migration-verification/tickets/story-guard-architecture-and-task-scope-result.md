@@ -3,7 +3,7 @@ title: 'Guard architecture and task scope'
 type: feature
 ticket: '1'
 created: '2026-12-28'
-status: built
+status: blocked
 baseline_revision: '69d0ffcef355d585fede8fb15e40b37c601aed2c'
 route: oneshot
 route_source: pinned
@@ -19,6 +19,8 @@ context:
 warnings: []
 deferred: []
 model: "DeepSeek V4.1 Flash 1214 (opencode-go/deepseek-v4.1-flash)"
+blocked_at: "2026-12-29"
+blocked_reason: "module-owner approval required for allowlist exceptions (story invariant: module owners approve their scoped exceptions; allowlist currently records only integration owner approval)"
 ---
 
 <intent-contract>
@@ -59,16 +61,17 @@ model: "DeepSeek V4.1 Flash 1214 (opencode-go/deepseek-v4.1-flash)"
 - Oneshot route: the story is one cohesive, testable guard subsystem with clear acceptance and no cross-layer UI decision.
 - Implemented `tests/architecture/allowlist.json` as the single policy for module paths, targets, direct edges, approved exports, required suites and owner-approved temporary exceptions (owner, approved_by, expiry, removal trigger).
 - Implemented `tests/architecture/guard.py` with CMake model graph checks (links, cycles, unknown targets, foreign sources, include-root/usage checks, Qt in pure targets, required suites), header checks (direct/resolved includes with relative paths and symlinks, public/value closure, qualified references, forward declarations, standalone public-header compile) and git scope checks (base-to-HEAD, staged, unstaged, untracked, deletions and both rename sides). Violations report rule, target, source and resolved destination; exceptions reject unapproved, expired and unused entries.
-- Added 49 positive/negative fixtures in `tests/architecture/test_guards.py` and static legal FrameView reader fixtures under `tests/architecture/fixtures/`; registered `chaos-architecture-guards` through `tests/architecture/CMakeLists.txt` and root `CMakeLists.txt`.
+- Added 104 positive/negative fixtures in `tests/architecture/test_guards.py` and static legal FrameView reader fixtures under `tests/architecture/fixtures/`; registered `chaos-architecture-guards` through `tests/architecture/CMakeLists.txt` and root `CMakeLists.txt`.
 - Recorded the baseline production bridge, Interaction facade operation leak and named test-only exceptions in `tests/architecture/inventory.md`; added tracked scope `tests/architecture/scopes/13-1-guard-architecture-and-task-scope.json`, `run-local-verification.sh`, `run-integration-check.sh`, `run-isolation-matrix.sh`, `isolation-matrix.json` and `isolation_matrix.py`; documented commands in `TESTING.md`, `AGENTS.md` and `bmad-maintenance.md`.
 - Surprise: the local Qt toolchain is under `build/toolchain/Qt/6.12.1/gcc_64` (as `src/compile.sh` sets), not ambient; the isolation matrix now adds that `CMAKE_PREFIX_PATH` for the GUI row. Planned tools/source-interaction matrix rows remain explicit `SKIP` entries until T1/L1 land.
 - Verification (2026-12-28, candidate `69d0ffc` + P1 working tree):
-  - `tests/architecture/run-local-verification.sh tests/architecture/scopes/13-1-guard-architecture-and-task-scope.json` passed (guards, 49/49 fixtures, scope check).
+  - `tests/architecture/run-local-verification.sh tests/architecture/scopes/13-1-guard-architecture-and-task-scope.json` passed (guards, 104/104 fixtures, scope check).
   - `tests/architecture/run-integration-check.sh tests/architecture/scopes/13-1-guard-architecture-and-task-scope.json` passed (local verification; isolation matrix product-only builds clean and simulation 6/6, interaction 3/3, GUI 2/2 suites; planned rows skipped).
   - Qt-free `build/chaos-core` configure/build/CTest passed 10/10 suites including `chaos-architecture-guards`.
   - Desktop `./src/compile.sh`, full build, `ctest -N` registration (12 suites) and focused `chaos-architecture-guards` passed; full desktop Qt suites passed in the isolated GUI matrix row.
   - T1 and G1 ticket entries retain their P4 shared-prerequisite proof gates in `unknown`; failed guards/fixtures or invalid exceptions exit non-zero.
-  - Review-patch verification (2026-12-28): reran `python3 tests/architecture/test_guards.py --root .`, `run-local-verification.sh` (49/49 fixtures), `ctest --test-dir build/chaos-core -R '^chaos-architecture-guards$' --output-on-failure` (1/1 passed, 17.01 s) and `run-integration-check.sh` (local verification, all active isolation rows and planned-row skip; `INTEGRATION CHECK PASSED`).
+  - Review-patch verification (2026-12-28): reran `python3 tests/architecture/test_guards.py --root .`, `run-local-verification.sh` (104/104 fixtures), `ctest --test-dir build/chaos-core -R '^chaos-architecture-guards$' --output-on-failure` and `run-integration-check.sh` (clean candidate revision; local verification, all active isolation rows and planned-row skip).
+  - Follow-up thorough-review pass (2026-12-29): fixed the trusted-scope anchor (first commit in HEAD history adding the scope path), required top-level allowlist keys/types/overlap/exception-kind validation, CMake fail-closed unresolved variables/genex plus foreach/GLOB/aux/ALIAS/IMPORTED/legacy add_test handling, public-edge and production-to-test link checks plus test source ownership, full qualified-reference/alias matching, value-closure callable scanning, read/compiler failure reporting, isolation config schema/coverage validation, active-row CLI fixtures, clean-tree integration check and CMake build of the legal FrameView fixture. Blocked on module-owner approval of the temporary exceptions (see Auto Run Result).
 
 ## Plan Change Log
 
@@ -80,7 +83,7 @@ model: "DeepSeek V4.1 Flash 1214 (opencode-go/deepseek-v4.1-flash)"
   - `[high]` `[patch]` (blind-hunter) scope allows the mutable scope/policy paths and trusts a worktree scope record — scope now loads a committed HEAD record when tracked and a committed trusted-scope self-expansion fixture proves rewritten scopes cannot widen access; P1 bootstrap integration scope remains an approved trusted record.
   - `[medium]` `[patch]` (blind-hunter) tools isolation row lists `chaos-headless` without the `cli` module — matrix row now stages `simulation`, `tools` and `cli`.
   - `[medium]` `[patch]` (blind-hunter) live test pinned TODAY — live repository check now uses the real current date; fixed fixture cases keep `TODAY`.
-  - `[low]` `[patch]` (blind-hunter) documented 35 fixtures versus 37 cases — docs and plan now record the final 49-case fixture count.
+  - `[low]` `[patch]` (blind-hunter) documented 35 fixtures versus 37 cases — docs and plan record the fixture count; the current count is maintained in Implementation Notes and inventory.
   - `[false]` `[reject]` (blind-hunter) current public roots are future paths and legacy leak is not machine-detected — P1 acceptance explicitly requires inventorying the existing façade leak and recording violations for P2–P3; the guard proves the closure rules on independent public/value fixtures and P3/P4 prove the real facade.
   - `[medium]` `[patch]` (blind-hunter) type ownership `setdefault` depends on traversal order — type owners are now sets collected in sorted file order and forward declarations consider every foreign owner deterministically.
   - `[medium]` `[patch]` (blind-hunter) cycle dedup is not rotation-canonical — cycles are rotated to their minimum node before deduplication.
@@ -111,10 +114,54 @@ model: "DeepSeek V4.1 Flash 1214 (opencode-go/deepseek-v4.1-flash)"
   - `[medium]` `[patch]` (intent-alignment) trusted scope/policy authority mutable — committed HEAD scope loading and trusted-scope fixture applied; bootstrap untracked integration scope remains the explicitly trusted record.
   - `[medium]` `[patch]` (intent-alignment) CMake/I/O surfaces static and matrix config duplicates policy targets — generator expressions, schema validation and planned-target activation checks added; matrix rows are staging configuration verified against the allowlist; static conservative model noted as residual risk.
   - `[low]` `[patch]` (intent-alignment) header checks regex/fixture-based and legacy façade leak not live — comment/macro/alias/test-only fixes added; current legacy leak stays recorded in inventory for P3 and fixtures prove policy closure rules.
-  - `[medium]` `[patch]` (intent-alignment) report-field assertions weak and fixture count mismatch — rejection fixture now validates target/source/destination fields on every emitted violation line; counts updated to 49.
+  - `[medium]` `[patch]` (intent-alignment) report-field assertions weak and fixture count mismatch — rejection fixture validates target/source/destination fields on every emitted violation line; the current fixture count is maintained in Implementation Notes and inventory.
   - `[medium]` `[patch]` (intent-alignment) isolation matrix works on working tree, planned rows skip, matrix untested — added planned-row activation guard, unknown-row failure, fix tools/cli row, add matrix fixture; working-tree candidate is explicitly recorded in verification record.
   - `[medium]` `[patch]` (intent-alignment) T1/G1 blocking only prose and live date pinned — live expiry now runtime-observed; failure exit and retained P4 gate records are verified and recorded.
   - `[low]` `[patch]` (repo-rules) `bmad-maintenance.md` still described only nine-suite Qt-free gate — updated roster text to include `chaos-architecture-guards`.
+
+### 2026-12-29 — Review pass
+- verdicts: 40 findings — high 6, medium 22, low 7, false 5, maybe-false 0
+- findings:
+  - `[high]` `[patch]` (blind-hunter) trusted scope record loaded relative to the worktree `base` or oldest commit in that range — trusted record now loads from the first commit in HEAD history adding the scope path, base comes from the trusted record, and base/ticket tampering fixtures pass.
+  - `[false]` `[reject]` (blind-hunter) scope allows `tests/architecture/**` and a task can edit `allowlist.json` — story 13.1 is the integration-owned policy change, its scope record explicitly assigns policy paths, and allowed-path expansion is separately rejected by `untrusted-scope-rewrite`; future task scopes do not inherit this scope.
+  - `[low]` `[patch]` (blind-hunter) documented 49 fixtures versus 72 actual cases — current docs and plan record the final 104-case fixture count.
+  - `[low]` `[reject]` (blind-hunter) declared public header roots do not exist yet and schema does not validate root existence — P1 acceptance explicitly records future public roots and proves closure on fixtures; adding a planned-root existence schema would add a policy surface beyond this ticket and P2/P3 prove the real roots.
+  - `[false]` `[reject]` (blind-hunter) legacy facade leak is prose only with no machine exception — carried from prior row 5/34: P1 records the existing leak for P3 and proves the closure rules on independent fixtures.
+  - `[high]` `[patch]` (blind-hunter) CMake model fails open on unknown variables and unmodeled GLOB/aux/ALIAS/IMPORTED constructs — unknown variables are preserved and flagged as `unresolved-cmake-variable`, standard current-dir variables resolve, GLOB/GLOB_RECURSE and aux_source_directory expand, ALIAS targets resolve, IMPORTED/option keywords are skipped, and fixtures cover fail-closed cases.
+  - `[medium]` `[patch]` (blind-hunter) qualified-reference and namespace-alias regexes handle only two components — full qualified paths including spaces and leading `::` are matched and reported, with prefix-aware exception matching and values-namespace fixtures.
+  - `[medium]` `[patch]` (blind-hunter) header reads and compiler launch failures are swallowed or crash — read failures emit `source-read-failure`, compile catches `OSError`/invalid `CXX` shlex splits, and a missing-compiler fixture proves a structured violation without traceback.
+  - `[medium]` `[patch]` (blind-hunter) legal FrameView fixture CMake lacks C++17 and its CMake build is untested — fixture declares C++17 and the test configures, builds and runs the fixture executable.
+  - `[low]` `[reject]` (blind-hunter) active isolation rows do not include allowlist dependency closure (`source-interaction`) — `allowed_edges` declares permitted edges rather than current links; the planned `source-interaction` row activates when L1 lands and the planned-row guard fails as soon as those targets exist.
+  - `[medium]` `[patch]` (blind-hunter) isolation matrix config lacks schema/owner/field-type/coverage validation — `config_policy_errors` now validates schema, owner, row types, module/target references and full module/target coverage with CLI fixtures.
+  - `[low]` `[reject]` (blind-hunter) staged isolation project generates a synthetic CMakeLists instead of using the root CMake — staged subset builds are the isolation mechanism; active rows mirror the current root settings and the real desktop/core gates still run the root build.
+  - `[medium]` `[patch]` (blind-hunter) allowlist schema defaults missing required keys to empty, does not validate exception kind or overlapping source paths — required top-level keys now fail schema validation, exception kind is enumerated, module path/source-glob overlap is rejected, and fixtures cover each.
+  - `[medium]` `[patch]` (blind-hunter) graph checks allow PUBLIC-declared edges with PRIVATE links, production-to-test links and foreign test-target sources — all three are rejected with fixtures, including alias-resolved links.
+  - `[medium]` `[patch]` (blind-hunter) partial `graph`/`headers` commands skip metadata/expiry validation for out-of-domain exceptions — all exceptions are validated and expired before domain filtering; domain-only matching/unused reporting is tested.
+  - `[medium]` `[patch]` (blind-hunter) many negative branches lack fixtures and rejection assertions accept empty fields — added schema/kind/overlap, CMake variable/genex, foreach, ALIAS/IMPORTED, old `add_test`, scope tamper/uncommitted, resolved-include, values-namespace, callable and subcommand fixtures, and rejection asserts non-empty target/source/destination.
+  - `[false]` `[reject]` (blind-hunter) `review_loop_iteration: 0` is stale after one review pass — the counter increments only on `bad_plan` loopbacks, and none occurred; zero is correct.
+  - `[high]` `[patch]` (edge-case-hunter) scope file absent at base lets the first added commit self-approve widened paths — the trusted anchor is now the first commit in HEAD history that added the scope path, worktree base/ticket tampering and committed rewrites are rejected; the P1 introduction commit remains the reviewed bootstrap record.
+  - `[medium]` `[patch]` (edge-case-hunter) missing `required_test_suites`/`exceptions`/`approved_exports` keys are silently defaulted — all documented top-level keys are required, with missing-key fixture.
+  - `[medium]` `[patch]` (edge-case-hunter) wrong allowlist field types crash with traceback — schema violations now stop before graph/header evaluation, with wrong-type fixture.
+  - `[medium]` `[patch]` (edge-case-hunter) missing/empty/non-executable `CXX` or wrapper arguments crash — `shlex.split`, `OSError` handling and missing-compiler fixture applied.
+  - `[high]` `[patch]` (edge-case-hunter) unset CMake variable disappears from the model — unresolved variables remain visible and emit structured violations for links, sources, includes and exported usage, with fixtures.
+  - `[medium]` `[patch]` (edge-case-hunter) `foreach` implicit ITEMS and RANGE forms are skipped — both forms are modeled, with link-generation fixtures.
+  - `[medium]` `[patch]` (edge-case-hunter) ALIAS/IMPORTED libraries become false sources/targets — ALIAS entries resolve links to their target, IMPORTED entries are skipped, option keywords are filtered, and fixtures cover both.
+  - `[medium]` `[patch]` (edge-case-hunter) legacy `add_test(name command)` signature is not recorded — legacy signature registers the suite and has a positive fixture.
+  - `[medium]` `[patch]` (edge-case-hunter) qualified references with spaces around `::` and leading-scope aliases bypass detection — regexes accept optional whitespace/leading `::` and fixtures cover both.
+  - `[medium]` `[patch]` (edge-case-hunter) value-closure callable scan misses declarations after `{`/`;` and constructors/destructors — scanner now covers statement boundaries, defaulted/deleted destructors and same-line operations with fixtures.
+  - `[medium]` `[patch]` (edge-case-hunter) type ownership misses `alignas`/attribute-prefixed types — type index accepts attribute/alignas prefixes and aligned forward-declaration fixture is rejected.
+  - `[medium]` `[patch]` (edge-case-hunter) any local `q*.h` header is falsely treated as Qt — pure-module Qt check now requires the include not to resolve to a local project header; local `queue.h` fixture passes.
+  - `[low]` `[patch]` (edge-case-hunter) staged tools row does not copy shared simulation fixtures — shared `tests/simulation` fixture tree is copied for any staged test row without registering its CMake.
+  - `[high]` `[patch]` (edge-case-hunter claim) first scope-introduction commit can self-approve — same trusted-anchor fix and tamper fixtures as the earlier scope finding; bootstrap introduction remains the reviewed record.
+  - `[medium]` `[patch]` (verification-gap) no scope fixture for base/ticket tampering — added committed-forbidden base-rewrite and ticket-rewrite fixtures asserting `untrusted-scope-rewrite` and `out-of-scope-path`.
+  - `[medium]` `[patch]` (verification-gap) isolation matrix CLI never runs an active passing/failing row — added active-row CLI fixture that passes a clean project and fails on unexpected suite.
+  - `[low]` `[patch]` (verification-gap) duplicate exception IDs have no fixture — added duplicate-ID fixture asserting `unapproved-exception`.
+  - `[medium]` `[patch]` (verification-gap) `graph`/`headers` subcommands and domain exception filtering are untested — added mixed-domain exception fixture covering both subcommands and expired out-of-domain rejection.
+  - `[false]` `[reject]` (intent-alignment) real-repository public/value closure does not run while fixtures prove it — carried from prior rows 5/34: the repository still has no public value roots until P2/P3, P1 records the existing leak and fixtures prove the policy closure; P3/P4 prove the live facade.
+  - `[medium]` `[patch]` (intent-alignment) integration check labels HEAD but verifies a dirty worktree — `run-integration-check.sh` now refuses a non-clean worktree before running guards/matrix, and the verification-script fixture commits its stub files.
+  - `[false]` `[reject]` (intent-alignment) T1/G1 blocking relies on exit codes and ticket P4 gate records rather than a repository hook — the story assumes no existing CI workflow; required tracked commands fail non-zero and the T1/G1 entries retain their P4 proof gate records.
+  - `[low]` `[reject]` (intent-alignment) isolation matrix uses generated staging and skips planned rows — staged subset builds are intentional, planned rows cannot build absent modules and fail activation as soon as targets exist; active rows are verified.
+  - `[high]` `[patch]` (intent-alignment) every allowlist exception is approved by integration owner despite the invariant that module owners approve their scoped exceptions — action blocked: recording truthful module-owner approvals requires a human decision; the worker cannot self-approve exceptions or fabricate module-owner sign-off. HALT blocked pending module-owner approvals.
 
 ## Verification
 
@@ -126,17 +173,37 @@ model: "DeepSeek V4.1 Flash 1214 (opencode-go/deepseek-v4.1-flash)"
 
 ## Auto Run Result
 
-Status: built
-- Summary: Added the integration-owned architecture/task-scope guard system: one allowlist with approved edges, exports, required suites and owned/expiring exceptions; graph/configure, header/resolved-include/closure/declaration and git scope checks; legal `FrameView` reader fixtures; fixture proof corpus; tracked local, integration and isolation-matrix invocations; and the P1 violation/test-exception inventory.
-- Files changed:
-  - `tests/architecture/allowlist.json` — single policy and exception register.
-  - `tests/architecture/guard.py` — graph, header and scope guard implementation.
-  - `tests/architecture/test_guards.py` + `tests/architecture/fixtures/*` — 49 positive/negative fixtures including legal FrameView readers.
-  - `tests/architecture/CMakeLists.txt` + `CMakeLists.txt` — Qt-free `chaos-architecture-guards` CTest registration.
-  - `tests/architecture/isolation-matrix.json` + `isolation_matrix.py` — staged module-isolation matrix.
-  - `tests/architecture/run-local-verification.sh`, `run-integration-check.sh`, `run-isolation-matrix.sh`, `tests/architecture/scopes/13-1-guard-architecture-and-task-scope.json` — tracked invocations and trusted scope.
-  - `tests/architecture/inventory.md`, `TESTING.md`, `AGENTS.md`, `bmad-maintenance.md` — baseline violation inventory, test-exception owners/triggers and command documentation.
-- Review findings breakdown: 38 findings — 35 patched (high 3, medium 29, low 3), 0 deferred, 3 rejected (`false`: current public roots are future paths and legacy façade leak is deliberately an inventory item for P3–P4; `low`: static CMake conditional analysis is intentionally conservative and a full evaluator is disproportionate; `low`: non-pure GUI public-header Qt compile path is unreachable in P1 and belongs to future GUI migration). Patched counts by verdict: high 3, medium 29, low 3.
-- Follow-up review recommendation: true — specific unverified residual risks: (1) P1's bootstrap untracked scope record and its recorded base remain trusted inputs; a worker with OS write access to that record could still re-anchor it (committed HEAD scope records are now protected and proved by fixture); (2) the CMake graph model remains a conservative static interpreter for conditional branches rather than a configured-CMake evaluator, though actual configured builds and tests run in the isolation matrix.
-- Verification performed (2026-12-28, candidate `69d0ffc` + working tree): `python3 tests/architecture/test_guards.py --root .` passed 49/49; `run-local-verification.sh ...` passed (guards, 49/49 fixtures, scope); `ctest --test-dir build/chaos-core -R '^chaos-architecture-guards$' --output-on-failure` passed 1/1 in 17.01 s; `run-integration-check.sh ...` passed local verification plus isolation matrix rows simulation-qt-free (6/6), interaction-qt-free (3/3), gui-without-tools (2/2) and planned-row skips; earlier Qt-free core gate passed 10/10 and desktop build/registration included the new suite.
-- Residual risks: trusted bootstrap scope/base assumptions above; T1/G1 remain blocked by their retained P4 proof gate entries until P4 records the integrated candidate proof.
+Status: blocked
+Blocking condition: module-owner approval required for allowlist exceptions (story invariant: module owners approve their scoped exceptions; allowlist currently records only integration owner approval)
+
+Run summary:
+- Completed a thorough review pass (blind-hunter, edge-case-hunter, verification-gap, intent-alignment, repo-rules; 40 findings triaged) and applied the patch findings: trusted scope anchor from the first commit in HEAD history adding the scope path; required top-level allowlist keys, exception kind and overlapping-source-path schema validation; fail-closed CMake unresolved variables/generator expressions plus GLOB/aux_source_directory/ALIAS/IMPORTED/legacy add_test/foreach forms; public-edge visibility, production-to-test link and test-source ownership checks; full qualified-reference/alias matching; value-closure callable scanning; header read/compiler failure reporting; isolation config schema/type/coverage validation and active-row CLI fixtures; clean-tree integration check; CMake C++17 build of the legal FrameView fixture; expanded positive/negative fixtures (104 passing).
+- Blocked before finalization: the allowlist records `approved_by: "integration owner (story 13.1)"` for every exception (production and test-only), while the story invariant requires each module owner to approve its scoped exceptions and the architecture forbids a worker from approving its own exception. Truthful approval cannot be assigned by the build worker; a human/module-owner decision is required to obtain or waive those approvals. Changes remain in the working tree uncommitted pending that decision.
+
+Files changed:
+- `tests/architecture/guard.py` — scope trust anchor, allowlist schema, CMake fail-closed model, graph/header/exception guards and failure reporting.
+- `tests/architecture/test_guards.py` — expanded fixture roster (104 cases), stronger rejection field assertions, CMake legal-fixture build, scope tamper/uncommitted fixtures, active isolation CLI and subcommand fixtures.
+- `tests/architecture/allowlist.json`, `tests/architecture/isolation-matrix.json` — policy/inventory data adjustments from prior review pass.
+- `tests/architecture/isolation_matrix.py` — config schema/coverage validation, shared fixture staging for any test row, robust config load.
+- `tests/architecture/fixtures/legal-frame-view-reader/CMakeLists.txt`, `tests/architecture/fixtures/legal-frame-view-reader/allowlist.json` — C++17 build and required schema keys.
+- `tests/architecture/run-integration-check.sh` — require a clean worktree at the candidate revision.
+- `tests/architecture/inventory.md` — policy schema, scope trust anchor, fixture count and verification record updated.
+- `_bmad-output/program-chaos-simulation/tickets/initiative-chaos-simulation/tickets/epic-shared-migration-verification/tickets/story-guard-architecture-and-task-scope-result.md` — review triage log, implementation notes and blocked result.
+
+Review findings breakdown:
+- Patched: 30 entries (high 5, medium 22, low 3) applied; 1 high entry (module-owner exception approvals) blocked on human decision.
+- Deferred: 0 new entries; existing deferred queue untouched.
+- Rejected: 9 entries (5 false, 4 low) recorded with refutation/rejection evidence in the triage log above.
+
+Verification performed (2026-12-29):
+- `python3 tests/architecture/test_guards.py --root .` — passed 104/104.
+- `tests/architecture/run-local-verification.sh tests/architecture/scopes/13-1-guard-architecture-and-task-scope.json` — `LOCAL VERIFICATION PASSED` (guard check, 104 fixtures, scope check).
+- `ctest --test-dir build/chaos-core -R '^chaos-architecture-guards$' --output-on-failure` — 1/1 passed (34.97 s).
+- `tests/architecture/run-integration-check.sh tests/architecture/scopes/13-1-guard-architecture-and-task-scope.json` — passed in a clean temporary worktree candidate `baa151691aab714ebb7589535ff73c46a5e1e886` with `CHAOS_QT_PREFIX` pointing to the local Qt toolchain: local verification, isolation matrix simulation-qt-free (6 suites), interaction-qt-free (3 suites), gui-without-tools (2 suites), planned rows skipped, `INTEGRATION CHECK PASSED`.
+- `tests/architecture/guard.py graph` and `headers` on the live repo — passed.
+
+Residual risks:
+- The working tree is intentionally dirty/uncommitted at HALT; finalization (commit) was not performed for a blocked ticket.
+- Module-owner exception approvals remain unrecorded; until resolved, the exception inventory does not meet the story invariant and T1/G1 remain gated by P4.
+- P1 closure/compile hooks still prove live behavior only once P2/P3 create the real public/value roots; P3/P4 provide the integrated proof.
+

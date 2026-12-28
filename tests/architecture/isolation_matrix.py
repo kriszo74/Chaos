@@ -56,8 +56,9 @@ def stage_project(root: Path, row: Dict[str, Any], allowlist: Dict[str, Any], st
         src = root / "tests" / test_mod
         if src.exists():
             copy_path(src, stage / "tests" / test_mod)
-    if "interaction" in modules and (root / "tests/simulation").exists():
-        # Interaction tests include ../simulation/fixtures.h; do not register its CMake.
+    if row.get("test_modules") and (root / "tests/simulation").exists():
+        # Shared fixture header tests/simulation/fixtures.h is copied for any
+        # staged test row, but its CMake is not registered unless selected.
         if not (stage / "tests/simulation").exists():
             copy_path(root / "tests/simulation", stage / "tests/simulation")
 
@@ -86,6 +87,14 @@ def stage_project(root: Path, row: Dict[str, Any], allowlist: Dict[str, Any], st
     (stage / "CMakeLists.txt").write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 
+def row_environment(row: Dict[str, Any]) -> Dict[str, str]:
+    env = os.environ.copy()
+    env.pop("PYTHONPATH", None)
+    for name in row.get("unset_env", []):
+        env.pop(str(name), None)
+    return env
+
+
 def configure_and_build(stage: Path, build: Path, row: Dict[str, Any], testing: bool, root: Path) -> subprocess.CompletedProcess:
     cmake_args = [
         "cmake", "-S", str(stage), "-B", str(build),
@@ -94,10 +103,9 @@ def configure_and_build(stage: Path, build: Path, row: Dict[str, Any], testing: 
     ]
     if not row.get("qt"):
         cmake_args.append("-DCMAKE_DISABLE_FIND_PACKAGE_Qt6=ON")
-    env = os.environ.copy()
-    env.pop("PYTHONPATH", None)
+    env = row_environment(row)
     if row.get("qt"):
-        qt_prefix = root / "build/toolchain/Qt/6.12.1/gcc_64"
+        qt_prefix = Path(os.environ.get("CHAOS_QT_PREFIX", str(root / "build/toolchain/Qt/6.12.1/gcc_64")))
         if qt_prefix.exists():
             existing = env.get("CMAKE_PREFIX_PATH", "")
             env["CMAKE_PREFIX_PATH"] = str(qt_prefix) + (":" + existing if existing else "")
@@ -138,18 +146,20 @@ def run_row(root: Path, allowlist: Dict[str, Any], row: Dict[str, Any], repo_rev
             raise AssertionError(f"{row_id}: BUILD_TESTING=OFF build failed\n{off_proc.stdout}\n{off_proc.stderr}")
         if not row.get("qt"):
             cache = (build_off / "CMakeCache.txt").read_text(encoding="utf-8", errors="replace")
-            assert "Qt6_DIR:" not in cache, f"{row_id}: Qt discovery leaked into pure build"
+            if "Qt6_DIR:" in cache:
+                raise AssertionError(f"{row_id}: Qt discovery leaked into pure build")
         for target in row.get("product_targets", []):
             artifact = build_off / target
             archive = build_off / ("lib" + target + ".a")
-            assert artifact.exists() or archive.exists(), (
-                f"{row_id}: product target {target} artifact missing in BUILD_TESTING=OFF build"
-            )
+            if not (artifact.exists() or archive.exists()):
+                raise AssertionError(f"{row_id}: product target {target} artifact missing in BUILD_TESTING=OFF build")
         for test_target in row.get("test_targets", []):
             found = list(build_off.rglob(test_target))
-            assert not found, f"{row_id}: test executable {test_target} was built with BUILD_TESTING=OFF"
+            if found:
+                raise AssertionError(f"{row_id}: test executable {test_target} was built with BUILD_TESTING=OFF")
         off_tests = registered_tests(build_off)
-        assert not off_tests, f"{row_id}: tests registered with BUILD_TESTING=OFF: {off_tests}"
+        if off_tests:
+            raise AssertionError(f"{row_id}: tests registered with BUILD_TESTING=OFF: {off_tests}")
 
         # Testing build: build and run only this row's registered suites.
         on_proc = configure_and_build(stage, build_on, row, testing=True, root=root)
@@ -157,21 +167,98 @@ def run_row(root: Path, allowlist: Dict[str, Any], row: Dict[str, Any], repo_rev
             raise AssertionError(f"{row_id}: BUILD_TESTING=ON build failed\n{on_proc.stdout}\n{on_proc.stderr}")
         if not row.get("qt"):
             cache = (build_on / "CMakeCache.txt").read_text(encoding="utf-8", errors="replace")
-            assert "Qt6_DIR:" not in cache, f"{row_id}: Qt discovery leaked into pure test build"
+            if "Qt6_DIR:" in cache:
+                raise AssertionError(f"{row_id}: Qt discovery leaked into pure test build")
         on_tests = registered_tests(build_on)
         expected_suites = list(row.get("suites", []))
         missing = [s for s in expected_suites if s not in on_tests]
-        assert not missing, f"{row_id}: missing required suites {missing}; registered={on_tests}"
+        if missing:
+            raise AssertionError(f"{row_id}: missing required suites {missing}; registered={on_tests}")
         unexpected = [s for s in on_tests if s not in expected_suites]
-        assert not unexpected, f"{row_id}: unexpected test registrations outside isolation row: {unexpected}"
+        if unexpected:
+            raise AssertionError(f"{row_id}: unexpected test registrations outside isolation row: {unexpected}")
         test_proc = run_command(
             ["ctest", "--test-dir", str(build_on), "--output-on-failure", "--no-tests=error"],
             build_on,
             timeout=1200,
+            env=row_environment(row),
         )
         if test_proc.returncode != 0:
             raise AssertionError(f"{row_id}: ctest failed\n{test_proc.stdout}\n{test_proc.stderr}")
         print(f"PASS {row_id}: product-only build clean; {len(expected_suites)} suites passed at {repo_rev}")
+
+
+def _string_list(value: Any, label: str, errors: List[str], *, allow_empty: bool = True) -> List[str]:
+    if not isinstance(value, list) or not all(isinstance(item, str) and item.strip() for item in value):
+        errors.append(f"{label} must be a list of non-empty strings")
+        return []
+    if not allow_empty and not value:
+        errors.append(f"{label} must not be empty")
+    return list(value)
+
+
+def config_policy_errors(config: Dict[str, Any], allowlist: Dict[str, Any]) -> List[str]:
+    errors: List[str] = []
+    if not isinstance(config, dict):
+        return ["isolation matrix config must be a JSON object"]
+    if isinstance(config.get("schema"), bool) or config.get("schema") != 1:
+        errors.append("isolation matrix config schema must be 1")
+    if not isinstance(config.get("owner"), str) or not config["owner"].strip():
+        errors.append("isolation matrix config owner must be a non-empty string")
+    modules = allowlist.get("modules", {})
+    if not isinstance(modules, dict):
+        modules = {}
+    known_prod = {target for mod in modules.values() if isinstance(mod, dict) for target in mod.get("production_targets", [])}
+    known_test = {target for mod in modules.values() if isinstance(mod, dict) for target in mod.get("test_targets", [])}
+    rows = config.get("rows")
+    if not isinstance(rows, list) or not rows:
+        return errors + ["isolation matrix config has no rows"]
+    seen_ids: set[str] = set()
+    covered_modules: set[str] = set()
+    covered_prod: set[str] = set()
+    covered_test: set[str] = set()
+    for index, row in enumerate(rows):
+        if not isinstance(row, dict):
+            errors.append(f"row[{index}] must be an object")
+            continue
+        row_id = row.get("id")
+        if not isinstance(row_id, str) or not row_id.strip():
+            errors.append(f"row[{index}] has no id")
+            continue
+        if row_id in seen_ids:
+            errors.append(f"duplicate row id {row_id}")
+        seen_ids.add(row_id)
+        for key in ("planned", "gui", "qt"):
+            if key not in row or not isinstance(row[key], bool):
+                errors.append(f"{row_id}: {key} must be boolean")
+        row_modules = _string_list(row.get("modules"), f"{row_id}: modules", errors, allow_empty=False)
+        row_test_modules = _string_list(row.get("test_modules", []), f"{row_id}: test_modules", errors)
+        row_products = _string_list(row.get("product_targets", []), f"{row_id}: product_targets", errors)
+        row_tests = _string_list(row.get("test_targets", []), f"{row_id}: test_targets", errors)
+        _string_list(row.get("suites", []), f"{row_id}: suites", errors)
+        if "unset_env" in row:
+            _string_list(row["unset_env"], f"{row_id}: unset_env", errors)
+        if "note" in row and not isinstance(row["note"], str):
+            errors.append(f"{row_id}: note must be a string")
+        covered_modules.update(row_modules)
+        covered_prod.update(row_products)
+        covered_test.update(row_tests)
+        for mod_name in row_modules + row_test_modules:
+            if mod_name not in modules:
+                errors.append(f"{row_id}: module {mod_name} is not declared in the allowlist")
+        for target in row_products:
+            if target not in known_prod:
+                errors.append(f"{row_id}: product target {target} is not declared in the allowlist")
+        for target in row_tests:
+            if target not in known_test:
+                errors.append(f"{row_id}: test target {target} is not declared in the allowlist")
+    for mod_name in sorted(set(modules) - covered_modules):
+        errors.append(f"module {mod_name} is not covered by any isolation matrix row")
+    for target in sorted(known_prod - covered_prod):
+        errors.append(f"product target {target} is not covered by any isolation matrix row")
+    for target in sorted(known_test - covered_test):
+        errors.append(f"test target {target} is not covered by any isolation matrix row")
+    return errors
 
 
 def main() -> int:
@@ -182,8 +269,17 @@ def main() -> int:
     parser.add_argument("--row", action="append", default=[], help="Run only the named row (repeatable)")
     args = parser.parse_args()
     root = Path(args.root).resolve()
-    allowlist = json.loads(Path(args.allowlist).read_text(encoding="utf-8"))
-    config = json.loads(Path(args.config).read_text(encoding="utf-8"))
+    try:
+        allowlist = json.loads(Path(args.allowlist).read_text(encoding="utf-8"))
+        config = json.loads(Path(args.config).read_text(encoding="utf-8"))
+    except Exception as exc:
+        print(f"FAIL config: cannot load matrix or allowlist JSON: {exc}", file=sys.stderr)
+        return 2
+    policy_errors = config_policy_errors(config, allowlist)
+    if policy_errors:
+        for message in policy_errors:
+            print(f"FAIL config: {message}", file=sys.stderr)
+        return 2
     rev_proc = subprocess.run(["git", "-C", str(root), "rev-parse", "HEAD"], capture_output=True, text=True)
     rev = rev_proc.stdout.strip() if rev_proc.returncode == 0 else "NO_VCS"
     print(f"Isolation matrix candidate revision: {rev}")
@@ -201,10 +297,12 @@ def main() -> int:
         if selected and row["id"] not in selected:
             continue
         if row.get("planned"):
-            existing = [target for target in row.get("product_targets", []) if target in build_model.targets]
-            if existing:
+            existing_targets = [target for target in list(row.get("product_targets", [])) + list(row.get("test_targets", [])) if target in build_model.targets]
+            existing_suites = [suite for suite in row.get("suites", []) if suite in build_model.tests]
+            if existing_targets or existing_suites:
                 failures += 1
-                print(f"FAIL {row['id']}: planned row target(s) now exist ({', '.join(existing)}); activate this matrix row", file=sys.stderr)
+                existing_text = ", ".join(existing_targets + existing_suites)
+                print(f"FAIL {row['id']}: planned row target(s) now exist ({existing_text}); activate this matrix row", file=sys.stderr)
                 continue
         try:
             run_row(root, allowlist, row, rev)

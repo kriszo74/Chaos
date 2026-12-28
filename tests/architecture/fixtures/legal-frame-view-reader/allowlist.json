@@ -22,7 +22,8 @@
       "planned": false,
       "public_header_roots": ["src/interaction/include/**"],
       "value_header_roots": [],
-      "internal_paths": ["src/interaction/internal/**"]
+      "internal_paths": ["src/interaction/internal/**"],
+      "test_source_paths": ["reader.cpp"]
     }
   },
   "allowed_edges": [
@@ -36,6 +37,9 @@
     ]
   },
   "approved_private_include_roots": {},
+  "approved_compile_definitions": [],
+  "approved_compile_features": [],
+  "approved_compile_options": [],
   "required_test_suites": [],
   "exceptions": []
 }

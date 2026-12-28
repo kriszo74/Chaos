@@ -52,6 +52,7 @@
       "suites": [],
       "gui": false,
       "qt": false,
+      "unset_env": ["DISPLAY", "WAYLAND_DISPLAY"],
       "note": "Activates when T1 lands chaos-tools and chaos-headless; the CLI must also run with DISPLAY/WAYLAND_DISPLAY unset and no ambient desktop settings."
     },
     {

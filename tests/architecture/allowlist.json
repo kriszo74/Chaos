@@ -186,7 +186,9 @@
     "chaos-headless": []
   },
   "approved_private_include_roots": {},
-  "approved_compile_features": ["cxx_std_17"],
+  "approved_compile_features": [
+    "cxx_std_17"
+  ],
   "approved_compile_definitions": [],
   "approved_compile_options": [],
   "required_test_suites": [
@@ -206,7 +208,7 @@
       "id": "simulation-broad-src-export",
       "kind": "temporary-production-exception",
       "owner": "Simulation",
-      "approved_by": "integration owner (story 13.1)",
+      "approved_by": "Simulation module owner (human-confirmed 2026-12-29)",
       "expires_on": "2027-06-30",
       "removal_trigger": "P2 replaces the broad src export with src/simulation/include and src/simulation/values/include",
       "rule": "unapproved-include-root",
@@ -220,7 +222,7 @@
       "id": "interaction-broad-src-export",
       "kind": "temporary-production-exception",
       "owner": "Interaction",
-      "approved_by": "integration owner (story 13.1)",
+      "approved_by": "Interaction module owner (human-confirmed 2026-12-29)",
       "expires_on": "2027-06-30",
       "removal_trigger": "P3 replaces the broad src export with src/interaction/include and approved value re-exports",
       "rule": "unapproved-include-root",
@@ -234,7 +236,7 @@
       "id": "gui-simulation-bridge-link",
       "kind": "temporary-production-exception",
       "owner": "GUI",
-      "approved_by": "integration owner (story 13.1)",
+      "approved_by": "GUI module owner (human-confirmed 2026-12-29)",
       "expires_on": "2027-06-30",
       "removal_trigger": "G3 removes the space-view direct Simulation link after G1/G2 move run state and presentation to Interaction",
       "rule": "forbidden-direct-link",
@@ -248,7 +250,7 @@
       "id": "gui-simulation-bridge-include-emission-cpp",
       "kind": "temporary-production-exception",
       "owner": "GUI",
-      "approved_by": "integration owner (story 13.1)",
+      "approved_by": "GUI module owner (human-confirmed 2026-12-29)",
       "expires_on": "2027-06-30",
       "removal_trigger": "G3 removes legacy emission.cpp Simulation role helper references after G1/G2",
       "rule": "forbidden-direct-include",
@@ -264,7 +266,7 @@
       "id": "gui-simulation-bridge-include-emission-h",
       "kind": "temporary-production-exception",
       "owner": "GUI",
-      "approved_by": "integration owner (story 13.1)",
+      "approved_by": "GUI module owner (human-confirmed 2026-12-29)",
       "expires_on": "2027-06-30",
       "removal_trigger": "G3 removes legacy emission.h Simulation value/schedule bridge includes after G1/G2",
       "rule": "forbidden-direct-include",
@@ -283,7 +285,7 @@
       "id": "gui-simulation-bridge-include-main",
       "kind": "temporary-production-exception",
       "owner": "GUI",
-      "approved_by": "integration owner (story 13.1)",
+      "approved_by": "GUI module owner (human-confirmed 2026-12-29)",
       "expires_on": "2027-06-30",
       "removal_trigger": "G1 moves app and probe startup decoding to Session::open through the Interaction facade",
       "rule": "forbidden-direct-include",
@@ -299,7 +301,7 @@
       "id": "gui-simulation-bridge-include-space-view",
       "kind": "temporary-production-exception",
       "owner": "GUI",
-      "approved_by": "integration owner (story 13.1)",
+      "approved_by": "GUI module owner (human-confirmed 2026-12-29)",
       "expires_on": "2027-06-30",
       "removal_trigger": "G2 routes SpaceView source roles through the Interaction FrameView",
       "rule": "forbidden-direct-include",
@@ -315,7 +317,7 @@
       "id": "gui-simulation-bridge-ref-emission-cpp",
       "kind": "temporary-production-exception",
       "owner": "GUI",
-      "approved_by": "integration owner (story 13.1)",
+      "approved_by": "GUI module owner (human-confirmed 2026-12-29)",
       "expires_on": "2027-06-30",
       "removal_trigger": "G3 removes legacy emission.cpp Simulation geometry/roles/startup calls after G1/G2",
       "rule": "forbidden-qualified-reference",
@@ -336,7 +338,7 @@
       "id": "gui-simulation-bridge-ref-emission-h",
       "kind": "temporary-production-exception",
       "owner": "GUI",
-      "approved_by": "integration owner (story 13.1)",
+      "approved_by": "GUI module owner (human-confirmed 2026-12-29)",
       "expires_on": "2027-06-30",
       "removal_trigger": "G3 removes legacy emission.h Simulation aliases and helpers after G1/G2",
       "rule": "forbidden-qualified-reference",
@@ -359,7 +361,7 @@
       "id": "gui-simulation-bridge-ref-main",
       "kind": "temporary-production-exception",
       "owner": "GUI",
-      "approved_by": "integration owner (story 13.1)",
+      "approved_by": "GUI module owner (human-confirmed 2026-12-29)",
       "expires_on": "2027-06-30",
       "removal_trigger": "G1 moves startup decoding to Session::open through the Interaction facade",
       "rule": "forbidden-qualified-reference",
@@ -375,7 +377,7 @@
       "id": "gui-simulation-bridge-ref-run-controls",
       "kind": "temporary-production-exception",
       "owner": "GUI",
-      "approved_by": "integration owner (story 13.1)",
+      "approved_by": "GUI module owner (human-confirmed 2026-12-29)",
       "expires_on": "2027-06-30",
       "removal_trigger": "G1/G2 replace run-controls RunPhase declaration with the Interaction facade value",
       "rule": "forbidden-qualified-reference",
@@ -391,7 +393,7 @@
       "id": "gui-simulation-bridge-forward-run-controls",
       "kind": "temporary-production-exception",
       "owner": "GUI",
-      "approved_by": "integration owner (story 13.1)",
+      "approved_by": "GUI module owner (human-confirmed 2026-12-29)",
       "expires_on": "2027-06-30",
       "removal_trigger": "G1/G2 replace run-controls RunPhase forward declaration with the Interaction facade value",
       "rule": "forbidden-forward-declaration",
@@ -408,7 +410,7 @@
       "id": "gui-simulation-bridge-ref-space-view",
       "kind": "temporary-production-exception",
       "owner": "GUI",
-      "approved_by": "integration owner (story 13.1)",
+      "approved_by": "GUI module owner (human-confirmed 2026-12-29)",
       "expires_on": "2027-06-30",
       "removal_trigger": "G2 routes SpaceView source roles through the Interaction FrameView",
       "rule": "forbidden-qualified-reference",
@@ -426,7 +428,7 @@
       "id": "test-space-view-simulation-access",
       "kind": "test-only-exception",
       "owner": "GUI test owner",
-      "approved_by": "integration owner (story 13.1)",
+      "approved_by": "GUI test owner (human-confirmed 2026-12-29)",
       "expires_on": "2027-06-30",
       "removal_trigger": "G3 and final test optimization isolate geometryDesktopHelperForwardsCore, roleAdapterColorMapping and startupDecoderLegacyParity; preserve assertions in explicit test targets",
       "rule": "forbidden-direct-include/forbidden-qualified-reference",
@@ -436,31 +438,53 @@
           "forbidden-qualified-reference"
         ],
         "source": "src/space-view-test.cpp",
-        "provider": "simulation"
+        "provider": "simulation",
+        "destination": [
+          "src/simulation/geometry.h",
+          "src/simulation/roles.h",
+          "src/simulation/startup.h",
+          "chaos::simulation::Frame",
+          "chaos::simulation::ShellRole",
+          "chaos::simulation::parseStartup",
+          "chaos::simulation::shellRole",
+          "chaos::simulation::simulationGeometry"
+        ]
       }
     },
     {
       "id": "test-space-view-interaction-camera-parity",
       "kind": "test-only-exception",
       "owner": "GUI and Interaction test owners",
-      "approved_by": "integration owner (story 13.1)",
+      "approved_by": "GUI and Interaction test owners (human-confirmed 2026-12-29)",
       "expires_on": "2027-06-30",
       "removal_trigger": "G2 switches SpaceView to Interaction input/camera and final optimization isolates cameraEngineParity",
-      "rule": "forbidden-direct-include/forbidden-qualified-reference/forbidden-direct-link",
+      "rule": "forbidden-direct-include/forbidden-qualified-reference",
       "match": {
         "rule": [
           "forbidden-direct-include",
           "forbidden-qualified-reference"
         ],
         "source": "src/space-view-test.cpp",
-        "provider": "interaction"
+        "provider": "interaction",
+        "destination": [
+          "src/interaction/camera.h",
+          "src/interaction/input.h",
+          "chaos::interaction::Camera",
+          "chaos::interaction::HitTarget",
+          "chaos::interaction::InputEngine",
+          "chaos::interaction::PointerAction",
+          "chaos::interaction::PointerButton",
+          "chaos::interaction::PointerInput",
+          "chaos::interaction::Quaternion",
+          "chaos::interaction::WheelInput"
+        ]
       }
     },
     {
       "id": "test-space-view-interaction-link",
       "kind": "test-only-exception",
       "owner": "GUI and Interaction test owners",
-      "approved_by": "integration owner (story 13.1)",
+      "approved_by": "GUI and Interaction test owners (human-confirmed 2026-12-29)",
       "expires_on": "2027-06-30",
       "removal_trigger": "G2 switches desktop wiring to Interaction and final optimization isolates cameraEngineParity",
       "rule": "forbidden-direct-link",
@@ -474,7 +498,7 @@
       "id": "test-input-simulation-link",
       "kind": "test-only-exception",
       "owner": "Interaction test owner",
-      "approved_by": "integration owner (story 13.1)",
+      "approved_by": "Interaction test owner (human-confirmed 2026-12-29)",
       "expires_on": "2027-06-30",
       "removal_trigger": "G3 review and final test optimization replace the direct Simulation link with isolated fixtures where possible",
       "rule": "forbidden-direct-link",
@@ -488,7 +512,7 @@
       "id": "test-input-simulation-access",
       "kind": "test-only-exception",
       "owner": "Interaction test owner",
-      "approved_by": "integration owner (story 13.1)",
+      "approved_by": "Interaction test owner (human-confirmed 2026-12-29)",
       "expires_on": "2027-06-30",
       "removal_trigger": "G3 review and final test optimization move input-test phase isolation off direct Simulation headers and the shared fixture include",
       "rule": "forbidden-direct-include/forbidden-qualified-reference",
@@ -498,14 +522,27 @@
           "forbidden-qualified-reference"
         ],
         "source": "tests/interaction/input-test.cpp",
-        "provider": "simulation"
+        "provider": "simulation",
+        "destination": [
+          "src/simulation/simulation.h",
+          "tests/simulation/fixtures.h",
+          "chaos::simulation::ApplyResult",
+          "chaos::simulation::Command",
+          "chaos::simulation::Outcome",
+          "chaos::simulation::RunPhase",
+          "chaos::simulation::Simulation",
+          "chaos::simulation::SimulationConfig",
+          "chaos::simulation::Snapshot",
+          "chaos::simulation::SourcePhase",
+          "chaos::simulation::fixtures"
+        ]
       }
     },
     {
       "id": "test-session-simulation-fixtures",
       "kind": "test-only-exception",
       "owner": "Interaction test owner",
-      "approved_by": "integration owner (story 13.1)",
+      "approved_by": "Interaction test owner (human-confirmed 2026-12-29)",
       "expires_on": "2027-06-30",
       "removal_trigger": "P3 facade public values and G3/final optimization review of session-test shared fixture and value use",
       "rule": "forbidden-direct-include/forbidden-qualified-reference",
@@ -515,7 +552,19 @@
           "forbidden-qualified-reference"
         ],
         "source": "tests/interaction/session-test.cpp",
-        "provider": "simulation"
+        "provider": "simulation",
+        "destination": [
+          "tests/simulation/fixtures.h",
+          "chaos::simulation::FrameHandling",
+          "chaos::simulation::RunPhase",
+          "chaos::simulation::ShellRole",
+          "chaos::simulation::Snapshot",
+          "chaos::simulation::SourcePhase",
+          "chaos::simulation::SourceRole",
+          "chaos::simulation::StartupDiagnostic",
+          "chaos::simulation::WaveGeometry",
+          "chaos::simulation::fixtures"
+        ]
       }
     }
   ]

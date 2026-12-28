@@ -28,6 +28,42 @@ temporary exceptions. The checker reports `rule`, `target`, `source`,
 - CTest fixture suite: `chaos-architecture-guards` runs
   `tests/architecture/test_guards.py` in every Qt-free and desktop build.
 
+## Policy schema and guard commands
+
+`allowlist.json` requires `schema: 1`, `owner`, `modules`, `allowed_edges`,
+`approved_exports`, `approved_private_include_roots`,
+`approved_compile_definitions`, `approved_compile_features`,
+`approved_compile_options`, `required_test_suites` and `exceptions`. Each
+module declares `path`, `production_targets`, `test_targets`, `source_paths`,
+`pure`, `planned`, and optional `public_header_roots`, `value_header_roots`,
+`internal_paths` and `test_source_paths` lists of non-empty strings. Header
+root globs need a non-empty literal path prefix. Target names and module source
+ownership globs must be unique/non-overlapping across modules; approved export
+keys must name declared targets. Exceptions carry `id`, `kind`, `owner`,
+`approved_by`, `expires_on`, `removal_trigger`, `rule` and a `match` object
+whose keys are limited to verification fields (`rule`, `target`, `source`,
+`destination`, `path`, `provider`, `symbol`, `module`). `kind` is
+`temporary-production-exception` or `test-only-exception`. Match values are
+exact strings or lists of exact strings: no wildcards are accepted. Every rule
+named by `rule` must appear in `match.rule`, and a `test-only-exception` must
+also narrow the operation with at least one of `destination`, `symbol`,
+`target` or `path`.
+
+`guard.py` exposes `check` (graph and header guards with exceptions), `graph`
+(graph/configure only), `headers` (header/include/closure/declaration only) and
+`scope` (git task-scope check). Common options are `--root` and `--allowlist`;
+`--today` sets the expiry check date (ISO `YYYY-MM-DD`, default today) and
+`--no-compile` skips standalone public-header compilation. The scope command
+requires `--scope <scope.json>`.
+
+The scope record must be a tracked JSON file inside the repository containing
+`base`, `allowed_paths`, `approved_by` and `ticket`. The checker loads the
+trusted record from the first commit in HEAD history that added the scope path
+(history cannot be rewritten by a later commit), compares it with the worktree
+record and rejects base or ticket changes and widened `allowed_paths` as
+`untrusted-scope-rewrite`. The P1 introduction commit remains the reviewed
+bootstrap record.
+
 ## Current violation inventory (P1 baseline `69d0ffcef355d585fede8fb15e40b37c601aed2c`)
 
 Every item below is a current violation or named test-only access with an
@@ -84,7 +120,7 @@ assigned to that owner.
 - Baseline: `69d0ffcef355d585fede8fb15e40b37c601aed2c`.
 - Local worktree run (2026-12-28, candidate `69d0ffc` + P1 working tree):
   `tests/architecture/run-local-verification.sh tests/architecture/scopes/13-1-guard-architecture-and-task-scope.json`
-  passed: live graph/header guards with approved exceptions, 49/49 positive
+  passed: live graph/header guards with approved exceptions, all 104 positive
   and negative fixtures, and the scope check. `LOCAL VERIFICATION PASSED`.
 - Integration candidate run (2026-12-28, same candidate content):
   `tests/architecture/run-integration-check.sh tests/architecture/scopes/13-1-guard-architecture-and-task-scope.json`
@@ -103,7 +139,7 @@ assigned to that owner.
   `ctest --test-dir build/space-view -R '^chaos-architecture-guards$' --output-on-failure`
   passed 1/1. The full desktop Qt suites also passed in the isolated GUI row
   above.
-- Review-patch verification (2026-12-28): after applying the thorough-review patches, `run-local-verification.sh`, the Qt-free `chaos-architecture-guards` CTest run, and `run-integration-check.sh` were rerun; the fixture roster is now 49/49 (including data-only value-closure, exception mismatch, pure Qt include, macro/comment/alias, trusted-scope and isolation-matrix fixtures) and all commands passed.
+- Review-patch verification (2026-12-28): after applying the thorough-review patches, `run-local-verification.sh`, the Qt-free `chaos-architecture-guards` CTest run, and `run-integration-check.sh` were rerun; the fixture roster is now 104/104 (including data-only value-closure, exception mismatch, pure Qt include, macro/comment/alias, trusted-scope, active isolation-row, schema, subcommand, and CMake fail-closed fixtures) and all commands passed.
 - Failure gate check (2026-12-28): both parallel start entries retain their P4
   proof gate in their ticket records: T1 (`epic-t1-headless` story 1) keeps
   `unknown = P4 integrated shared-prerequisite proof must be recorded before T1 starts.`
