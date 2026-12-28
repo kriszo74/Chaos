@@ -37,6 +37,7 @@ Replace synthetic write access with isolated fixtures and remove obsolete deskto
 | --- | --- | --- | --- |
 | REQ-01, REQ-05 | S0 inventory after fixture migration | Every desktop check still runs; candidate duplicates remain until joint G3/T3 proof and the final optimization story | Record current case names, focused commands, fixture changes and overlap candidates. Verify probe location, config lookup and both DPR registrations. |
 | REQ-01, REQ-02, REQ-03 | Synthetic tests and production include/link search | Fixtures isolated; no legacy writer or direct production simulation API access | Search all production callers and inspect target graph. |
+| REQ-02, REQ-03, REQ-05 | GUI production target with Tools disabled; direct Simulation include, declaration, qualified use, call or link | Tools-free desktop builds; every new direct access is rejected and all temporary production exceptions have expired | Run clean builds, guard negative fixtures and the full production caller search. |
 | REQ-04, REQ-05 | Fresh previous-green checkout, desktop and native gate | Recovery rehearsal and all behavior gates pass | Person checks native desktop sequentially. |
 | INV-1, INV-2, INV-3 | All run phases after bridge removal | Orthographic view with no shadows; session is the only run writer; camera and zoom remain usable | Native and lifecycle contract tests. |
 

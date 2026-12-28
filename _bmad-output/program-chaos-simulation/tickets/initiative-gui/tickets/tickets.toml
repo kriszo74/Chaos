@@ -22,9 +22,17 @@ covers = ["CAP-3"]
 after = [{ epic = 2, needs = "the session-backed input and presentation adapters" }]
 
 [[epic]]
+id = 5
+slug = "epic-gui-source-relocation"
+title = "Move GUI sources without changing behavior"
+description = "The desktop sources move into the GUI module while preserving the launch, configuration, probe and test contracts."
+covers = ["CAP-5"]
+after = [{ epic = 3, needs = "the verified G3 cleanup" }]
+
+[[epic]]
 id = 4
 slug = "epic-test-optimization"
 title = "Optimize cross-module test coverage and execution"
-description = "The four modules have independent test suites with measured runtime and preserved coverage after joint G3/T3 verification."
+description = "The five modules have independent test suites with measured runtime and preserved coverage after joint G3/T3 verification."
 covers = ["CAP-4"]
-after = [{ epic = 3, needs = "the final desktop test fixtures and verified removal of legacy writers" }]
+after = [{ epic = 5, needs = "the verified GUI source relocation" }]

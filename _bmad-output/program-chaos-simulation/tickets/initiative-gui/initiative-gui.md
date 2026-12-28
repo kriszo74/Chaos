@@ -32,7 +32,8 @@ No target OKRs are specified.
 | CAP-1 | G1 switch run ownership and startup to session | epic-g1-session-switch | - |
 | CAP-2 | G2 route input and rendering through one view | epic-g2-presentation | - |
 | CAP-3 | G3 remove transitional writes and direct core access | epic-g3-cleanup | - |
-| CAP-4 | Optimize test coverage across the four modules after joint desktop and CLI verification | epic-test-optimization | - |
+| CAP-4 | Optimize test coverage across the five modules after joint desktop and CLI verification | epic-test-optimization | - |
+| CAP-5 | Move GUI sources without changing behavior after G3 | epic-gui-source-relocation | - |
 
 ## Invariants
 
@@ -44,7 +45,8 @@ No target OKRs are specified.
 
 - G1–G3 pass desktop, behavior, native GUI and Qt-free dependency gates.
 - The program-level joint G3/T3 comparison passes on the same revision after both local gates pass; neither local epic's closure waits on the other.
-- The legacy test suite is split by responsibility. The four owners can run their checks independently and account for every baseline behavior and the measured change in runtime.
+- The legacy test suite is split by responsibility. The five owners can run their checks independently and account for every baseline behavior and the measured change in runtime.
+- The GUI source move preserves the launcher, configuration lookup, executables, probe and selectors.
 
 ## Boundaries
 
@@ -69,3 +71,4 @@ No target OKRs are specified.
 - Decision (2026-12-27): GUI coordinates the single [test optimization story](tickets/epic-test-optimization/tickets/story-optimize-cross-module-test-coverage-and-execution.md) because it owns the existing Qt suite. A separate epic lets G3 close independently of T3 while the optimization waits for both and their joint result.
 - Decision (2026-12-28): The [verified I2 session and camera values](../initiative-interaction-engine/tickets/epic-i2-session/tickets/story-drive-a-coherent-session-with-virtual-time-result.md#verification) are available on `main` at `60a32ae`. G1 can start. Keep the existing desktop run owner until the G1 switch.
 - Model assignment: Astra 6.3 for architecture and decisive review; Terra 6.1 for medium-risk implementation and review; DeepSeek V4.1 Flash for bounded bulk implementation and tests. Sol is excluded, including fallback.
+- Decision (2026-12-28): P4 is a separate prerequisite to G1, superseding the earlier G1 start clearance. M1 moves GUI files after G3 and before the joint proof. Test optimization includes all five module owners.
