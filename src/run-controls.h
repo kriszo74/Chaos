@@ -4,7 +4,10 @@
 #include <QWidget>
 
 class EmissionClock;
+namespace chaos::simulation {
 enum class RunPhase;
+}
+using RunPhase = chaos::simulation::RunPhase;
 class QToolButton;
 
 class RunControls : public QWidget

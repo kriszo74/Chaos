@@ -45,8 +45,9 @@ These are gitignored and can be regenerated. Don't edit them expecting changes t
 
 - Configure `build/space-view` and build the app: `./src/compile.sh`.
 - Build all targets, including tests: `cmake --build build/space-view --parallel 3`.
-- Run the automated suite: `ctest --test-dir build/space-view --output-on-failure` (runs the Qt-free `chaos-simulation`, `chaos-simulation-roles` and `chaos-simulation-startup` suites plus the default and DPR 2 offscreen Qt suites; takes about 8–9 minutes).
-- Qt-free core gate: configure with `-DCHAOS_BUILD_GUI=OFF -DBUILD_TESTING=ON -DCMAKE_DISABLE_FIND_PACKAGE_Qt6=ON` and run the `chaos-core` CTest command in `TESTING.md`.
+- Run the automated suite: `ctest --test-dir build/space-view --output-on-failure` (runs the six Qt-free `chaos-simulation`, `chaos-simulation-roles`, `chaos-simulation-startup`, `chaos-simulation-schedule`, `chaos-simulation-state` and `chaos-simulation-snapshot` suites plus the default and DPR 2 offscreen Qt suites; takes about 8–9 minutes). Run Qt-free topic suites directly with `./build/space-view/schedule-test`, `./build/space-view/state-test` and `./build/space-view/snapshot-test`.
+- Qt-free core gate: configure with `-DCHAOS_BUILD_GUI=OFF -DBUILD_TESTING=ON -DCMAKE_DISABLE_FIND_PACKAGE_Qt6=ON` and run the `chaos-core` CTest command in `TESTING.md` (requires all six pure suites).
+- Simulation core ownership (AD-18): state/lifecycle rules live in `chaos-simulation-state`, owned snapshots/`classify` in `chaos-simulation-snapshot`, and the pure rational schedule in `chaos-simulation-schedule`; shared independent fixtures are in `tests/simulation/fixtures.h` with the mapping documented in `TESTING.md`. The desktop `EmissionClock` remains the only live run owner until G1; the desktop `FrameSchedule` adapter delegates to the core schedule.
 - Run one test function: `./build/space-view/space-view-test <function> -platform offscreen`; prefix `QT_SCALE_FACTOR=2` for DPR 2.
 - Native GUI checks: `DISPLAY=:0 QT_QPA_PLATFORM=xcb ./src/run.sh`; run the app and native GUI tests sequentially on `DISPLAY=:0`, never concurrently (a competing app window made native widget tests fail).
 - For `hitl` stories or gates requiring a person, do not mark the story done while the human check is pending: record the sign-off or an explicit owner waiver in the result or deferred work first.

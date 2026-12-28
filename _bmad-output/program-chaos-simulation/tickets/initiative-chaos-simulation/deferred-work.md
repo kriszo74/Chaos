@@ -50,3 +50,11 @@ severity: medium
 reason: Story 8.1 is hitl: true and records the human visual native inspection as NOT PERFORMED; its warning still says S1 must not start pending human sign-off, yet commits b014557 and 3d21b57 marked the story and epic done and S1 proceeded. Track the human check or an explicit waiver before the next native GUI gate.
 status: done 2026-12-27
 resolution: owner checked the running Chaos app on 2026-12-27 and accepted it as the human native visual sign-off
+
+### DW-6: List direct-run commands for geometry-test, roles-test and startup-test alongside schedule/state/snapshot in AGENTS.md.
+origin: spec-deferred 477d313d1e3f
+location: AGENTS.md:48
+source_spec: `tickets/epic-s4-simulation/tickets/story-run-deterministic-state-and-retain-snapshots-result.md`
+severity: low
+reason: REVIEW.md Always check rule 4 requires AGENTS.md commands to match CMakeLists.txt; CMakeLists registers six Qt-free test targets, while AGENTS.md:48 lists direct-run commands only for schedule-test, state-test and snapshot-test.
+status: open

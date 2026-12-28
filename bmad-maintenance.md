@@ -44,6 +44,16 @@ that `skills-lock.json` and `_bmad/config.toml` are still consistent.
   owned by `tests/simulation/geometry-test.cpp`, `chaos-simulation-roles`
   Qt-free role suite owned by `tests/simulation/roles-test.cpp`,
   `chaos-simulation-startup` Qt-free startup-decoder suite owned by
-  `tests/simulation/startup-test.cpp`, `space-view` default and
-  `space-view-dpr2` offscreen targets); CI is not configured yet
-  (no workflow file).
+  `tests/simulation/startup-test.cpp`, `chaos-simulation-schedule` pure
+  cadence suite owned by `tests/simulation/schedule-test.cpp`,
+  `chaos-simulation-state` lifecycle/command suite owned by
+  `tests/simulation/state-test.cpp`, `chaos-simulation-snapshot` owned
+  snapshot/`classify` suite owned by `tests/simulation/snapshot-test.cpp`,
+  `space-view` default and `space-view-dpr2` offscreen targets); CI is not
+  configured yet (no workflow file).
+- AD-18 simulation ownership: geometry and roles keep their S1/S2 suites,
+  startup decoding keeps its S3 suite, and S4 adds the state, snapshot and
+  schedule owners. Independent shared golden observations live in
+  `tests/simulation/fixtures.h` with the published mapping in `TESTING.md`;
+  `src/emission.h`/`src/emission.cpp` retain the desktop `FrameSchedule`
+  adapter and `EmissionClock` as the sole live run owner until G1.

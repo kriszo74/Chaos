@@ -10,7 +10,6 @@
 #include <string_view>
 
 using namespace std::chrono;
-using FrameDuration = duration<qint64, std::ratio<1, framesPerSecond>>;
 
 SimulationGeometry simulationGeometry(qint64 frame, double av, int resolution)
 {
@@ -72,22 +71,13 @@ bool readComplementaryDisplay(const QString &path)
     return readStartupFile(path).settings.display.complementaryDisplay;
 }
 
-nanoseconds FrameSchedule::nextDeadline() const
-{
-    return ceil<nanoseconds>(FrameDuration(nextSlot_));
-}
-
 void FrameSchedule::advance(nanoseconds elapsed)
 {
     if (frame_ == finalFrame)
         return;
-    const auto slot = floor<FrameDuration>(elapsed).count();
-    if (slot < nextSlot_)
-        return;
-
-    frame_ = std::min(finalFrame, handling_ == FrameHandling::Drop ? slot : frame_ + 1);
-    // Keep the 60 Hz phase without accumulating a backlog of missed deadlines.
-    nextSlot_ = slot + 1;
+    const chaos::simulation::Frame due = schedule_.due(
+        static_cast<chaos::simulation::Frame>(frame_), elapsed);
+    frame_ = std::min<qint64>(finalFrame, frame_ + static_cast<qint64>(due));
 }
 
 EmissionClock::EmissionClock(SpaceView &view, FrameHandling handling)

@@ -2,6 +2,8 @@
 #pragma once
 
 #include "simulation/geometry.h"
+#include "simulation/schedule.h"
+#include "simulation/snapshot.h"
 #include "simulation/startup.h"
 
 #include <QChronoTimer>
@@ -36,7 +38,7 @@ ImpulseRendering impulseRendering(const WaveGeometry &wave, bool alternatingEnab
                                   bool complementaryDisplayEnabled);
 
 using chaos::simulation::FrameHandling;
-enum class RunPhase { Stopped, Running, Paused, Held };
+using RunPhase = chaos::simulation::RunPhase;
 FrameHandling readFrameHandling(const QString &path);
 int readPreviewCount(const QString &path);
 int readResolution(const QString &path);
@@ -46,16 +48,15 @@ bool readComplementaryDisplay(const QString &path);
 class FrameSchedule
 {
 public:
-    explicit FrameSchedule(FrameHandling handling) : handling_(handling) {}
+    explicit FrameSchedule(FrameHandling handling) : schedule_(handling) {}
 
     qint64 frame() const { return frame_; }
-    std::chrono::nanoseconds nextDeadline() const;
+    std::chrono::nanoseconds nextDeadline() const { return schedule_.nextDeadline(); }
     void advance(std::chrono::nanoseconds elapsed);
 
 private:
-    FrameHandling handling_;
+    chaos::simulation::FrameSchedule schedule_;
     qint64 frame_ = 0;
-    qint64 nextSlot_ = 1;
 };
 
 class EmissionClock : public QObject
