@@ -6,9 +6,10 @@ version: 1.2.0
 model: "GPT-6.1 Terra (openai/gpt-6.1-terra)"
 status: final
 created: "2026-12-24"
-updated: "2026-12-24"
+updated: "2026-12-28"
 sources:
   - "../epic-run-control.md"
+  - "../../../prd-epic-source-preview/prd-epic-source-preview.md"
   - "../../../initiative-chaos-simulation.md"
   - "../../../../../../brief-chaos-simulation/brief-chaos-simulation.md"
   - "../../epic-point-emission/epic-point-emission.md"
@@ -32,6 +33,8 @@ sources:
 - [Open questions](#open-questions)
 
 ## Context
+
+**Historical status and later decisions (2026-12-28 alignment):** This PRD preserves the completed run-control specification as a historical record. The author’s [2026-12-25 initiative replan](../../../initiative-chaos-simulation.md#notes) adopted the later [source-preview PRD](../../../prd-epic-source-preview/prd-epic-source-preview.md#requirements), which supersedes the pause non-goal, REQ-04 and REQ-15–REQ-17 and their journey, edge-case and story descriptions: the current bar has a Play/Pause toggle and separate Stop, and a running toggle pauses rather than ignoring Play. The historical “10 seconds of simulation time” wording is superseded by `t = 10` simulation time units; by default this corresponds to 10 seconds of real time but elapsed real time may differ. The exact final frame requirement remains valid: the endpoint is held at `t = 10`, with the final image retained until Stop or a new run, including when frame dropping would skip it. The original wording and coverage below are retained for history, not as the current control contract.
 
 The viewer starts and stops a bounded run of the point-emission simulation. This epic owns [run control (CAP-3)](../../../initiative-chaos-simulation.md#capabilities) and inherits [fixed run length (INV-4)](../../../initiative-chaos-simulation.md#invariants). The initiative identifies no target OKR.
 
