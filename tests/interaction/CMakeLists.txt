@@ -7,4 +7,5 @@ endfunction()
 
 add_interaction_test(camera-test chaos-interaction-camera)
 add_interaction_test(input-test chaos-interaction-input)
+add_interaction_test(session-test chaos-interaction-session)
 target_link_libraries(input-test PRIVATE chaos-simulation)

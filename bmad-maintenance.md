@@ -37,7 +37,7 @@ that `skills-lock.json` and `_bmad/config.toml` are still consistent.
 ## Current setup
 
 - `AGENTS.md`'s "Running and verifying" section covers the automated suite and
-  the eight-suite Qt-free gate; `TESTING.md` is the single source for the suite
+  the nine-suite Qt-free gate; `TESTING.md` is the single source for the suite
   roster and per-suite commands.
 - `REVIEW.md` holds the overlay, popup-control and native X11 check rules;
   `TESTING.md` maps the CTest suites and the `space-view-test.cpp` helpers.
@@ -49,12 +49,26 @@ that `skills-lock.json` and `_bmad/config.toml` are still consistent.
   `tests/simulation/fixtures.h` with the published mapping in `TESTING.md`;
   `src/emission.h`/`src/emission.cpp` retain the desktop `FrameSchedule`
   adapter and `EmissionClock` as the sole live run owner until G1.
-- AD-18 interaction ownership: I1 adds the Qt-free `chaos-interaction` target
-  (`Camera`, `InputEngine`, plain pointer/wheel values) with the
-  `chaos-interaction-camera` and `chaos-interaction-input` pure suites.
-  `tests/interaction/input-test.cpp` consumes the S4 fixtures (including
-  `../simulation/fixtures.h`) for all four run phases and simulation
-  isolation; `SpaceView` keeps the live Qt handlers and `cameraEngineParity`
-  is the only Qt parity consumer of the pure camera API. Qt retains the
-  residual hit testing, event conversion, drag-threshold default, overlay
-  routing/consumption and live camera parity checks.
+- AD-18 interaction ownership: I1 introduced the Qt-free `chaos-interaction`
+  target (`Camera`, `InputEngine`, plain pointer/wheel values) and its
+  `chaos-interaction-camera` and `chaos-interaction-input` pure suites;
+  I2 adds the `Session` facade and `chaos-interaction-session` pure suite
+  (next bullet). `tests/interaction/input-test.cpp` consumes the S4 fixtures
+  (including `../simulation/fixtures.h`) for all four run phases and
+  simulation isolation; `SpaceView` keeps the live Qt handlers and
+  `cameraEngineParity` is the only Qt parity consumer of the pure camera API.
+  Qt retains the residual hit testing, event conversion, drag-threshold
+  default, overlay routing/consumption and live camera parity checks.
+- AD-18 session ownership: I2 adds the Qt-free `Session` facade in
+  `src/interaction/session.h`/`session.cpp` (startup open, ordered dispatch,
+  `FrameView`, absolute timer/repaint effects and run/frame/generation-keyed
+  wake/paint tokens) with the `chaos-interaction-session` virtual-time suite.
+  Applied Start/Stop clear in-flight pointer gesture state, rejected and
+  unchanged edits preserve pending callbacks, and backward or near-maximum
+  monotonic samples keep absolute deadlines anchored and saturated.
+  `session-test` consumes the S4 fixtures and session-reachable S0 timing
+  cases without sleeps or Qt; the S4 `referenceTrace` starts at AV 0.5 while
+  `Session::open` starts at AV 0.0, so the test dispatches `SetAv(0.5)` before
+  `Start` and asserts trace states with a +1 revision offset. `SpaceView` and
+  `EmissionClock` remain the live desktop owner until G1/G2 and retained Qt
+  real-timer/event/paint checks stay in `space-view-test`.
