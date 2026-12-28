@@ -1,0 +1,50 @@
+---
+type: epic
+title: "Prove disabled-interaction parity"
+parent: "initiative-chaos-simulation"
+covers: ["CAP-18"]
+invariants: ["INV-2", "INV-3", "INV-4"]
+sources: ["_bmad-output/program-chaos-simulation/tickets/initiative-chaos-simulation/initiative-chaos-simulation.md", "_bmad-output/program-chaos-simulation/migration-plan-chaos-modules/migration-plan-chaos-modules.md"]
+companions: ["_bmad-output/program-chaos-simulation/arch-spine-chaos-modules/arch-spine-chaos-modules.md", "_bmad-output/program-chaos-simulation/migration-plan-chaos-modules/migration-plan-chaos-modules.md"]
+after: ["epic-shared-migration-verification"]
+refined: false
+risk: high
+model: "GPT-6.1 Terra (openai/gpt-6.1-terra)"
+---
+# Prove disabled-interaction parity
+
+## Description
+
+After the independent L1 boundary is accepted, verify Simulation's unchanged no-interaction path.
+
+## Outcome
+
+The reference simulation remains reproducible without evaluating a source-interaction model.
+
+## OKRs
+
+No target OKRs are specified.
+
+## Invariants
+
+- **INV-2 — Moving first point:** The first point shall start at the origin and move along +x at AV times the expansion rate.
+- **INV-3 — Distance as delay:** The simulation shall represent distance reached through sphere radius as time advances.
+- **INV-4 — Fixed run length:** The run shall hold at t = 10 until Stop or a new run.
+
+## Done when
+
+- The S4 matrix and I2 replay match phases, frames, revisions, source, ordered waves and roles with zero unexplained differences, including the initial `SetAv(0.5)` revision offset.
+
+## Boundaries
+
+- Non-goal: model evaluation, scientific laws or changes to the reference calculation.
+- Touch point: Source Interaction owns the independent L1 boundary.
+
+## References
+
+- parent — `_bmad-output/program-chaos-simulation/tickets/initiative-chaos-simulation/initiative-chaos-simulation.md`, CAP-18
+- migration — `_bmad-output/program-chaos-simulation/migration-plan-chaos-modules/migration-plan-chaos-modules.md`, Independent follow-ups
+
+## Notes
+
+- Unknown: The program owner must record accepted L1 independent boundary evidence before L2 starts.

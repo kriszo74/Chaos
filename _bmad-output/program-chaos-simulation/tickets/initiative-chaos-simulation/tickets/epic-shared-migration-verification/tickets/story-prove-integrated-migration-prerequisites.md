@@ -1,0 +1,55 @@
+---
+id: 3
+type: story
+title: "Prove integrated migration prerequisites"
+parent: epic-shared-migration-verification
+covers: [REQ-05, REQ-06]
+invariants: [INV-1, INV-2, INV-3, INV-4, INV-5]
+context: [_bmad-output/program-chaos-simulation/arch-spine-chaos-modules/arch-spine-chaos-modules.md, _bmad-output/program-chaos-simulation/migration-plan-chaos-modules/migration-plan-chaos-modules.md]
+after: [2, epic-s4-simulation]
+refined: false
+hitl: false
+risk: high
+model: "GPT-6.1 Terra (openai/gpt-6.1-terra)"
+---
+
+# Prove integrated migration prerequisites
+
+## Description
+
+Integration proves the guarded, isolated P1–P3 candidate before releasing the GUI and Tools starts.
+
+## Requirements
+
+- **REQ-05 — Test consumers:** The integration owner shall isolate the named test-only consumers without dropping their assertions.
+- **REQ-05 — Production build:** The owner shall build the enabled production targets with testing disabled.
+- **REQ-05 — Integrated checks:** The owner shall run the current isolation matrix, architecture and scope guards on the integrated revision.
+- **REQ-05 — Desktop:** The owner shall pass the complete desktop gate on the same integrated revision.
+- **REQ-05 — Evidence:** The program owner shall record the date, revision, P3 receipt and passing checks before clearing the T1 and G1 gates.
+- **REQ-06 — Failure:** IF a required check fails or an exception is unapproved, THEN the owner shall keep both starts blocked.
+
+## Invariants & Boundaries
+
+- Binding invariants: `INV-1` view, `INV-2` moving source, `INV-3` distance as delay, `INV-4` held endpoint, `INV-5` controls.
+- Preserve named test selectors and fixtures; test-only exceptions grant no production access.
+
+## Verification
+
+| Case / ID | Input / Condition | Expected Observable Output | Check Method |
+| --- | --- | --- | --- |
+| REQ-05 | P1–P3 integrated candidate | Named test consumers are isolated; all current suites, both DPRs and fresh Qt-free builds pass | Run the desktop, isolation and guard matrices; compare required CTest names and focused selectors. |
+| REQ-05 | Testing disabled | Product targets build with no test programs, probe or test registrations | Configure a fresh build and inspect targets and CTest registrations. |
+| REQ-06 | Missing P3 receipt or failing guard | T1 and G1 remain blocked | Inspect both mirrored gates and the integrated evidence. |
+
+Verify: Run P4 and the current desktop, Qt-free and boundary gates on one recorded revision.
+
+## References
+
+- parent — _bmad-output/program-chaos-simulation/tickets/initiative-chaos-simulation/tickets/epic-shared-migration-verification/epic-shared-migration-verification.md
+- architecture — _bmad-output/program-chaos-simulation/arch-spine-chaos-modules/arch-spine-chaos-modules.md, Automated boundary checks
+- migration — _bmad-output/program-chaos-simulation/migration-plan-chaos-modules/migration-plan-chaos-modules.md, Shared prerequisites
+
+## Notes
+
+- Unknown: The program owner must record accepted P3 facade isolation and its reader proof before P4 starts.
+- Risk: high — releasing one stream on a partial candidate can expose unguarded APIs. A separate reviewer checks the integrated revision and every required gate before clearance.

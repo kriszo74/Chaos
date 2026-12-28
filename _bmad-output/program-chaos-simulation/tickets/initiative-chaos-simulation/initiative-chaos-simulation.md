@@ -53,6 +53,9 @@ The author assesses progress qualitatively. The following indicators can overlap
 | CAP-13 | S2: pure source and shell roles with a compatible color adapter | epic-s2-roles | - |
 | CAP-14 | S3: one startup decoder with independent fallbacks | epic-s3-startup | - |
 | CAP-15 | S4: Qt-free state machine, schedule and owned snapshots | epic-s4-simulation | - |
+| CAP-16 | Shared verification: guards, isolated Simulation values and integrated prerequisite proof | epic-shared-migration-verification | - |
+| CAP-17 | Simulation parameter definitions for the Tools catalogue | epic-parameter-definitions | - |
+| CAP-18 | Disabled-interaction reference parity | epic-disabled-interaction-parity | - |
 
 ## Invariants
 
@@ -72,6 +75,7 @@ The author assesses progress qualitatively. The following indicators can overlap
 - The fixed 10-color palette in five reciprocal pairs (default Turquoise `#40E0D0` ↔ Coral `#FF5263`) is selectable in the source-preview popup, colors the jelenpont by its current emission phase and the rendered impulse spheres by category and shared-boundary rule, uses the chosen color at 65% opacity for preview circles, applies immediately in every state without changing simulation state, is session-only and stays independent of resolution and every `src/config.toml` key.
 - Every ticket in the tree names its source, and the author's git history shows what changed and why.
 - S4 provides a tested Qt-free API and owned snapshots while the existing Qt clock remains the live owner until GUI G1; the S0–S4 migration gates pass.
+- The shared P1–P4 prerequisites pass before T1 and G1 start; D1 definitions pass before T3 starts; L2 no-interaction parity passes before the joint migration proof.
 
 ## Boundaries
 
@@ -120,6 +124,7 @@ The author assesses progress qualitatively. The following indicators can overlap
 - Decision: t is measured in simulation time units; the fixed endpoint is t = 10. By default this corresponds to 10 seconds of real time, which may increase with performance limitations or change with future acceleration or slowdown. This clarifies the earlier simulation-second wording.
 - Decision: epic-source-preview supersedes epic-point-emission REQ-01 and epic-run-control REQ-04, REQ-07, REQ-08, REQ-15–REQ-17, its final-image retention wording and its pausing non-goal; completed epic files and plans stay historical.
 - Decision (2026-12-25): the held-endpoint replan adopts the final source-preview PRD v1.2, UX v1.1.1 and accepted architecture v1.1.1; reaching `t = 10` stops and holds the simulation at `t = 10` with the jelenpont and léthullámok frozen instead of resetting to `t = 0`; `INV-4`, `CAP-7` and `Done when` now state the held endpoint, Stop resets from any phase including held, the held toggle starts a new run from `t = 0` with retained AV and view, and AV changes at held recompute at unchanged `t = 10`. This supersedes the earlier endpoint-reset wording.
+- Decision (2026-12-28): clarify the 2026-12-25 source-preview decision: the source-preview PRD withdrew the earlier designation of run-control REQ-07, REQ-08 and final-image retention as superseded. Holding the final state at `t = 10` is consistent with retaining the final image; the historical decision above remains recorded.
 - Decision (2026-12-25): the updated brief moves the built moving source and AV, forrás-előnézet, pause and held t = 10 endpoint into Scope and adds the Vision directions váltott létezés, felbontásnövelés and színek; this replan adopts parked CAP-8–CAP-10, updates CAP-5 to the remaining UI, widens INV-5 to camera and zoom control in every phase, and updates the Vision Assumption and Boundaries. No epic, story or drop changes; completed epics and plans stay historical records.
 - Decision (2026-12-25): the updated brief leaves two upstream companion citations stale: the source-preview PRD and UX companion still call moving source/AV, forrás-előnézet and pause brief Vision entries, while the 2026-12-25 brief now states them in Solution and Scope. Handoffs launch in order: John (`bmad-agent-pm`) updates the source-preview PRD, then Sally (`bmad-agent-ux-designer`) updates the source-preview UX companion; the architecture companion needs no change. This supersedes the earlier "no companion changes" wording; the replan stops until the handoffs land and the author starts a fresh REPLAN pass.
 - Decision (2026-12-25): the author promotes CAP-8 váltott létezés, CAP-9 felbontásnövelés, and CAP-10 színek from parked Vision directions to active development; their product rules are open, so ordered handoffs to John (`bmad-agent-pm`) create the epic PRDs before the next REPLAN adds epics and stories. This supersedes the earlier Parked entries and the non-goal for CAP-8–CAP-10.
@@ -130,6 +135,7 @@ The author assesses progress qualitatively. The following indicators can overlap
 - Decision (2026-12-27): this initiative remains the simulation-module owner, with its seven epics preserved as the historical baseline. The three new sibling initiatives own the interaction, GUI and tools extraction; this supersedes the earlier assumption that future UI work remains here. Scientific interaction research and new screens remain deferred.
 - Decision (2026-12-27): the author explicitly requests S0–S4 as separate epics, overriding the normal prohibition on phase epics; their ordered expand–contract gates retain one active writer and a working desktop.
 - Model assignment: Astra 6.3 for architecture and decisive review; Terra 6.1 for medium-risk implementation and review; DeepSeek V4.1 Flash for bounded bulk implementation and tests. Sol is excluded, including fallback.
+- Decision (2026-12-28): The author approved the five-module replan. P1, P2 and P4 belong to the shared verification epic; P3 is owned by Interaction. P4 waits for the P3 receipt, not closure of the Interaction initiative. D1 gates only T3; L2 gates joint acceptance, not T1 or G1.
 
 ### Time-loop research
 
