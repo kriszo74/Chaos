@@ -6,7 +6,7 @@ version: 1.0.0
 category: risk-and-ops
 status: final
 created: "2026-12-27"
-updated: "2026-12-27"
+updated: "2026-12-28"
 model: "GPT-6.3 Astra (openai/gpt-6.3-astra)"
 baseline: "3cd9473"
 sources:
@@ -18,6 +18,9 @@ sources:
   - _bmad-output/program-chaos-simulation/tickets/initiative-chaos-simulation/tickets/
   - _bmad-output/program-chaos-simulation/tickets/initiative-chaos-simulation/arch-epic-source-preview/arch-epic-source-preview.md
   - _bmad-output/program-chaos-simulation/tickets/initiative-chaos-simulation/deferred-work.md
+  - _bmad-output/program-chaos-simulation/tickets/initiative-interaction-engine/tickets/
+  - _bmad-output/program-chaos-simulation/tickets/initiative-tools/tickets/
+  - _bmad-output/program-chaos-simulation/tickets/initiative-gui/tickets/epic-g1-session-switch/
   - _bmad-output/program-chaos-simulation/tickets/initiative-gui/tickets/epic-test-optimization/epic-test-optimization.md
   - _bmad-output/program-chaos-simulation/tickets/initiative-gui/tickets/epic-test-optimization/tickets/story-optimize-cross-module-test-coverage-and-execution.md
   - AGENTS.md
@@ -25,6 +28,7 @@ sources:
   - REVIEW.md
   - CMakeLists.txt
   - src/
+  - tests/simulation/
 ---
 
 # Chaos: incremental migration to four modules
@@ -42,7 +46,9 @@ sources:
 
 ## Summary
 
-Extract the simulation behind the working Qt interfaces. Build the new interaction engine and tools against that core. Switch the desktop to the engine in small steps, then remove the transitional interfaces. Keep `chaos`, both offscreen suites and `chaos-session-probe` working at every merge. The [architecture spine](../arch-spine-chaos-modules/arch-spine-chaos-modules.md#contract-index) defines the target contracts.
+**Status · 2026-12-28:** S0–S4 are [done and verified](#scope-and-blast-radius). The Qt-free simulation core is available to interaction and tools. The desktop [FrameSchedule adapter](../../../src/emission.h) [delegates to the core](../../../src/emission.cpp); Qt `EmissionClock` remains the sole live run owner until G1. The [architecture spine](../arch-spine-chaos-modules/arch-spine-chaos-modules.md#contract-index) distinguishes implemented and proposed contracts.
+
+Switch the desktop to the engine in small steps, then remove the transitional interfaces. Keep `chaos`, both offscreen suites and `chaos-session-probe` working at every merge.
 
 **User decision, 2026-12-27:** apply [one primary test owner per behavior (AD-18)](../arch-spine-chaos-modules/arch-spine-chaos-modules.md#invariants-and-decisions) from S0. Only after joint desktop/CLI parity may GUI lead the mandatory suite split and retire proven duplicates. Repeat the joint proof before accepting the migration.
 
@@ -50,7 +56,7 @@ Extract the simulation behind the working Qt interfaces. Build the new interacti
 
 ### Initiative order
 
-**Continuing ownership.** The [program](../program-chaos-simulation.md) retains the [existing initiative](../tickets/tickets.toml). [`initiative-chaos-simulation`](../tickets/initiative-chaos-simulation/initiative-chaos-simulation.md) stays open as the simulation module owner. Keep its seven existing epics, IDs and evidence in place as the historical baseline. Add the simulation extraction epics S0–S4 to that same initiative.
+**Continuing ownership.** The [program](../program-chaos-simulation.md) retains the [existing initiative](../tickets/tickets.toml). [`initiative-chaos-simulation`](../tickets/initiative-chaos-simulation/initiative-chaos-simulation.md) stays open as the simulation module owner. Its seven foundation epics remain the historical baseline. Its five extraction epics S0–S4 are complete.
 
 **Three new siblings.** The interaction, tools and GUI initiatives take over their respective extraction work under the same program. Each must include `_bmad-output/program-chaos-simulation/tickets/initiative-chaos-simulation/initiative-chaos-simulation.md` in its `sources:` frontmatter. This plan creates no tickets and changes no active initiative.
 
@@ -74,9 +80,19 @@ flowchart LR
 
 Tools and interaction can start together. For a single implementer, deliver the core, interaction, GUI and tools in that order; the first headless case can run immediately after S4. Maintenance of the working Qt app continues during all four initiatives. Coordinate shared build-file edits through the core owner and retest after merging concurrent changes. No initiative needs a finished research model.
 
+**Entry check · 2026-12-28.** The [program record](../program-chaos-simulation.md#notes) confirms independent starts. The [S4 fixtures](../../../tests/simulation/fixtures.h) supply test expectations only; the production dependency is `chaos-simulation`.
+
+| Work | Architectural verdict | Evidence and remaining dependency |
+|---|---|---|
+| [I1 input and camera](../tickets/initiative-interaction-engine/tickets/epic-i1-input-camera/tickets/story-replay-pointer-input-and-camera-motion.md#verification) | Ready | [S0 input traces](../tickets/initiative-chaos-simulation/tickets/epic-s0-baseline/tickets/story-capture-the-green-desktop-baseline-result.md#actual-input-event-traces) cover gestures and camera motion. `referenceInitial` and `referenceTrace` supply all four phases and revisions for checking that camera input leaves simulation state unchanged. |
+| [T1 headless case](../tickets/initiative-tools/tickets/epic-t1-headless/tickets/story-run-one-explicit-headless-case.md#verification) | Ready | [Validation, creation, commands and advances](../../../src/simulation/simulation.h) plus [snapshot classification](../../../src/simulation/snapshot.h) support the explicit case. `referenceTrace`, `referenceShellSamples` and `endpointCounts` cover frames 60/61, both paused edits and Held/600 (50 emitted, 30 Chosen). The [missing parameter definitions](../arch-spine-chaos-modules/arch-spine-chaos-modules.md#contract-index) affect the T3 catalogue only. |
+| [G1 desktop switch](../tickets/initiative-gui/tickets/epic-g1-session-switch/tickets/story-run-the-desktop-through-the-session.md#notes) | Blocked on I2 | The [tested session façade](../tickets/initiative-interaction-engine/tickets/epic-i2-session/tickets/story-drive-a-coherent-session-with-virtual-time.md#verification) is pending: coherent `FrameView` with camera values, timer and paint effects in both modes, and stale callback handling. |
+
+**Recommendation for up to four workstreams:** Start I1 and T1 independently. Use spare capacity for isolated core verification and desktop maintenance while G1 waits. Give each stream a separate Git worktree and private build directories per configuration. Have the core owner integrate shared [CMakeLists.txt](../../../CMakeLists.txt) edits one at a time and rerun the applicable gates on the merged revision. Reserve `DISPLAY=:0` exclusively across worktrees for each [native GUI gate](#native-gui-gate); close the app before running native tests.
+
 ## Scope and blast radius
 
-| Current dependency | What changes | What must survive |
+| Baseline dependency | What changes | What must survive |
 |---|---|---|
 | [CMake project](../../../CMakeLists.txt), [compile](../../../src/compile.sh) and [run](../../../src/run.sh) scripts | Split the `space-view` static library by responsibility; make Qt discovery conditional. | Normal configure/build launches the same `chaos` binary from `build/space-view`. Preserve the existing GUI library target name. |
 | [emission.h](../../../src/emission.h) and [emission.cpp](../../../src/emission.cpp) | Extract frame math, emission, classification, startup rules and run transitions. | Keep compatible reader/helper entry points until all callers move. `QColor`, Qt timers and `SpaceView&` stay at the Qt edge. |
@@ -84,9 +100,17 @@ Tools and interaction can start together. For a single implementer, deliver the 
 | [main.cpp](../../../src/main.cpp) and [config.toml](../../../src/config.toml) | Pass startup input through a single decoder. | Keep `CHAOS_CONFIG_PATH`, probe-only `CHAOS_SESSION_PROBE=1`, its argument/output contract and the seven shipped keys. No automatic persistence. |
 | [Qt suite](../../../src/space-view-test.cpp) | Add independent contract tests by module and topic. Split the legacy suite in the final story. | Preserve focused case selection, `QFINDTESTDATA("config.toml")`, the adjacent probe executable, object names, timer observations, signals, widget and pixel assertions. |
 
-The [foundation](../tickets/initiative-chaos-simulation/initiative-chaos-simulation.md#done-when) and [latest retrospective](../tickets/initiative-chaos-simulation/tickets/epic-alternating-existence/epic-alternating-existence-retrospective.md#verdict) supply behavioral evidence for seven epics and 19 completed stories. The retrospective leaves formal closure of the last epic to the Product Owner. Keep that administrative detail separate from migration acceptance. Preserve the final moving source, pause, Held/600 and current popup sizes when older plans disagree.
+The [foundation](../tickets/initiative-chaos-simulation/initiative-chaos-simulation.md#done-when) and [alternating existence retrospective](../tickets/initiative-chaos-simulation/tickets/epic-alternating-existence/epic-alternating-existence-retrospective.md#verdict) supply behavioral evidence for seven epics and 19 completed stories. Preserve the final moving source, pause, Held/600 and current popup sizes when older plans disagree.
 
-**Evidence at planning time:** source baseline `3cd9473`, most recent change to `src/` at `bec1b52`. The existing binary passed 26 selected functions at each of default and DPR 2 offscreen. These covered geometry, cadence, delayed painting, pause/resume, config, palette, display roles, gestures, popup coexistence, accessibility, viewport coverage and session reset. The full baseline build, CTest and native checks below are future gates. No code change or migration was executed.
+**Verification record.** `3cd9473` is the planning reference (26 selected functions passed at each DPR). The [S0 green predecessor](../tickets/initiative-chaos-simulation/tickets/epic-s0-baseline/tickets/story-capture-the-green-desktop-baseline-result.md#predecessor-revision-and-working-tree) was `f5a920b`. Desktop CTest totals include the pure suites enabled at each stage.
+
+| Completed phase | Qt-free CTest | Desktop CTest | Additional evidence |
+|---|---|---|---|
+| [S0 baseline](../tickets/initiative-chaos-simulation/tickets/epic-s0-baseline/tickets/story-capture-the-green-desktop-baseline-result.md#desktop-gate-run-order) | — | 2/2 | [Native xcb and X11 observation](../tickets/initiative-chaos-simulation/tickets/epic-s0-baseline/tickets/story-capture-the-green-desktop-baseline-result.md#native-gui-baseline); owner visual sign-off recorded separately on 2026-12-27 in [DW-5](../tickets/initiative-chaos-simulation/deferred-work.md). |
+| [S1 geometry](../tickets/initiative-chaos-simulation/tickets/epic-s1-geometry/tickets/story-extract-geometry-behind-the-desktop-helper-result.md#verification-performed) | 1/1 | 3/3 | Qt helper forwards to the pure geometry implementation. |
+| [S2 roles](../tickets/initiative-chaos-simulation/tickets/epic-s2-roles/tickets/story-classify-shells-without-qt-result.md#verification-performed) | 2/2 | 4/4 | Qt maps semantic roles to colors. |
+| [S3 startup](../tickets/initiative-chaos-simulation/tickets/epic-s3-startup/tickets/story-read-startup-settings-through-one-decoder-result.md#verification-performed) | 3/3 | 5/5 | App and probe each read once; five legacy wrappers delegate to the decoder. |
+| [S4 simulation · `f4e6871`](../tickets/initiative-chaos-simulation/tickets/epic-s4-simulation/tickets/story-run-deterministic-state-and-retain-snapshots-result.md#verification-performed) | 6/6 | 8/8 | State, owned snapshots and schedule verified; both offscreen DPRs passed, zero skips, focused desktop 7/7. [Owner accepted closure on 2026-12-28](../tickets/initiative-chaos-simulation/tickets/epic-s4-simulation/epic-s4-simulation.md#notes). |
 
 ## Parity and verification proof
 
@@ -144,10 +168,10 @@ At baseline, desktop cutover and every popup, overlay, input, layout or minimum-
 
 ### Qt-free build gate
 
-These are **proposed commands once the options exist**. Use a fresh build directory separate from the desktop cache. `CHAOS_BUILD_GUI` defaults on; `CHAOS_BUILD_TOOLS` enables the independent CLI when introduced. Keep `BUILD_TESTING` orthogonal to both.
+The [core gate](../../../TESTING.md#suites-and-commands) is operational with six required suites at S4. Use a fresh build directory separate from the desktop cache. `CHAOS_BUILD_GUI` defaults on; `CHAOS_BUILD_TOOLS` is proposed for T1. Keep `BUILD_TESTING` orthogonal to both.
 
 1. From S1: `cmake -S . -B build/chaos-core -DCHAOS_BUILD_GUI=OFF -DBUILD_TESTING=ON -DCMAKE_DISABLE_FIND_PACKAGE_Qt6=ON`. Use a host without Qt in the release check. Build with `cmake --build build/chaos-core --parallel 3`.
-2. Run `ctest --test-dir build/chaos-core --output-on-failure --no-tests=error`. Require the core contract test, then interaction tests from I1. No Qt suite is expected here.
+2. Run `ctest --test-dir build/chaos-core --output-on-failure --no-tests=error`. Require the core contract suites (geometry, roles, startup, schedule, state and snapshot at S4), then interaction tests from I1. No Qt suite is expected here.
 3. From T1: configure `build/chaos-headless` using the same options plus `-DCHAOS_BUILD_TOOLS=ON`. Build all targets and run CTest there. Run the CLI with `DISPLAY` and `WAYLAND_DISPLAY` unset. Repeat with `BUILD_TESTING=OFF` in a fresh directory to prove the CLI is a product target.
 4. Inspect direct target links and exported includes against the [dependency graph](../arch-spine-chaos-modules/arch-spine-chaos-modules.md#design-paradigm-and-boundaries). Fail on a Qt include, Qt autogeneration or Qt linkage in any pure target, any GUI import of simulation mutation headers, or any tools → interaction dependency. During extraction allow only the temporary GUI → simulation bridge listed below. Remove it at G3.
 5. At T3, configure and build with `-DCHAOS_BUILD_TOOLS=OFF` without SQLite or the preset TOML parser installed. Only tools may require either dependency. Repeat the headless build with tools enabled and Qt disabled.
@@ -237,7 +261,7 @@ G3 and T3 can close independently. Once both local gates pass on one revision, G
 
 | Order / owner | Action | Advance only if | Abort path |
 |---|---|---|---|
-| 1 · GUI with module owners | Retire the 9,374-line `src/space-view-test.cpp` as a container. Compile separate sources for rendering, input, popups and run lifecycle. Keep simulation, interaction and tools suites Qt-free and organized by topic. Share only small test-only helpers. | Each module and topic runs independently. No renamed monolith or source that includes test bodies into one translation unit. Update [TESTING.md](../../../TESTING.md#suites-and-commands) and affected command references. Run every module and a focused case per topic; verify config lookup and the two-process probe. | Restore the last green layout and registrations if any case becomes inaccessible. |
+| 1 · GUI with module owners | Retire `src/space-view-test.cpp` as a container (9,374 lines at baseline, 9,837 at S4). Compile separate sources for rendering, input, popups and run lifecycle. Keep simulation, interaction and tools suites Qt-free and organized by topic. Share only small test-only helpers. | Each module and topic runs independently. No renamed monolith or source that includes test bodies into one translation unit. Update [TESTING.md](../../../TESTING.md#suites-and-commands) and affected command references. Run every module and a focused case per topic; verify config lookup and the two-process probe. | Restore the last green layout and registrations if any case becomes inaccessible. |
 | 2 · GUI and second reviewer | Reconcile S0 and extraction checks against the new selectors. Compare original assertions with independent expectations. Before deleting a duplicate, link it to a passing replacement covering the same fault, inputs, tolerance and relevant environment. | Zero unmapped behaviors. Demonstrate fault detection in isolation, then restore the green fixture. Retain overlap for distinct risks, including widget integration, real timers, paint and load. | Keep or restore the original check before merge if proof is missing or a fault escapes. |
 | 3 · GUI | Run the full serial reference first. Then run isolated suites in parallel. Serialize competing display, clock-sensitive and writable-fixture workloads. | Logs, working directories and execution intervals demonstrate isolation and identical case outcomes. Report parallel time separately from the [three serial measurements](#test-inventory-and-timings). | Revert unsafe scheduling to serial and resolve any discrepancy before acceptance. |
 | 4 · GUI and tools | Repeat clean desktop, Qt-disabled, behavior and tools gates on the optimized revision. Run both GUI DPRs, both timing modes and the sequential [native X11 gate](#native-gui-gate) with a person. | G3, T3 and the joint comparison pass again on that same revision, with no unexplained skips or lost coverage. | Stop acceptance and restore the last green tests and registrations. Repeat the failed gate and full verification after correction. |
@@ -267,4 +291,4 @@ Remove a compatibility adapter only after one complete integrated verification c
 | Item | Owner and trigger | Effect on order |
 |---|---|---|
 | Step behavior | Product owner before enabling Step in interaction or GUI. See the [open Step decision](../arch-spine-chaos-modules/arch-spine-chaos-modules.md#open-questions). | Gates only the new Step change. |
-| Native desktop baseline and responsiveness | GUI owner at S0: capture current X11 behavior. If an objective input-to-display limit is needed, the product owner must define the hardware and threshold before using it as a release criterion. | Historical offscreen results cannot establish present native parity or a latency guarantee. |
+| Desktop responsiveness | [S0 native baseline recorded](#scope-and-blast-radius). If an objective input-to-display limit is needed, the product owner must define the hardware and threshold before using it as a release criterion. | G1 still requires its own native check. The baseline establishes no latency guarantee. |
