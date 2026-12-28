@@ -8,6 +8,7 @@ sources: ["_bmad-output/program-chaos-simulation/tickets/initiative-interaction-
 companions: ["_bmad-output/program-chaos-simulation/arch-spine-chaos-modules/arch-spine-chaos-modules.md", "_bmad-output/program-chaos-simulation/migration-plan-chaos-modules/migration-plan-chaos-modules.md"]
 after: []
 refined: true
+status: done
 risk: high
 model: "GPT-6.1 Terra (openai/gpt-6.1-terra)"
 ---
@@ -61,3 +62,4 @@ No target OKRs are specified.
 
 - Decision (2026-12-27): I1 starts after S4 fixtures and keeps the Qt handler live until G2.
 - Risk: high — a gesture regression can make camera or popup control unusable. Extra check: independently audit the event replay and rollback evidence.
+- Decision (2026-12-28): the owner confirmed 1.1 done and accepted closure of the epic after the I1 retrospective; the closure check passed against REQ-01..REQ-05, INV-1/INV-3 and `Done when`, with Qt-only residuals remaining in I2/G2 scope.
