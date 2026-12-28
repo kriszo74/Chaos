@@ -19,7 +19,7 @@ target_compile_definitions(chaos PRIVATE CHAOS_CONFIG_PATH="${chaos_config_path}
 if(BUILD_TESTING)
     find_package(Qt6 REQUIRED COMPONENTS Test)
     qt_add_executable(space-view-test ../space-view-test.cpp)
-    target_link_libraries(space-view-test PRIVATE space-view Qt6::Test)
+    target_link_libraries(space-view-test PRIVATE space-view Qt6::Test chaos-interaction)
     qt_add_executable(chaos-session-probe ../main.cpp)
     target_link_libraries(chaos-session-probe PRIVATE space-view)
     target_compile_definitions(chaos-session-probe PRIVATE

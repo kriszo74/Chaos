@@ -2,6 +2,8 @@
 // Ticket 6.3 integration tests by DeepSeek V4.1 Flash 1214 (opencode-go/deepseek-v4.1-flash).
 #include "colors.h"
 #include "emission.h"
+#include "interaction/camera.h"
+#include "interaction/input.h"
 #include "run-controls.h"
 #include "simulation/geometry.h"
 #include "simulation/roles.h"
@@ -9680,6 +9682,152 @@ private slots:
         }
         view.resize(241, 321);
         checkFixedPoint(view);
+    }
+
+    void cameraEngineParity()
+    {
+        constexpr double tolerance = 1e-5;
+        const auto compareOrientation = [&](const SpaceView &view,
+                                            const chaos::interaction::Camera &camera) {
+            const auto scene = view.frame();
+            QVERIFY(scene);
+            const chaos::interaction::Quaternion &q = camera.orientation;
+            QVERIFY(std::abs(std::sqrt(q.w * q.w + q.x * q.x + q.y * q.y + q.z * q.z) - 1.0) <=
+                    tolerance);
+            const QQuaternion pure(q.w, q.x, q.y, q.z);
+            for (const QVector3D &basis :
+                 {QVector3D(1, 0, 0), QVector3D(0, 1, 0), QVector3D(0, 0, 1)}) {
+                const QVector3D live = scene->worldToView.mapVector(basis);
+                const QVector3D expected = pure.rotatedVector(basis);
+                QVERIFY((live - expected).length() <= tolerance);
+            }
+        };
+        const auto compareZoom = [&](const SpaceView &view,
+                                     const chaos::interaction::Camera &camera) {
+            const double expectedScale =
+                60.0 * std::exp2(camera.log2Zoom) / view.devicePixelRatioF();
+            QVERIFY(std::abs(std::log2(horizontalScale(view) / expectedScale)) <= tolerance);
+        };
+        const auto input = [](chaos::interaction::PointerAction action,
+                              chaos::interaction::PointerButton changed,
+                              chaos::interaction::PointerButton held, double x, double y,
+                              chaos::interaction::HitTarget target, double threshold) {
+            return chaos::interaction::PointerInput{action, changed, held, x, y, target,
+                                                    threshold};
+        };
+        const auto left = chaos::interaction::PointerButton::Left;
+        const auto none = chaos::interaction::PointerButton::None;
+        const auto scene = chaos::interaction::HitTarget::Scene;
+        const auto source = chaos::interaction::HitTarget::Source;
+        const int dragThreshold = QApplication::startDragDistance();
+        const double threshold = dragThreshold;
+        const int belowOffset = std::min(dragThreshold - 1, 11);
+
+        // Orbit parity: background drag (scene target) and source threshold
+        // crossing share the same quaternion policy as the live Qt handler.
+        SpaceView orbitView;
+        orbitView.resize(400, 400);
+        chaos::interaction::InputEngine orbitEngine;
+        QTest::mousePress(&orbitView, Qt::LeftButton, {}, {10, 10});
+        orbitEngine.dispatch(input(chaos::interaction::PointerAction::Press, left, left,
+                                   10, 10, scene, threshold));
+        for (QPoint point : {QPoint(190, 190), QPoint(370, 370)}) {
+            QTest::mouseMove(&orbitView, point);
+            orbitEngine.dispatch(input(chaos::interaction::PointerAction::Move, none, left,
+                                       point.x(), point.y(), scene, threshold));
+            compareOrientation(orbitView, orbitEngine.camera());
+        }
+        QTest::mouseRelease(&orbitView, Qt::LeftButton, {}, {370, 370});
+        orbitEngine.dispatch(input(chaos::interaction::PointerAction::Release, left, none,
+                                   370, 370, scene, threshold));
+        compareOrientation(orbitView, orbitEngine.camera());
+
+        // Wheel parity across angle, horizontal/zero no-op, pixel fallback and
+        // both clamps.
+        SpaceView wheelView;
+        wheelView.resize(500, 400);
+        chaos::interaction::InputEngine wheelEngine;
+        struct WheelCase
+        {
+            QPoint angle;
+            QPoint pixel;
+        };
+        const std::array<WheelCase, 11> wheelCases{{
+            {{0, 120}, {}},
+            {{120, 0}, {}},
+            {{}, {}},
+            {{}, {0, -10}},
+            {{}, {10, 0}},
+            {{0, 120}, {0, -10}},
+            {{120, 0}, {0, 10}},
+            {{0, 1000000}, {}},
+            {{0, -120}, {}},
+            {{0, -1000000}, {}},
+            {{0, 120}, {}},
+        }};
+        for (const WheelCase &wheelCase : wheelCases) {
+            scroll(wheelView, wheelCase.angle, wheelCase.pixel);
+            wheelEngine.dispatchWheel(chaos::interaction::WheelInput{
+                double(wheelCase.angle.x()), double(wheelCase.angle.y()),
+                double(wheelCase.pixel.x()), double(wheelCase.pixel.y())});
+            compareZoom(wheelView, wheelEngine.camera());
+            compareOrientation(wheelView, wheelEngine.camera());
+        }
+
+        // Source threshold parity: below-threshold move keeps the click and
+        // opens the popup on release; crossing orbits the full press delta and
+        // suppresses the popup.
+        SpaceView clickView;
+        clickView.resize(500, 400);
+        clickView.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&clickView));
+        auto *sourcePopup = clickView.findChild<QWidget *>("source-popup");
+        QVERIFY(sourcePopup && !sourcePopup->isVisible());
+        chaos::interaction::InputEngine clickEngine;
+        const QPoint sourceCenter(250, 200);
+        QTest::mousePress(&clickView, Qt::LeftButton, {}, sourceCenter);
+        clickEngine.dispatch(input(chaos::interaction::PointerAction::Press, left, left,
+                                   250, 200, source, threshold));
+        const QPoint belowPoint = sourceCenter + QPoint(belowOffset, 0);
+        QTest::mouseMove(&clickView, belowPoint);
+        const auto below = clickEngine.dispatch(
+            input(chaos::interaction::PointerAction::Move, none, left, 250 + belowOffset,
+                  200, source, threshold));
+        QVERIFY(!below.cameraChanged);
+        compareOrientation(clickView, clickEngine.camera());
+        QTest::mouseRelease(&clickView, Qt::LeftButton, {}, belowPoint);
+        const auto clickRelease = clickEngine.dispatch(
+            input(chaos::interaction::PointerAction::Release, left, none,
+                  250 + belowOffset, 200, source, threshold));
+        QVERIFY(clickRelease.requestSourcePopup);
+        QVERIFY(sourcePopup->isVisible());
+        clickView.closeSourcePopup();
+        QVERIFY(!sourcePopup->isVisible());
+
+        QTest::mousePress(&clickView, Qt::LeftButton, {}, sourceCenter);
+        clickEngine.dispatch(input(chaos::interaction::PointerAction::Press, left, left,
+                                   250, 200, source, threshold));
+        const QPoint crossingPoint = sourceCenter + QPoint(dragThreshold, 0);
+        QTest::mouseMove(&clickView, sourceCenter + QPoint(belowOffset, 0));
+        clickEngine.dispatch(input(chaos::interaction::PointerAction::Move, none, left,
+                                   250 + belowOffset, 200, source, threshold));
+        QTest::mouseMove(&clickView, crossingPoint);
+        const auto crossing = clickEngine.dispatch(
+            input(chaos::interaction::PointerAction::Move, none, left,
+                  250 + dragThreshold, 200, source, threshold));
+        QVERIFY(crossing.cameraChanged);
+        compareOrientation(clickView, clickEngine.camera());
+        QTest::mouseRelease(&clickView, Qt::LeftButton, {}, crossingPoint);
+        const auto dragRelease = clickEngine.dispatch(
+            input(chaos::interaction::PointerAction::Release, left, none,
+                  250 + dragThreshold, 200, source, threshold));
+        QVERIFY(!dragRelease.requestSourcePopup);
+        QVERIFY(!sourcePopup->isVisible());
+        compareOrientation(clickView, clickEngine.camera());
+
+        clickView.hide();
+        orbitView.hide();
+        wheelView.hide();
     }
 
     void diagonalOrbitIgnoresEventCoalescing()
