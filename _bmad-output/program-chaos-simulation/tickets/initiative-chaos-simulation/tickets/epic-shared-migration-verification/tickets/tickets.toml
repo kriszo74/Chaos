@@ -2,7 +2,7 @@
 id = 1
 type = "story"
 title = "Guard architecture and task scope"
-description = "Integration can detect forbidden architecture and out-of-scope changes using version-controlled checks and explicit exceptions."
+description = "Integration detects forbidden architecture and out-of-scope changes and hands P2 the inventoried violations."
 verify = "Run the positive and negative graph, header, suite and file-scope fixtures described in the migration plan."
 covers = ["REQ-01", "REQ-02", "REQ-06"]
 invariants = ["INV-1", "INV-2", "INV-3", "INV-4", "INV-5"]
@@ -16,7 +16,7 @@ refine = true
 id = 2
 type = "story"
 title = "Isolate approved simulation values"
-description = "Consumers receive approved Simulation observation values without gaining access to operations or private implementation."
+description = "Using P1's violation inventory, Simulation isolates approved observation values without exposing operations or private implementation."
 verify = "Compile the approved value set independently and rerun S4 snapshot and consumer checks."
 covers = ["REQ-03", "REQ-04", "REQ-06"]
 invariants = ["INV-2", "INV-3", "INV-4"]
