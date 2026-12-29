@@ -72,3 +72,4 @@ No target OKRs are specified.
 - Decision (2026-12-28): The [verified I2 session and camera values](../initiative-interaction-engine/tickets/epic-i2-session/tickets/story-drive-a-coherent-session-with-virtual-time-result.md#verification) are available on `main` at `60a32ae`. G1 can start. Keep the existing desktop run owner until the G1 switch.
 - Model assignment: Astra 6.3 for architecture and decisive review; Terra 6.1 for medium-risk implementation and review; DeepSeek V4.1 Flash for bounded bulk implementation and tests. Sol is excluded, including fallback.
 - Decision (2026-12-28): P4 is a separate prerequisite to G1, superseding the earlier G1 start clearance. M1 moves GUI files after G3 and before the joint proof. Test optimization includes all five module owners.
+- Decision (2026-12-29): The 13.4 test-documentation split joins P4 as a G1 start prerequisite; P4 alone does not release G1.

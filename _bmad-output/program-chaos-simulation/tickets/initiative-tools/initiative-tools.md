@@ -66,3 +66,4 @@ No target OKRs are specified.
 - Parked: The author wants to screen a million parameter combinations overnight and retrieve the ones that form time loops. Revisit automated searches once the scientific rules and loop detection criteria exist. Consider GPU acceleration only if measured CPU throughput warrants it. This goal adds no migration milestone or overnight performance guarantee.
 - Model assignment: Astra 6.3 for architecture and decisive review; Terra 6.1 for medium-risk implementation and review; DeepSeek V4.1 Flash for bounded bulk implementation and tests. Sol is excluded, including fallback.
 - Decision (2026-12-29): The approved five-module replan adds P4 as the T1 start gate and accepted D1 definitions as the T3 gate. T1 and T2 remain independent of GUI; the shared Tools API is available directly to C++ callers.
+- Decision (2026-12-29): The 13.4 test-documentation split joins P4 as a T1 start prerequisite; P4 alone does not release T1.

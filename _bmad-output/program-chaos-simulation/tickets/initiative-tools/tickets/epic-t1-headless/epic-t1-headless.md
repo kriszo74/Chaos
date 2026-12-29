@@ -64,3 +64,4 @@ No target OKRs are specified.
 
 - Decision (2026-12-27): T1 starts after S4 and may run in parallel with I1.
 - Decision (2026-12-28): P4 additionally gates T1; the typed library is shared by the CLI and future GUI adapters.
+- Decision (2026-12-29): T1 requires both the P4 integrated proof and the 13.4 test-documentation split before start.

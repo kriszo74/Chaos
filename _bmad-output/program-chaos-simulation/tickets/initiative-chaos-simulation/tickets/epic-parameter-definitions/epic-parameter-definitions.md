@@ -63,3 +63,4 @@ No target OKRs are specified.
 ## Notes
 
 - Decision (2026-12-28): D1 gates T3 only and is independent of T1, T2, G1 and L1 after P4.
+- Decision (2026-12-29): D1 waits for the full shared-verification epic, including the 13.4 test-documentation split, because D1 records its new test guidance in the final Simulation guide; it still gates T3 only and remains independent of T1, T2, G1 and L1.

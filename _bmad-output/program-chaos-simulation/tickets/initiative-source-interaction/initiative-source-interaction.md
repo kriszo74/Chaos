@@ -55,3 +55,4 @@ No target OKRs are specified.
 ## Notes
 
 - Decision (2026-12-28): The author approved L1 after the integrated P4 proof; L2 parity belongs to Simulation and gates joint acceptance, not independent T1 or G1 starts.
+- Decision (2026-12-29): The 13.4 test-documentation split joins P4 as an L1 start prerequisite; P4 alone does not release L1.

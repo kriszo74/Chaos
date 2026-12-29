@@ -60,3 +60,4 @@ Verify: Run P4 and the current desktop, Qt-free and boundary gates on one record
 - Unknown: The program owner must record accepted P3 facade isolation and its reader proof before P4 starts.
 - Risk: high — releasing one stream on a partial candidate can expose unguarded APIs. A separate reviewer checks the integrated revision and every required gate before clearance.
 - Decision (2026-12-29): The existing P4 handoff also covers L1, as required by the migration plan; inspect and clear each consumer's entry and story gates together only after recording passing evidence.
+- Decision (2026-12-29): P4 clears only its portion of the T1, G1 and L1 gates; their entry and story Unknown gates stay blocked until the 13.4 test-documentation split is also accepted and recorded.

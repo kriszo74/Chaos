@@ -61,5 +61,6 @@ Verify: Run L1 and the applicable desktop, Qt-free and boundary gates in the mig
 
 ## Notes
 
-- Unknown: The program owner must record P4 integrated shared-prerequisite proof before L1 starts.
+- Unknown: The program owner must record P4 integrated shared-prerequisite proof and the 13.4 test-documentation split before L1 starts.
+- Decision (2026-12-29): The P4 gate also includes the 13.4 test-documentation split; both receipts are required before clearing this gate and its entry.
 - Risk: high — an unintended reverse edge or dummy model would compromise the boundary. A separate reviewer inspects the isolated build and negative dependency proof.
