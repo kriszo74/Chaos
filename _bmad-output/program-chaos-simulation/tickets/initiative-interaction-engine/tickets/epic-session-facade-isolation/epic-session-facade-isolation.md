@@ -8,6 +8,7 @@ sources: ["_bmad-output/program-chaos-simulation/tickets/initiative-interaction-
 companions: ["_bmad-output/program-chaos-simulation/arch-spine-chaos-modules/arch-spine-chaos-modules.md", "_bmad-output/program-chaos-simulation/migration-plan-chaos-modules/migration-plan-chaos-modules.md"]
 after: ["epic-i2-session"]
 refined: true
+status: in-progress
 risk: high
 model: "GPT-6.1 Terra (openai/gpt-6.1-terra)"
 ---
@@ -64,5 +65,5 @@ No target OKRs are specified.
 
 ## Notes
 
-- Unknown: The program owner must record accepted P2 value isolation and its verification before P3 starts.
+- Decision (2026-12-29): The program owner accepted the P2 value isolation and its verification (story 13.2 done and operator-confirmed in commit `9f6fbff`; P2 receipt in its result); P3 starts from that accepted receipt.
 - Decision (2026-12-28): P3 accepts the P2 story receipt and sends its reader and parity evidence to P4; neither handoff requires closure of its containing initiative.

@@ -60,5 +60,5 @@ Verify: Run the P3 and desktop gates from the migration plan on the candidate re
 
 ## Notes
 
-- Unknown: The program owner must record the accepted P2 story receipt and value-isolation verification before P3 starts.
+- Decision (2026-12-29): The program owner accepted the P2 story receipt and value-isolation verification: story 13.2 (Isolate approved simulation values) is done and operator-confirmed (commit `9f6fbff`); its result records the P2 receipt at candidate revision `c871582d8b825ec383caff80c427fdf74eea8c0a` with the data-only value root, 109/109 guard fixtures, local verification, 10/10 Qt-free core suites and 12/12 desktop suites passing. P3 starts from that accepted P2 receipt.
 - Risk: high — an exposed operational header can permit a second writer. A separate reviewer inspects the isolated reader and negative-fixture evidence.
