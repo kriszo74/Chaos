@@ -3,7 +3,7 @@ title: 'Isolate approved simulation values'
 type: feature
 ticket: '2'
 created: '2026-12-29'
-status: blocked
+status: done
 baseline_revision: 2273ab7bc69d69ea6bca015dd8fa3c8d76e66f51
 route: full
 route_source: auto
@@ -30,8 +30,6 @@ deferred:
       tests/architecture/scopes/13-2-isolate-approved-simulation-values.json
     severity: medium
 model: "DeepSeek V4.1 Flash 1214 (opencode-go/deepseek-v4.1-flash)"
-blocked_at: "2026-12-29"
-blocked_reason: "awaiting operator: Review the dated P2 shared-contract proposal in Implementation Notes and record the Simulation provider owner's approval of the value/operation/private split, the 13-type value set and removal of the completed simulation-broad-src-export exception.; Record the Interaction module owner's approval of values-only session.h, operations confined to session.cpp, and retaining the approved Simulation values root through P3.; Record the GUI module owner's approval of mechanical include-path relocation of the temporary desktop bridge and test access only.; Record the Simulation and Interaction test owners' approval of the include-only test source updates.; If any approval is declined, reject this candidate and perform the recorded rollback, keeping T1 and G1 blocked until an approved candidate passes."
 ---
 
 <intent-contract>
@@ -225,3 +223,15 @@ Residual risks: P2 scope allowed_paths remain broader than the changed files (de
 - `./src/compile.sh && cmake --build build/space-view --parallel 3 && ctest --test-dir build/space-view --output-on-failure` -- expected: desktop and Qt-free suites pass.
 - Isolated rollback rehearsal restoring prior headers/includes together -- expected: affected consumers build and suites pass.
 - `git diff --exit-code 2273ab7bc69d69ea6bca015dd8fa3c8d76e66f51 -- src/config.toml` -- expected: no output.
+
+## Operator Confirmation
+
+Confirmed 2026-12-29: the external actions this story owed were carried out.
+
+- Review the dated P2 shared-contract proposal in Implementation Notes and record the Simulation provider owner's approval of the value/operation/private split, the 13-type value set and removal of the completed simulation-broad-src-export exception.
+- Record the Interaction module owner's approval of values-only session.h, operations confined to session.cpp, and retaining the approved Simulation values root through P3.
+- Record the GUI module owner's approval of mechanical include-path relocation of the temporary desktop bridge and test access only.
+- Record the Simulation and Interaction test owners' approval of the include-only test source updates.
+- If any approval is declined, reject this candidate and perform the recorded rollback, keeping T1 and G1 blocked until an approved candidate passes.
+
+_Appended by the bmad-loop orchestrator (`bmad-loop confirm`, #335): a human confirmed these external actions out of band, and the story was advanced from `awaiting-operator` to `done`._
