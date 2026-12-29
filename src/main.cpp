@@ -1,7 +1,7 @@
 // Created by GPT-6.3 Astra.
 #include "emission.h"
 #include "run-controls.h"
-#include "simulation/startup.h"
+#include "chaos/simulation/startup.h"
 #include "space-view.h"
 
 #include <QApplication>

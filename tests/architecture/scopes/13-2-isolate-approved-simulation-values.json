@@ -1,0 +1,24 @@
+{
+  "ticket": "13.2",
+  "title": "Isolate approved simulation values",
+  "base": "2273ab7bc69d69ea6bca015dd8fa3c8d76e66f51",
+  "owner": "Simulation",
+  "approved_by": "pending operator approval (Simulation provider and Interaction/GUI consumer owners); scope prepared by agent 2026-12-29",
+  "allowed_paths": [
+    "src/simulation/**",
+    "src/interaction/**",
+    "src/emission.h",
+    "src/emission.cpp",
+    "src/main.cpp",
+    "src/space-view.cpp",
+    "src/space-view-test.cpp",
+    "tests/simulation/**",
+    "tests/interaction/input-test.cpp",
+    "tests/architecture/**",
+    "TESTING.md",
+    "AGENTS.md",
+    "bmad-maintenance.md",
+    "_bmad-output/program-chaos-simulation/tickets/initiative-chaos-simulation/tickets/epic-shared-migration-verification/tickets/story-isolate-approved-simulation-values-result.md"
+  ],
+  "notes": "P2 scope covers the Simulation value/operation/private header relocation, include-only updates for affected consumers and tests, guard policy/fixture/inventory updates, boundary documentation, the trusted scope and this story's result evidence. src/config.toml, T1/G1 gate entries and ticket plan files remain unchanged."
+}

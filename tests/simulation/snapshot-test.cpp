@@ -1,6 +1,6 @@
 // Created by DeepSeek V4.1 Flash 1214 (opencode-go/deepseek-v4.1-flash).
-#include "simulation/simulation.h"
-#include "simulation/snapshot.h"
+#include "chaos/simulation/simulation.h"
+#include "chaos/simulation/snapshot.h"
 #include "fixtures.h"
 
 #include <cmath>

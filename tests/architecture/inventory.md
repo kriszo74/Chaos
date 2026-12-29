@@ -75,30 +75,39 @@ permissions and does not switch the live desktop writer.
 
 | Exception / item | Current violation | Owner | Assigned correction and removal trigger |
 | --- | --- | --- | --- |
-| `simulation-broad-src-export` | `chaos-simulation` exports `src/` as a PUBLIC include root, exposing all module headers. | Simulation | P2 replaces the broad export with `src/simulation/include` and `src/simulation/values/include`; expires 2027-06-30. |
-| `interaction-broad-src-export` | `chaos-interaction` exports `src/` as a PUBLIC include root, exposing all module headers. | Interaction | P3 replaces the broad export with `src/interaction/include` and approved value re-exports; expires 2027-06-30. |
+| `interaction-broad-src-export` | `chaos-interaction` exports `src/` as a PUBLIC include root, exposing all module headers; P2 adds the approved `src/simulation/values/include` value root, which is retained through P3. | Interaction | P3 removes the legacy broad `src` export and publishes `src/interaction/include` with approved value re-exports; expires 2027-06-30. |
 | `gui-simulation-bridge-link` | `space-view` PUBLIC-links `chaos-simulation`. | GUI | G3 removes the direct Simulation link after G1/G2 route state/presentation through Interaction; expires 2027-06-30. |
-| `gui-simulation-bridge-include-emission-h` | `src/emission.h` includes Simulation geometry, schedule, snapshot and startup headers. | GUI | G3 retires the legacy emission adapter after G1/G2; expires 2027-06-30. |
+| `gui-simulation-bridge-include-emission-h` | `src/emission.h` includes relocated Simulation geometry, schedule and value headers (`src/simulation/include/chaos/simulation/{geometry,schedule}.h`, `src/simulation/values/include/chaos/simulation/values/{snapshot,startup}.h`). | GUI | G3 retires the legacy emission adapter after G1/G2; expires 2027-06-30. |
 | `gui-simulation-bridge-ref-emission-h` | `src/emission.h` aliases/uses Simulation frame, schedule and value symbols. | GUI | G3 retires the legacy emission aliases; expires 2027-06-30. |
-| `gui-simulation-bridge-include-emission-cpp` | `src/emission.cpp` includes `simulation/roles.h`. | GUI | G3 retires the legacy emission role adapter; expires 2027-06-30. |
+| `gui-simulation-bridge-include-emission-cpp` | `src/emission.cpp` includes relocated `chaos/simulation/roles.h` and `chaos/simulation/startup.h`. | GUI | G3 retires the legacy emission role adapter; expires 2027-06-30. |
 | `gui-simulation-bridge-ref-emission-cpp` | `src/emission.cpp` calls Simulation geometry, roles and startup helpers. | GUI | G3 retires the legacy emission helpers after G1/G2; expires 2027-06-30. |
-| `gui-simulation-bridge-include-main` | `src/main.cpp` includes `simulation/startup.h`. | GUI | G1 moves app/probe startup to `Session::open` through the Interaction facade; expires 2027-06-30. |
+| `gui-simulation-bridge-include-main` | `src/main.cpp` includes relocated `chaos/simulation/startup.h`. | GUI | G1 moves app/probe startup to `Session::open` through the Interaction facade; expires 2027-06-30. |
 | `gui-simulation-bridge-ref-main` | `src/main.cpp` calls `chaos::simulation::parseStartup`. | GUI | G1 moves startup decoding to the Interaction facade; expires 2027-06-30. |
-| `gui-simulation-bridge-include-space-view` | `src/space-view.cpp` includes `simulation/roles.h`. | GUI | G2 routes source roles through the Interaction `FrameView`; expires 2027-06-30. |
+| `gui-simulation-bridge-include-space-view` | `src/space-view.cpp` includes relocated `chaos/simulation/roles.h`. | GUI | G2 routes source roles through the Interaction `FrameView`; expires 2027-06-30. |
 | `gui-simulation-bridge-ref-space-view` | `src/space-view.cpp` calls Simulation source role helpers. | GUI | G2 routes source roles through the Interaction `FrameView`; expires 2027-06-30. |
 | `gui-simulation-bridge-ref-run-controls` | `src/run-controls.h` names `chaos::simulation::RunPhase`. | GUI | G1/G2 replace the declaration with the Interaction facade value; expires 2027-06-30. |
 | `gui-simulation-bridge-forward-run-controls` | `src/run-controls.h` forward-declares `RunPhase` in `namespace chaos::simulation`. | GUI | G1/G2 replace the forward declaration with the Interaction facade value; expires 2027-06-30. |
 
-### Existing interface leak observed by P1 (assigned to P3)
+P2 completed `simulation-broad-src-export`: `chaos-simulation` now exports only
+`src/simulation/include` and `src/simulation/values/include`; implementation
+lives privately under `src/simulation/internal/`, and the allowlist exception
+was removed.
 
-`src/interaction/session.h` currently includes `simulation/snapshot.h` and
-`simulation/startup.h`, so the exported Interaction header transitively exposes
-the operational `classify` and `parseStartup` declarations. Owner:
-Interaction. Assigned correction: P3 publishes a façade under
+### Remaining interface boundary observed by P1 (assigned to P3)
+
+P2 changed `src/interaction/session.h` to include only the data-only value
+headers `chaos/simulation/values/snapshot.h` and
+`chaos/simulation/values/startup.h`; operations (`FrameSchedule`, `Simulation`,
+`parseStartup`, `classify`) are used only in `src/interaction/session.cpp` and
+are no longer in the header closure. The remaining P1-observed leak is that the
+Interaction header still lives outside an approved public façade root and
+`chaos-interaction` still exports the broad `src` root. Owner: Interaction.
+Assigned correction: P3 publishes a façade under
 `src/interaction/include/chaos/interaction/` that re-exports only approved
-value types and hides operations/internal headers. P1 records this violation;
-the public/value header closure checks reject the same pattern once public
-headers exist, and the dedicated negative fixtures prove the closure guard.
+value types, removes the broad `src` export and keeps operations/internal
+headers hidden. P1 records the policy; the public/value header closure checks
+reject the same pattern on live public roots, and the dedicated negative
+fixtures prove the closure guard.
 
 ### Named test-only exceptions
 
@@ -108,7 +117,7 @@ headers exist, and the dedicated negative fixtures prove the closure guard.
 | `test-space-view-interaction-camera-parity` | `src/space-view-test.cpp` imports/references Interaction camera/input values for `cameraEngineParity` and live input parity. | GUI and Interaction test owners | G2 switches SpaceView to Interaction input/camera and optimization isolates `cameraEngineParity`; expires 2027-06-30. |
 | `test-space-view-interaction-link` | `space-view-test` directly links `chaos-interaction`. | GUI and Interaction test owners | G2 desktop wiring moves to Interaction; review at G3/optimization; expires 2027-06-30. |
 | `test-input-simulation-link` | `input-test` directly links `chaos-simulation` for phase isolation checks. | Interaction test owner | G3 review and final test optimization replace direct use where possible; expires 2027-06-30. |
-| `test-input-simulation-access` | `tests/interaction/input-test.cpp` includes Simulation headers/shared fixture and references Simulation types/operations for phase isolation. | Interaction test owner | G3 review and final test optimization; expires 2027-06-30. |
+| `test-input-simulation-access` | `tests/interaction/input-test.cpp` includes the relocated `chaos/simulation/simulation.h` header/shared fixture and references Simulation types/operations for phase isolation. | Interaction test owner | G3 review and final test optimization; expires 2027-06-30. |
 | `test-session-simulation-fixtures` | `tests/interaction/session-test.cpp` includes the shared Simulation fixture header and names Simulation value types for replay assertions. | Interaction test owner | P3 facade public values and G3/final optimization review; expires 2027-06-30. |
 
 The shared `tests/simulation/fixtures.h` remains test-only, outside production
@@ -161,3 +170,34 @@ assigned to that owner.
   3 suites and `gui-without-tools` 2 suites; planned rows skipped), and
   `ctest --test-dir build/chaos-core -R '^chaos-architecture-guards$' --output-on-failure`
   (1/1 passed); all passed at `9daf295`.
+- P2 Simulation value isolation (2026-12-29, baseline
+  `2273ab7bc69d69ea6bca015dd8fa3c8d76e66f51`): moved the 13 approved values to
+  the data-only root `src/simulation/values/include/chaos/simulation/values/`,
+  operations to `src/simulation/include/chaos/simulation/` (including inline
+  `classify` in operation `snapshot.h`) and implementations to
+  `src/simulation/internal/`; `chaos-simulation` now exports only the two
+  public roots and the completed `simulation-broad-src-export` exception was
+  removed. `chaos-interaction` keeps its legacy `src` export and adds the
+  approved value root, which it retains through P3; P3 removes only the broad
+  `src` root. It uses values only in `session.h` with operations in
+  `session.cpp`. Updated consumer/test includes and relocated exception
+  destinations; added live value-only reader
+  `tests/architecture/fixtures/current/data_only_value_reader.cpp`.
+  Pre-commit verification: live `guard.py check` passed; `test_guards.py`
+  passed 105/105 including the live value-only compile; Qt-free core gate
+  passed 10/10 suites; desktop build passed and desktop CTest passed 12/12
+  suites (500.54 s, both DPRs); `src/config.toml` diff against baseline was
+  clean. Rollback rehearsal in an isolated copy restored prior definitions,
+  includes, CMake exports, allowlist and guard fixtures together: Qt-free
+  10/10 suites passed, desktop targets built and focused
+  `space-view-test geometryDerivation -platform offscreen` passed. P2 receipt
+  and affected P3 consumers are recorded in the story result.
+- P2 post-commit verification (2026-12-29, revision
+  `a7886bebb108e139b41f7cccc111eab0f08962c7`):
+  `tests/architecture/run-local-verification.sh tests/architecture/scopes/13-2-isolate-approved-simulation-values.json`
+  passed (`LOCAL VERIFICATION PASSED`: guards, 105/105 fixtures, scope check);
+  `tests/architecture/run-integration-check.sh tests/architecture/scopes/13-2-isolate-approved-simulation-values.json`
+  passed (`INTEGRATION CHECK PASSED` at clean candidate: local verification,
+  active isolation rows `simulation-qt-free` 6 suites,
+  `interaction-qt-free` 3 suites, `gui-without-tools` 2 suites; planned rows
+  skipped).

@@ -65,10 +65,25 @@ that `skills-lock.json` and `_bmad/config.toml` are still consistent.
   exports, required suites and exceptions (owner/approver/expiry/removal
   trigger). `guard.py` checks graph/configure, resolved headers/closures/refs
   and git scope; `test_guards.py` proves positive/negative fixtures under the
-  CTest `chaos-architecture-guards` suite; `inventory.md` records the baseline
-  production bridges and named test-only exceptions assigned to P2/P3/G1–G3;
+  CTest `chaos-architecture-guards` suite; `inventory.md` records the current
+  production bridges and named test-only exceptions assigned to P3/G1–G3;
   `run-local-verification.sh`, `run-integration-check.sh` and
   `run-isolation-matrix.sh` are the tracked invocations.
+- P2 Simulation value isolation: approved observation values are data-only
+  headers under `src/simulation/values/include/chaos/simulation/values/`
+  (`geometry.h`, `roles.h`, `snapshot.h`, `startup.h`); operations remain under
+  `src/simulation/include/chaos/simulation/` (`classify` lives in the operation
+  `snapshot.h`) and implementation moved to `src/simulation/internal/`.
+  `chaos-simulation` exports only the operation and value roots, replacing the
+  completed `simulation-broad-src-export` exception. `chaos-interaction`
+  includes values in `session.h`, operations only in `session.cpp`, and
+  exports `src/simulation/values/include` as an approved value root now and
+  retains it through P3; P3 removes only the legacy broad `src` root
+  (`interaction-broad-src-export`) while publishing the Interaction façade
+  with approved value re-exports. The live value-only reader
+  `tests/architecture/fixtures/current/data_only_value_reader.cpp` compiles
+  and runs with only the values root; P2 receipt and rollback rehearsal are
+  recorded in the story result and `tests/architecture/inventory.md`.
 - AD-18 session ownership: I2 adds the Qt-free `Session` facade in
   `src/interaction/session.h`/`session.cpp` (startup open, ordered dispatch,
   `FrameView`, absolute timer/repaint effects and run/frame/generation-keyed

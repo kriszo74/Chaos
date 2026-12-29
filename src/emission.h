@@ -1,10 +1,10 @@
 // Created by GPT-6.3 Astra.
 #pragma once
 
-#include "simulation/geometry.h"
-#include "simulation/schedule.h"
-#include "simulation/snapshot.h"
-#include "simulation/startup.h"
+#include "chaos/simulation/geometry.h"
+#include "chaos/simulation/schedule.h"
+#include "chaos/simulation/values/snapshot.h"
+#include "chaos/simulation/values/startup.h"
 
 #include <QChronoTimer>
 #include <QColor>

@@ -1,5 +1,5 @@
 // Created by DeepSeek V4.1 Flash 1214 (opencode-go/deepseek-v4.1-flash).
-#include "simulation/geometry.h"
+#include "chaos/simulation/geometry.h"
 
 #include <algorithm>
 

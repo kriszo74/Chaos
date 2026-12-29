@@ -1,8 +1,8 @@
 // Created by DeepSeek V4.1 Flash 1214 (opencode-go/deepseek-v4.1-flash).
 #pragma once
 
-#include "simulation/geometry.h"
-#include "simulation/startup.h"
+#include "chaos/simulation/values/geometry.h"
+#include "chaos/simulation/values/startup.h"
 
 #include <chrono>
 

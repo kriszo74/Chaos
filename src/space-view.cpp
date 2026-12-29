@@ -2,7 +2,7 @@
 #include "space-view.h"
 #include "colors.h"
 #include "emission.h"
-#include "simulation/roles.h"
+#include "chaos/simulation/roles.h"
 
 #include <QMouseEvent>
 #include <QPainter>

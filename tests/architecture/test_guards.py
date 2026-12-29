@@ -428,6 +428,76 @@ def mut_invalid_visibility(root: Path) -> None:
 # Header fixtures
 
 
+def make_split_value_base(root: Path) -> None:
+    data = load_allowlist(root)
+    simulation = data["modules"]["simulation"]
+    simulation["public_header_roots"] = ["src/simulation/include/**"]
+    simulation["value_header_roots"] = ["src/simulation/values/include/**"]
+    simulation["internal_paths"] = ["src/simulation/internal/**"]
+    data["approved_exports"]["chaos-simulation"] = [
+        "src/simulation/include",
+        "src/simulation/values/include",
+    ]
+    data["approved_exports"]["chaos-interaction"] = [
+        "src/interaction/include",
+        "src/simulation/values/include",
+    ]
+    save_allowlist(root, data)
+    write(root / "src/simulation/CMakeLists.txt", """add_library(chaos-simulation STATIC geometry.cpp)
+target_include_directories(chaos-simulation PUBLIC
+    "${PROJECT_SOURCE_DIR}/src/simulation/include"
+    "${PROJECT_SOURCE_DIR}/src/simulation/values/include")
+""")
+    write(root / "src/simulation/geometry.cpp", '#include "chaos/simulation/geometry.h"\n')
+    write(root / "src/simulation/include/chaos/simulation/geometry.h", """#pragma once
+#include "chaos/simulation/values/frame.h"
+namespace chaos::simulation {
+struct Geometry { Frame frame = 0; };
+}
+""")
+    old_value = root / "src/simulation/include/chaos/simulation/values/frame.h"
+    old_value.unlink(missing_ok=True)
+    write(root / "src/simulation/values/include/chaos/simulation/values/frame.h", """#pragma once
+#include <cstdint>
+namespace chaos::simulation {
+using Frame = std::int64_t;
+}
+""")
+    write(root / "src/interaction/CMakeLists.txt", """add_library(chaos-interaction STATIC session.cpp)
+target_include_directories(chaos-interaction PUBLIC
+    "${PROJECT_SOURCE_DIR}/src/interaction/include"
+    "${PROJECT_SOURCE_DIR}/src/simulation/values/include")
+target_link_libraries(chaos-interaction PRIVATE chaos-simulation)
+""")
+
+
+def mut_split_operation_header_leak(root: Path) -> None:
+    make_split_value_base(root)
+    frame = root / "src/simulation/values/include/chaos/simulation/values/frame.h"
+    frame.write_text(frame.read_text().replace(
+        "#include <cstdint>",
+        '#include <cstdint>\n#include "chaos/simulation/geometry.h"',
+    ))
+
+
+def mut_split_operation_declaration_leak(root: Path) -> None:
+    make_split_value_base(root)
+    frame = root / "src/simulation/values/include/chaos/simulation/values/frame.h"
+    frame.write_text(frame.read_text().replace(
+        "using Frame = std::int64_t;",
+        "using Frame = std::int64_t;\ninline int classify(Frame frame) { return static_cast<int>(frame); }",
+    ))
+
+
+def mut_split_private_internal_leak(root: Path) -> None:
+    make_split_value_base(root)
+    frame = root / "src/simulation/values/include/chaos/simulation/values/frame.h"
+    frame.write_text(frame.read_text().replace(
+        "#include <cstdint>",
+        '#include <cstdint>\n#include "../../../../../internal/secret.h"',
+    ))
+
+
 def mut_gui_import_value(root: Path) -> None:
     main = root / "src/gui/main.cpp"
     main.write_text('#include "chaos/interaction/session.h"\n#include "chaos/simulation/values/frame.h"\n' + main.read_text())
@@ -1472,9 +1542,31 @@ def test_legal_fixture() -> None:
 
 def test_current_legal_reader(repo: Path) -> None:
     source = FIXTURES / "current/legal_frame_view_reader.cpp"
-    cmd = [os.environ.get("CXX", "c++"), "-std=c++17", "-fsyntax-only", "-I", str(repo / "src"), str(source)]
+    cmd = [
+        os.environ.get("CXX", "c++"), "-std=c++17", "-fsyntax-only",
+        "-I", str(repo / "src"),
+        "-I", str(repo / "src/simulation/values/include"),
+        str(source),
+    ]
     proc = subprocess.run(cmd, capture_output=True, text=True)
     assert proc.returncode == 0, f"current legal FrameView reader did not compile:\n{proc.stderr}"
+
+
+def test_current_data_only_value_reader(repo: Path) -> None:
+    source = FIXTURES / "current/data_only_value_reader.cpp"
+    with tempfile.TemporaryDirectory(prefix="chaos-value-reader-") as tmp:
+        executable = Path(tmp) / "data_only_value_reader"
+        cmd = [
+            os.environ.get("CXX", "c++"), "-std=c++17",
+            "-I", str(repo / "src/simulation/values/include"),
+            str(source), "-o", str(executable),
+        ]
+        proc = subprocess.run(cmd, capture_output=True, text=True)
+        assert proc.returncode == 0, f"current data-only value reader did not compile:\n{proc.stderr}"
+        run_proc = subprocess.run([str(executable)], capture_output=True, text=True)
+        assert run_proc.returncode == 0, (
+            f"current data-only value reader failed its checks:\n{run_proc.stdout}{run_proc.stderr}"
+        )
 
 
 def test_live_repo(repo: Path) -> None:
@@ -1499,6 +1591,8 @@ def main() -> int:
 
     runner.case("positive: legal FrameView reader fixture passes and compiles", test_legal_fixture)
     runner.case("positive: current legal FrameView reader compiles", lambda: test_current_legal_reader(repo))
+    runner.case("positive: current data-only value reader compiles with only values root",
+                lambda: test_current_data_only_value_reader(repo))
     runner.case("positive: live repository graph and header guards pass", lambda: test_live_repo(repo))
     runner.expect_pass("positive: baseline fixture project passes")
     runner.expect_pass("positive: approved matching exception suppresses violation", mut_used_exception)
@@ -1510,6 +1604,7 @@ def main() -> int:
     runner.expect_pass("positive: legacy add_test signature registers required suite", mut_legacy_add_test)
     runner.expect_pass("positive: approved private include root and compile usage pass", mut_approved_private_and_compile)
     runner.expect_pass("positive: local queue.h in pure module is not Qt", mut_local_queue_header)
+    runner.expect_pass("positive: split value-root baseline passes", make_split_value_base)
 
     # Graph negatives.
     runner.expect_reject("graph: forbidden direct link", mut_forbidden_link, [("forbidden-direct-link", "chaos-simulation")])
@@ -1583,6 +1678,18 @@ def main() -> int:
     runner.case("guard: graph and headers subcommands isolate exception domains", test_subcommand_domain_exceptions)
 
     # Header negatives.
+    runner.expect_reject("headers: split-root value closure rejects operation header",
+                         mut_split_operation_header_leak,
+                         [("operational-declaration-in-value-closure", "non-value header"),
+                          ("operational-declaration-in-value-closure",
+                           "src/simulation/include/chaos/simulation/geometry.h")])
+    runner.expect_reject("headers: split-root value closure rejects operation declaration",
+                         mut_split_operation_declaration_leak,
+                         [("operational-declaration-in-value-closure", "classify")])
+    runner.expect_reject("headers: split-root value closure rejects private internal include",
+                         mut_split_private_internal_leak,
+                         [("internal-header-in-public-closure",
+                           "src/simulation/internal/secret.h")])
     runner.expect_reject("headers: GUI imports Simulation value directly", mut_gui_import_value,
                          [("forbidden-direct-include", "chaos/simulation/values/frame.h")])
     runner.expect_reject("headers: transitive operation leak in value closure", mut_operation_leak,

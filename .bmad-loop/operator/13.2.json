@@ -1,0 +1,16 @@
+{
+  "actions": [
+    "Review the dated P2 shared-contract proposal in Implementation Notes and record the Simulation provider owner's approval of the value/operation/private split, the 13-type value set and removal of the completed simulation-broad-src-export exception.",
+    "Record the Interaction module owner's approval of values-only session.h, operations confined to session.cpp, and retaining the approved Simulation values root through P3.",
+    "Record the GUI module owner's approval of mechanical include-path relocation of the temporary desktop bridge and test access only.",
+    "Record the Simulation and Interaction test owners' approval of the include-only test source updates.",
+    "If any approval is declined, reject this candidate and perform the recorded rollback, keeping T1 and G1 blocked until an approved candidate passes."
+  ],
+  "followup_review_recommended": true,
+  "parked_at": "2026-12-29",
+  "ref": "13.2",
+  "run_id": "20261228-211625-b3d5",
+  "source": "tickets",
+  "spec_file": "_bmad-output/program-chaos-simulation/tickets/initiative-chaos-simulation/tickets/epic-shared-migration-verification/tickets/story-isolate-approved-simulation-values-result.md",
+  "story_key": "13.2"
+}

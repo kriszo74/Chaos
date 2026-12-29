@@ -59,3 +59,11 @@ severity: low
 reason: REVIEW.md Always check rule 4 requires AGENTS.md commands to match CMakeLists.txt; CMakeLists registers six Qt-free test targets, while AGENTS.md:48 lists direct-run commands only for schedule-test, state-test and snapshot-test.
 status: done 2026-12-28
 resolution: resolved by pointing AGENTS.md to TESTING.md as the single suite-roster and command source; removed the partial duplicate command list
+
+### DW-7: The P2 scope record's allowed_paths are broader than the files changed (src/interaction/** and tests/architecture/**).
+origin: spec-deferred 1b0665865490
+location: tests/architecture/scopes/13-2-isolate-approved-simulation-values.json
+source_spec: `tickets/epic-shared-migration-verification/tickets/story-isolate-approved-simulation-values-result.md`
+severity: medium
+reason: The trusted first commit a7886be fixed those patterns; narrowing them in a follow-up commit is rejected by the exact-pattern trusted-scope check as untrusted-scope-rewrite. The integration owner can tighten the scope policy or supersede the scope record in P4 without changing P2.
+status: open

@@ -1,5 +1,5 @@
 // Created by DeepSeek V4.1 Flash 1214 (opencode-go/deepseek-v4.1-flash).
-#include "simulation/schedule.h"
+#include "chaos/simulation/schedule.h"
 
 #include <algorithm>
 #include <cstdint>

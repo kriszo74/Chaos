@@ -1,7 +1,8 @@
 // Created by GPT-6.3 Astra.
 #include "emission.h"
 #include "colors.h"
-#include "simulation/roles.h"
+#include "chaos/simulation/roles.h"
+#include "chaos/simulation/startup.h"
 #include "space-view.h"
 
 #include <QFile>

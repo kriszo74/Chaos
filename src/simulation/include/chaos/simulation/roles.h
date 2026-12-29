@@ -1,17 +1,12 @@
 // Created by DeepSeek V4.1 Flash 1214 (opencode-go/deepseek-v4.1-flash).
 #pragma once
 
-#include "simulation/geometry.h"
+#include "chaos/simulation/geometry.h"
+#include "chaos/simulation/values/roles.h"
 
 #include <vector>
 
 namespace chaos::simulation {
-
-// Semantic role of the source for a simulation frame.
-enum class SourceRole { Chosen, Paired };
-
-// Semantic display role of one emitted shell.
-enum class ShellRole { Chosen, Paired, Hidden };
 
 // Classifies the source phase at the given frame without mutating any state.
 // With alternating existence disabled the source is always Chosen. With

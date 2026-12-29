@@ -171,7 +171,8 @@
       "src/simulation/values/include"
     ],
     "chaos-interaction": [
-      "src/interaction/include"
+      "src/interaction/include",
+      "src/simulation/values/include"
     ],
     "chaos-tools": [
       "src/tools/include"
@@ -204,20 +205,6 @@
     "chaos-architecture-guards"
   ],
   "exceptions": [
-    {
-      "id": "simulation-broad-src-export",
-      "kind": "temporary-production-exception",
-      "owner": "Simulation",
-      "approved_by": "Simulation module owner (human-confirmed 2026-12-29)",
-      "expires_on": "2027-06-30",
-      "removal_trigger": "P2 replaces the broad src export with src/simulation/include and src/simulation/values/include",
-      "rule": "unapproved-include-root",
-      "match": {
-        "rule": "unapproved-include-root",
-        "target": "chaos-simulation",
-        "path": "src"
-      }
-    },
     {
       "id": "interaction-broad-src-export",
       "kind": "temporary-production-exception",
@@ -258,7 +245,8 @@
         "rule": "forbidden-direct-include",
         "source": "src/emission.cpp",
         "destination": [
-          "src/simulation/roles.h"
+          "src/simulation/include/chaos/simulation/roles.h",
+          "src/simulation/include/chaos/simulation/startup.h"
         ]
       }
     },
@@ -274,10 +262,10 @@
         "rule": "forbidden-direct-include",
         "source": "src/emission.h",
         "destination": [
-          "src/simulation/geometry.h",
-          "src/simulation/schedule.h",
-          "src/simulation/snapshot.h",
-          "src/simulation/startup.h"
+          "src/simulation/include/chaos/simulation/geometry.h",
+          "src/simulation/include/chaos/simulation/schedule.h",
+          "src/simulation/values/include/chaos/simulation/values/snapshot.h",
+          "src/simulation/values/include/chaos/simulation/values/startup.h"
         ]
       }
     },
@@ -293,7 +281,7 @@
         "rule": "forbidden-direct-include",
         "source": "src/main.cpp",
         "destination": [
-          "src/simulation/startup.h"
+          "src/simulation/include/chaos/simulation/startup.h"
         ]
       }
     },
@@ -309,7 +297,7 @@
         "rule": "forbidden-direct-include",
         "source": "src/space-view.cpp",
         "destination": [
-          "src/simulation/roles.h"
+          "src/simulation/include/chaos/simulation/roles.h"
         ]
       }
     },
@@ -440,9 +428,9 @@
         "source": "src/space-view-test.cpp",
         "provider": "simulation",
         "destination": [
-          "src/simulation/geometry.h",
-          "src/simulation/roles.h",
-          "src/simulation/startup.h",
+          "src/simulation/include/chaos/simulation/geometry.h",
+          "src/simulation/include/chaos/simulation/roles.h",
+          "src/simulation/include/chaos/simulation/startup.h",
           "chaos::simulation::Frame",
           "chaos::simulation::ShellRole",
           "chaos::simulation::parseStartup",
@@ -524,7 +512,7 @@
         "source": "tests/interaction/input-test.cpp",
         "provider": "simulation",
         "destination": [
-          "src/simulation/simulation.h",
+          "src/simulation/include/chaos/simulation/simulation.h",
           "tests/simulation/fixtures.h",
           "chaos::simulation::ApplyResult",
           "chaos::simulation::Command",

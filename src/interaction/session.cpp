@@ -1,8 +1,8 @@
 // Created by DeepSeek V4.1 Flash 1214 (opencode-go/deepseek-v4.1-flash).
 #include "interaction/session.h"
 
-#include "simulation/schedule.h"
-#include "simulation/simulation.h"
+#include "chaos/simulation/schedule.h"
+#include "chaos/simulation/simulation.h"
 
 #include <limits>
 #include <utility>

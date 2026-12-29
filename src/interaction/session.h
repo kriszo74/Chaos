@@ -1,9 +1,9 @@
 // Created by DeepSeek V4.1 Flash 1214 (opencode-go/deepseek-v4.1-flash).
 #pragma once
 
+#include "chaos/simulation/values/snapshot.h"
+#include "chaos/simulation/values/startup.h"
 #include "interaction/input.h"
-#include "simulation/snapshot.h"
-#include "simulation/startup.h"
 
 #include <chrono>
 #include <cstdint>

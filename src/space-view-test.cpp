@@ -5,9 +5,9 @@
 #include "interaction/camera.h"
 #include "interaction/input.h"
 #include "run-controls.h"
-#include "simulation/geometry.h"
-#include "simulation/roles.h"
-#include "simulation/startup.h"
+#include "chaos/simulation/geometry.h"
+#include "chaos/simulation/roles.h"
+#include "chaos/simulation/startup.h"
 #include "space-view.h"
 
 #include <QAbstractButton>
