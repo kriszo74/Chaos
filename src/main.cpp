@@ -1,7 +1,6 @@
 // Created by GPT-6.3 Astra.
 #include "emission.h"
 #include "run-controls.h"
-#include "chaos/simulation/startup.h"
 #include "space-view.h"
 
 #include <QApplication>
@@ -31,21 +30,30 @@ int main(int argc, char *argv[])
         configBytes = configFile.readAll();
         configReadFailed = configFile.error() != QFile::NoError;
     }
-    const auto startup = chaos::simulation::parseStartup(
-        std::string_view(configBytes.constData(), static_cast<std::size_t>(configBytes.size())),
-        configReadFailed);
-    const auto &settings = startup.settings;
+#ifdef CHAOS_SESSION_PROBE
+    // Exercise the same startup handoff when a read fails after yielding bytes.
+    const QString readErrorPrefix = QStringLiteral("--session-probe-read-error-after=");
+    for (const auto &argument : arguments) {
+        if (!configReadFailed && argument.startsWith(readErrorPrefix)) {
+            bool ok = false;
+            const auto count = argument.mid(readErrorPrefix.size()).toLongLong(&ok);
+            if (ok && count >= 0 && count <= configBytes.size()) {
+                configBytes.truncate(count);
+                configReadFailed = true;
+            }
+        }
+    }
+#endif
     SpaceView view;
-    view.setPreviewCount(settings.display.previewCount);
-    view.setResolution(settings.simulation.resolution);
-    view.setAlternatingEnabled(settings.simulation.alternatingExistence);
-    view.setComplementaryDisplayEnabled(settings.display.complementaryDisplay);
     view.setWindowTitle("Chaos");
     view.setMinimumSize(SpaceView::minimumPreviewViewSize());
     view.resize(960, 640);
-    EmissionClock clock(view, settings.frameHandling);
-    QObject::connect(&clock, &EmissionClock::phaseChanged, &view, &SpaceView::setPhase);
-    RunControls controls(view, clock);
+    auto clock = EmissionClock::open(
+        view, std::string_view(configBytes.constData(), static_cast<std::size_t>(configBytes.size())),
+        configReadFailed);
+    if (!clock)
+        return 1;
+    RunControls controls(view, *clock);
     view.show();
 #ifdef CHAOS_SESSION_PROBE
     const bool probe = arguments.contains(QStringLiteral("--session-probe"));
@@ -87,7 +95,7 @@ int main(int argc, char *argv[])
         }
         if (reportStartup) {
             stdoutStream << "frame_handling="
-                         << (clock.handling() == FrameHandling::Slowdown ? "slowdown" : "drop")
+                          << (clock->handling() == FrameHandling::Slowdown ? "slowdown" : "drop")
                          << '\n';
             stdoutStream << "preview_count=" << view.previewCircles().size() << '\n';
             stdoutStream << "resolution=" << view.resolution() << '\n';

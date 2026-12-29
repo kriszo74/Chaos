@@ -2,6 +2,7 @@
 #pragma once
 
 #include "emission.h"
+#include "chaos/interaction/session.h"
 
 #include <QColor>
 #include <QImage>
@@ -15,6 +16,7 @@
 
 class SourcePopup;
 class ResolutionPopup;
+class SessionDriver;
 
 struct SpaceFrame
 {
@@ -64,6 +66,8 @@ public:
     void setPhase(RunPhase phase);
     void closeSourcePopup();
     void closeResolutionPopup();
+    void attachSession(SessionDriver *driver);
+    void publishSessionView(const chaos::interaction::FrameView &view);
 
 signals:
     void framePainted();
@@ -117,6 +121,8 @@ private:
     QWidget *lastInteractedPopup_ = nullptr;
     double log2Zoom_ = 0.0;
     qint64 simulationFrame_ = 0;
+    SessionDriver *sessionDriver_ = nullptr;
+    std::optional<chaos::interaction::FrameView> sessionView_;
     QQuaternion shadingOrientation_;
     double shadingAv_ = 0.0;
     QColor shadingColor_;

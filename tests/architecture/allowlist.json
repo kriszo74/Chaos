@@ -256,22 +256,6 @@
       }
     },
     {
-      "id": "gui-simulation-bridge-include-main",
-      "kind": "temporary-production-exception",
-      "owner": "GUI",
-      "approved_by": "GUI module owner (human-confirmed 2026-12-29)",
-      "expires_on": "2027-06-30",
-      "removal_trigger": "G1 moves app and probe startup decoding to Session::open through the Interaction facade",
-      "rule": "forbidden-direct-include",
-      "match": {
-        "rule": "forbidden-direct-include",
-        "source": "src/main.cpp",
-        "destination": [
-          "src/simulation/include/chaos/simulation/startup.h"
-        ]
-      }
-    },
-    {
       "id": "gui-simulation-bridge-include-space-view",
       "kind": "temporary-production-exception",
       "owner": "GUI",
@@ -328,22 +312,6 @@
           "chaos::simulation::WaveGeometry",
           "chaos::simulation::finalFrame",
           "chaos::simulation::framesPerSecond"
-        ]
-      }
-    },
-    {
-      "id": "gui-simulation-bridge-ref-main",
-      "kind": "temporary-production-exception",
-      "owner": "GUI",
-      "approved_by": "GUI module owner (human-confirmed 2026-12-29)",
-      "expires_on": "2027-06-30",
-      "removal_trigger": "G1 moves startup decoding to Session::open through the Interaction facade",
-      "rule": "forbidden-qualified-reference",
-      "match": {
-        "rule": "forbidden-qualified-reference",
-        "source": "src/main.cpp",
-        "symbol": [
-          "chaos::simulation::parseStartup"
         ]
       }
     },

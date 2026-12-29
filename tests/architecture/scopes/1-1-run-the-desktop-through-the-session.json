@@ -1,0 +1,26 @@
+{
+  "ticket": "1.1",
+  "title": "Run the desktop through the session",
+  "base": "95d73b12e023aafe3520e03ee21d4753401d03c7",
+  "owner": "GUI",
+  "approved_by": "Project owner: G1 implementation and targeted retirement of startup bridge exceptions (2026-12-29)",
+  "model": "GPT-6.1 Terra (openai/gpt-6.1-terra)",
+  "allowed_paths": [
+    "src/emission.cpp",
+    "src/emission.h",
+    "src/gui/CMakeLists.txt",
+    "src/gui/session-driver.cpp",
+    "src/gui/session-driver.h",
+    "src/main.cpp",
+    "src/session-driver-test.cpp",
+    "src/space-view-test.cpp",
+    "src/space-view.cpp",
+    "src/space-view.h",
+    "tests/gui/TESTING.md",
+    "tests/architecture/allowlist.json",
+    "tests/architecture/inventory.md",
+    "tests/architecture/scopes/1-1-run-the-desktop-through-the-session.json",
+    "_bmad-output/program-chaos-simulation/tickets/initiative-gui/tickets/epic-g1-session-switch/tickets/story-run-the-desktop-through-the-session-result.md"
+  ],
+  "notes": "G1 scope covers the desktop/probe ownership switch, the Qt scheduling edge, dedicated lifecycle checks, the GUI-owned test guide, and Integration-owned retirement of the two unused startup bridge exceptions. The root TESTING.md and startup configuration are excluded."
+}

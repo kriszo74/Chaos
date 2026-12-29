@@ -2,7 +2,7 @@
 title: "Architecture guard policy and violation inventory"
 owner: integration
 status: active
-model: "DeepSeek V4.1 Flash 1214 (opencode-go/deepseek-v4.1-flash)"
+model: "DeepSeek V4.1 Flash 1214 (opencode-go/deepseek-v4.1-flash); GPT-6.1 Terra (openai/gpt-6.1-terra)"
 ---
 
 # Architecture guard policy and violation inventory
@@ -87,8 +87,8 @@ permissions and does not switch the live desktop writer.
 | `gui-simulation-bridge-ref-emission-h` | `src/emission.h` aliases/uses Simulation frame, schedule and value symbols. | GUI | G3 retires the legacy emission aliases; expires 2027-06-30. |
 | `gui-simulation-bridge-include-emission-cpp` | `src/emission.cpp` includes relocated `chaos/simulation/roles.h` and `chaos/simulation/startup.h`. | GUI | G3 retires the legacy emission role adapter; expires 2027-06-30. |
 | `gui-simulation-bridge-ref-emission-cpp` | `src/emission.cpp` calls Simulation geometry, roles and startup helpers. | GUI | G3 retires the legacy emission helpers after G1/G2; expires 2027-06-30. |
-| `gui-simulation-bridge-include-main` | `src/main.cpp` includes relocated `chaos/simulation/startup.h`. | GUI | G1 moves app/probe startup to `Session::open` through the Interaction facade; expires 2027-06-30. |
-| `gui-simulation-bridge-ref-main` | `src/main.cpp` calls `chaos::simulation::parseStartup`. | GUI | G1 moves startup decoding to the Interaction facade; expires 2027-06-30. |
+| `gui-simulation-bridge-include-main` | Removed by the G1 candidate: `src/main.cpp` no longer includes Simulation startup operations. | GUI / Integration | The app and probe open the session through the GUI adapter; candidate guard verification is recorded in the G1 result. |
+| `gui-simulation-bridge-ref-main` | Removed by the G1 candidate: `src/main.cpp` no longer calls `chaos::simulation::parseStartup`. | GUI / Integration | The app and probe open the session through the GUI adapter; candidate guard verification is recorded in the G1 result. |
 | `gui-simulation-bridge-include-space-view` | `src/space-view.cpp` includes relocated `chaos/simulation/roles.h`. | GUI | G2 routes source roles through the Interaction `FrameView`; expires 2027-06-30. |
 | `gui-simulation-bridge-ref-space-view` | `src/space-view.cpp` calls Simulation source role helpers. | GUI | G2 routes source roles through the Interaction `FrameView`; expires 2027-06-30. |
 | `gui-simulation-bridge-ref-run-controls` | `src/run-controls.h` names `chaos::simulation::RunPhase`. | GUI | G1/G2 replace the declaration with the Interaction facade value; expires 2027-06-30. |

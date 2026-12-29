@@ -4,6 +4,7 @@
 #include "chaos/simulation/roles.h"
 #include "chaos/simulation/startup.h"
 #include "space-view.h"
+#include "gui/session-driver.h"
 
 #include <QFile>
 
@@ -117,6 +118,40 @@ EmissionClock::EmissionClock(SpaceView &view, FrameHandling handling)
     view.setSimulationFrame(0);
 }
 
+EmissionClock::EmissionClock(SpaceView &view, FrameHandling handling,
+                             chaos::interaction::Session session)
+    : view_(view), handling_(handling), frames_(handling)
+{
+    sessionDriver_ = std::make_unique<SessionDriver>(
+        std::move(session), [this](const auto &frame, const auto &effects) {
+            if (!effects.requestRepaint && !effects.phaseChanged && !effects.runStarted)
+                return;
+            view_.publishSessionView(frame);
+            phase_ = frame.snapshot.phase;
+            if (effects.runStarted)
+                emit runStarted();
+            if (effects.phaseChanged)
+                emit phaseChanged(phase_);
+        });
+    view_.attachSession(sessionDriver_.get());
+}
+
+std::unique_ptr<EmissionClock> EmissionClock::open(SpaceView &view, std::string_view bytes,
+                                                   bool readFailed)
+{
+    auto opened = chaos::interaction::Session::open(bytes, readFailed);
+    if (!opened.session)
+        return {};
+    return std::make_unique<EmissionClock>(view, opened.settings.frameHandling,
+                                           std::move(*opened.session));
+}
+
+EmissionClock::~EmissionClock()
+{
+    if (sessionDriver_)
+        view_.attachSession(nullptr);
+}
+
 std::chrono::nanoseconds EmissionClock::elapsedSinceStart() const
 {
     return accumulated_ + std::chrono::nanoseconds(elapsed_.nsecsElapsed());
@@ -124,6 +159,10 @@ std::chrono::nanoseconds EmissionClock::elapsedSinceStart() const
 
 void EmissionClock::toggle()
 {
+    if (sessionDriver_) {
+        sessionDriver_->toggle();
+        return;
+    }
     switch (phase_) {
     case RunPhase::Stopped:
         start();
@@ -187,6 +226,10 @@ void EmissionClock::hold()
 
 void EmissionClock::stop()
 {
+    if (sessionDriver_) {
+        sessionDriver_->stop();
+        return;
+    }
     reset();
 }
 
