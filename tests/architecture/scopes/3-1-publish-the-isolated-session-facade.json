@@ -1,0 +1,18 @@
+{
+  "ticket": "3.1",
+  "title": "Publish the isolated session facade",
+  "base": "24108d7c43741ecc5ae050c506656b40e40b8ae8",
+  "owner": "Interaction",
+  "approved_by": "Interaction module owner (2026-12-29)",
+  "allowed_paths": [
+    "src/interaction/**",
+    "tests/interaction/**",
+    "src/space-view-test.cpp",
+    "tests/architecture/**",
+    "TESTING.md",
+    "AGENTS.md",
+    "bmad-maintenance.md",
+    "_bmad-output/program-chaos-simulation/tickets/initiative-interaction-engine/tickets/epic-session-facade-isolation/tickets/story-publish-the-isolated-session-facade-result.md"
+  ],
+  "notes": "P3 scope covers the Interaction public facade and private policy/implementation relocation, the approved Simulation value-root retention, interaction test include/value updates and retained-copy coverage, the named Qt test-only exception, guard policy/fixtures/inventory, boundary documentation, the trusted scope and this story's result evidence. src/config.toml, desktop production sources, ticket plan files and either initiative remain unchanged."
+}

@@ -1,5 +1,7 @@
 // Created by DeepSeek V4.1 Flash 1214 (opencode-go/deepseek-v4.1-flash).
-#include "interaction/input.h"
+#include "chaos/interaction/input.h"
+#include "chaos/interaction/values.h"
+#include "../../src/interaction/internal/input.h"
 #include "chaos/simulation/simulation.h"
 
 #include "../simulation/fixtures.h"
@@ -22,15 +24,15 @@ using chaos::interaction::PointerButton;
 using chaos::interaction::PointerEffects;
 using chaos::interaction::PointerInput;
 using chaos::interaction::Quaternion;
+using chaos::interaction::RunPhase;
+using chaos::interaction::SimulationConfig;
+using chaos::interaction::Snapshot;
+using chaos::interaction::SourcePhase;
 using chaos::interaction::WheelInput;
 using chaos::simulation::ApplyResult;
 using chaos::simulation::Command;
 using chaos::simulation::Outcome;
-using chaos::simulation::RunPhase;
 using chaos::simulation::Simulation;
-using chaos::simulation::SimulationConfig;
-using chaos::simulation::Snapshot;
-using chaos::simulation::SourcePhase;
 
 constexpr double pi = 3.141592653589793238462643383279502884;
 constexpr double orbitTolerance = 1e-5;

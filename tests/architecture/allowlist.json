@@ -206,20 +206,6 @@
   ],
   "exceptions": [
     {
-      "id": "interaction-broad-src-export",
-      "kind": "temporary-production-exception",
-      "owner": "Interaction",
-      "approved_by": "Interaction module owner (human-confirmed 2026-12-29)",
-      "expires_on": "2027-06-30",
-      "removal_trigger": "P3 replaces the broad src export with src/interaction/include and approved value re-exports",
-      "rule": "unapproved-include-root",
-      "match": {
-        "rule": "unapproved-include-root",
-        "target": "chaos-interaction",
-        "path": "src"
-      }
-    },
-    {
       "id": "gui-simulation-bridge-link",
       "kind": "temporary-production-exception",
       "owner": "GUI",
@@ -446,17 +432,17 @@
       "approved_by": "GUI and Interaction test owners (human-confirmed 2026-12-29)",
       "expires_on": "2027-06-30",
       "removal_trigger": "G2 switches SpaceView to Interaction input/camera and final optimization isolates cameraEngineParity",
-      "rule": "forbidden-direct-include/forbidden-qualified-reference",
+      "rule": "forbidden-internal-include/forbidden-qualified-reference",
       "match": {
         "rule": [
-          "forbidden-direct-include",
+          "forbidden-internal-include",
           "forbidden-qualified-reference"
         ],
         "source": "src/space-view-test.cpp",
         "provider": "interaction",
         "destination": [
-          "src/interaction/camera.h",
-          "src/interaction/input.h",
+          "src/interaction/internal/camera.h",
+          "src/interaction/internal/input.h",
           "chaos::interaction::Camera",
           "chaos::interaction::HitTarget",
           "chaos::interaction::InputEngine",
@@ -517,11 +503,7 @@
           "chaos::simulation::ApplyResult",
           "chaos::simulation::Command",
           "chaos::simulation::Outcome",
-          "chaos::simulation::RunPhase",
           "chaos::simulation::Simulation",
-          "chaos::simulation::SimulationConfig",
-          "chaos::simulation::Snapshot",
-          "chaos::simulation::SourcePhase",
           "chaos::simulation::fixtures"
         ]
       }
@@ -532,7 +514,7 @@
       "owner": "Interaction test owner",
       "approved_by": "Interaction test owner (human-confirmed 2026-12-29)",
       "expires_on": "2027-06-30",
-      "removal_trigger": "P3 facade public values and G3/final optimization review of session-test shared fixture and value use",
+      "removal_trigger": "G3/final optimization review of session-test shared fixture use",
       "rule": "forbidden-direct-include/forbidden-qualified-reference",
       "match": {
         "rule": [
@@ -543,14 +525,6 @@
         "provider": "simulation",
         "destination": [
           "tests/simulation/fixtures.h",
-          "chaos::simulation::FrameHandling",
-          "chaos::simulation::RunPhase",
-          "chaos::simulation::ShellRole",
-          "chaos::simulation::Snapshot",
-          "chaos::simulation::SourcePhase",
-          "chaos::simulation::SourceRole",
-          "chaos::simulation::StartupDiagnostic",
-          "chaos::simulation::WaveGeometry",
           "chaos::simulation::fixtures"
         ]
       }

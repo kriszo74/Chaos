@@ -1,29 +1,13 @@
 // Created by DeepSeek V4.1 Flash 1214 (opencode-go/deepseek-v4.1-flash).
 #pragma once
 
+#include "chaos/interaction/input.h"
+
 namespace chaos::interaction {
 
-// Quaternion in (w, x, y, z) order, matching QQuaternion's component order.
-struct Quaternion
-{
-    double w = 1.0;
-    double x = 0.0;
-    double y = 0.0;
-    double z = 0.0;
-};
-
-// One wheel event's deltas in Qt's QWheelEvent naming. Only the vertical
-// angle (then pixel-Y fallback) participates in zoom, matching SpaceView.
-struct WheelInput
-{
-    double angleX = 0.0;
-    double angleY = 0.0;
-    double pixelX = 0.0;
-    double pixelY = 0.0;
-};
-
 // Plain-value camera policy shared by the Qt-free interaction engine and the
-// live desktop path parity checks.
+// live desktop path parity checks. Hidden behind the Interaction facade for
+// production consumers.
 struct Camera
 {
     Quaternion orientation;

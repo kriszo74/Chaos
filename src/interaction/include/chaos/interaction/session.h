@@ -1,9 +1,8 @@
 // Created by DeepSeek V4.1 Flash 1214 (opencode-go/deepseek-v4.1-flash).
 #pragma once
 
-#include "chaos/simulation/values/snapshot.h"
-#include "chaos/simulation/values/startup.h"
-#include "interaction/input.h"
+#include "chaos/interaction/input.h"
+#include "chaos/interaction/values.h"
 
 #include <chrono>
 #include <cstdint>
@@ -19,8 +18,8 @@ namespace chaos::interaction {
 // presentation settings. The snapshot and classification are owned values.
 struct FrameView
 {
-    simulation::Snapshot snapshot;
-    simulation::Classification roles;
+    Snapshot snapshot;
+    Classification roles;
     Quaternion orientation;
     double log2Zoom = 0.0;
     int previewCount = 4;
@@ -103,7 +102,7 @@ struct CallbackToken
     enum class Kind { Wake, Paint };
 
     std::uint64_t runId = 0;
-    simulation::Frame frame = 0;
+    Frame frame = 0;
     std::uint64_t generation = 0;
     Kind kind = Kind::Wake;
 
@@ -215,8 +214,8 @@ private:
 struct SessionOpenResult
 {
     std::optional<Session> session;
-    std::vector<simulation::StartupDiagnostic> diagnostics;
-    simulation::StartupSettings settings;
+    std::vector<StartupDiagnostic> diagnostics;
+    StartupSettings settings;
 };
 
 } // namespace chaos::interaction

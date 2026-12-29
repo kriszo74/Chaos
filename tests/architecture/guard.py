@@ -206,7 +206,7 @@ def validate_allowlist_schema(allowlist: Dict[str, Any], allowlist_rel: str) -> 
         if not isinstance(mod, dict):
             invalid(f"modules.{mod_name}", "module must be an object")
             continue
-        for key in ("path", "production_targets", "test_targets", "source_paths", "pure", "planned"):
+        for key in ("path", "production_targets", "test_targets", "source_paths", "pure", "planned", "value_header_roots"):
             if key not in mod:
                 invalid(f"modules.{mod_name}.{key}", "missing required module field")
         if "path" in mod and (not isinstance(mod["path"], str) or not mod["path"].strip()):
@@ -1973,6 +1973,7 @@ class HeaderIndex:
                         destination=resolved_rel,
                         detail=f"include '{include.name}' at line {include.line} resolves to another module's internal header{note_suffix}",
                         module=mod,
+                        provider=provider,
                         path=resolved_rel,
                     ))
                     continue
@@ -2237,11 +2238,12 @@ class HeaderIndex:
             for rel_file in sorted(closure):
                 if rel_file == public_rel:
                     continue
-                if is_internal_path(rel_file, self.provider_for(rel_file), self.allowlist) or rel_file not in public:
+                provider = self.provider_for(rel_file)
+                if is_internal_path(rel_file, provider, self.allowlist) or rel_file not in public:
                     offending_edge = next((e for e in edges if e[1] == rel_file), None)
                     source_for = offending_edge[0] if offending_edge else public_rel
                     detail = f"resolved include closure reaches internal header"
-                    if rel_file not in public and not is_internal_path(rel_file, self.provider_for(rel_file), self.allowlist):
+                    if rel_file not in public and not is_internal_path(rel_file, provider, self.allowlist):
                         detail = "resolved include closure reaches a header outside public roots"
                     if offending_edge:
                         detail += f" via '{offending_edge[2].name}' at line {offending_edge[2].line}"
@@ -2254,6 +2256,26 @@ class HeaderIndex:
                         module=mod,
                         path=rel_file,
                     ))
+                    continue
+                if provider and provider != mod:
+                    provider_mod = self.allowlist.get("modules", {}).get(provider, {})
+                    value_roots = list(provider_mod.get("value_header_roots", []))
+                    if value_roots and not path_matches_any(rel_file, value_roots):
+                        offending_edge = next((e for e in edges if e[1] == rel_file), None)
+                        source_for = offending_edge[0] if offending_edge else public_rel
+                        detail = "resolved public closure reaches a provider header outside its approved value root"
+                        if offending_edge:
+                            detail += f" via '{offending_edge[2].name}' at line {offending_edge[2].line}"
+                        vs.append(violation(
+                            "provider-operation-header-in-public-closure",
+                            target=target_name,
+                            source=source_for,
+                            destination=rel_file,
+                            detail=detail,
+                            module=mod,
+                            provider=provider,
+                            path=rel_file,
+                        ))
             if public_rel in values:
                 allowed_value_patterns = value_patterns_by_mod.get(mod, [])
                 for rel_file in sorted(closure):

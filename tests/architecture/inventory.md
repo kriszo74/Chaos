@@ -35,8 +35,10 @@ temporary exceptions. The checker reports `rule`, `target`, `source`,
 `approved_compile_definitions`, `approved_compile_features`,
 `approved_compile_options`, `required_test_suites` and `exceptions`. Each
 module declares `path`, `production_targets`, `test_targets`, `source_paths`,
-`pure`, `planned`, and optional `public_header_roots`, `value_header_roots`,
-`internal_paths` and `test_source_paths` lists of non-empty strings. Header
+`pure`, `planned` and `value_header_roots`, plus optional `public_header_roots`,
+`internal_paths` and `test_source_paths` lists of non-empty strings. An
+explicit empty `value_header_roots` list exempts that provider's public headers
+from cross-module closure rejection; omitting the field is a schema error. Header
 root globs need a non-empty literal path prefix. Target names and module source
 ownership globs must be unique/non-overlapping across modules; approved export
 keys must name declared targets. Exceptions carry `id`, `kind`, `owner`,
@@ -75,7 +77,6 @@ permissions and does not switch the live desktop writer.
 
 | Exception / item | Current violation | Owner | Assigned correction and removal trigger |
 | --- | --- | --- | --- |
-| `interaction-broad-src-export` | `chaos-interaction` exports `src/` as a PUBLIC include root, exposing all module headers; P2 adds the approved `src/simulation/values/include` value root, which is retained through P3. | Interaction | P3 removes the legacy broad `src` export and publishes `src/interaction/include` with approved value re-exports; expires 2027-06-30. |
 | `gui-simulation-bridge-link` | `space-view` PUBLIC-links `chaos-simulation`. | GUI | G3 removes the direct Simulation link after G1/G2 route state/presentation through Interaction; expires 2027-06-30. |
 | `gui-simulation-bridge-include-emission-h` | `src/emission.h` includes relocated Simulation geometry, schedule and value headers (`src/simulation/include/chaos/simulation/{geometry,schedule}.h`, `src/simulation/values/include/chaos/simulation/values/{snapshot,startup}.h`). | GUI | G3 retires the legacy emission adapter after G1/G2; expires 2027-06-30. |
 | `gui-simulation-bridge-ref-emission-h` | `src/emission.h` aliases/uses Simulation frame, schedule and value symbols. | GUI | G3 retires the legacy emission aliases; expires 2027-06-30. |
@@ -93,32 +94,50 @@ P2 completed `simulation-broad-src-export`: `chaos-simulation` now exports only
 lives privately under `src/simulation/internal/`, and the allowlist exception
 was removed.
 
-### Remaining interface boundary observed by P1 (assigned to P3)
+P3 completed `interaction-broad-src-export`: `chaos-interaction` now exports
+only the public façade root `src/interaction/include` and the approved
+Simulation value root `src/simulation/values/include`; the allowlist exception
+was removed. The façade headers are
+`src/interaction/include/chaos/interaction/{values,input,session}.h`:
+`values.h` re-exports exactly the 13 approved P2 values under
+`chaos::interaction` names plus `framesPerSecond`/`finalFrame`; `input.h` owns
+`Quaternion`, `WheelInput` and pointer values; `session.h` owns
+`Session`, `FrameView`, outcomes, inputs, tokens and effects using Interaction
+names. `Camera`, `PointerEffects`, `InputEngine` and implementations moved
+privately to `src/interaction/internal/`, and `session.cpp` keeps Simulation
+operations private. The live façade reader
+`tests/architecture/fixtures/current/legal_frame_view_reader.cpp` compiles,
+runs and has its `-MM` closure inspected with only the two exported roots; the
+negative policy readers under
+`tests/architecture/fixtures/current/negative/` prove `Camera`, `InputEngine`,
+`PointerEffects`, the internal headers, the legacy root path and Simulation
+operation headers are unreachable. The guard now rejects a public header
+closure reaching another module's header outside that provider's declared
+`value_header_roots` (`provider-operation-header-in-public-closure`). Every
+module must declare `value_header_roots`; an explicit empty list keeps that
+provider's public headers reachable, proved by the provider-without-value-roots
+positive fixture.
 
-P2 changed `src/interaction/session.h` to include only the data-only value
-headers `chaos/simulation/values/snapshot.h` and
-`chaos/simulation/values/startup.h`; operations (`FrameSchedule`, `Simulation`,
-`parseStartup`, `classify`) are used only in `src/interaction/session.cpp` and
-are no longer in the header closure. The remaining P1-observed leak is that the
-Interaction header still lives outside an approved public façade root and
-`chaos-interaction` still exports the broad `src` root. Owner: Interaction.
-Assigned correction: P3 publishes a façade under
-`src/interaction/include/chaos/interaction/` that re-exports only approved
-value types, removes the broad `src` export and keeps operations/internal
-headers hidden. P1 records the policy; the public/value header closure checks
-reject the same pattern on live public roots, and the dedicated negative
-fixtures prove the closure guard.
+### Completed interface boundary (P1 → P3)
+
+P2 changed the Interaction headers to include only data-only value headers and
+confined operations (`FrameSchedule`, `Simulation`, `parseStartup`,
+`classify`) to the implementation. P3 published the façade under
+`src/interaction/include/chaos/interaction/`, re-exported only approved value
+types under Interaction names, removed the broad `src` export and kept
+operations, camera/gesture policy and internal headers hidden. The public
+closure guard and negative policy readers keep that boundary enforced.
 
 ### Named test-only exceptions
 
 | Exception | Named consumer / operation | Owner | Removal or review trigger |
 | --- | --- | --- | --- |
 | `test-space-view-simulation-access` | `src/space-view-test.cpp` legacy Simulation imports/references including `geometryDesktopHelperForwardsCore`, `roleAdapterColorMapping`, `startupDecoderLegacyParity`. | GUI test owner | G3 and final test optimization isolate those cases in explicit test support while preserving assertions; expires 2027-06-30. |
-| `test-space-view-interaction-camera-parity` | `src/space-view-test.cpp` imports/references Interaction camera/input values for `cameraEngineParity` and live input parity. | GUI and Interaction test owners | G2 switches SpaceView to Interaction input/camera and optimization isolates `cameraEngineParity`; expires 2027-06-30. |
+| `test-space-view-interaction-camera-parity` | `src/space-view-test.cpp` includes the relocated internal `src/interaction/internal/{camera,input}.h` headers and references the hidden `Camera`, `InputEngine` and plain interaction input values for `cameraEngineParity` and live input parity. | GUI and Interaction test owners | G2 switches SpaceView to Interaction input/camera and optimization isolates `cameraEngineParity`; expires 2027-06-30. |
 | `test-space-view-interaction-link` | `space-view-test` directly links `chaos-interaction`. | GUI and Interaction test owners | G2 desktop wiring moves to Interaction; review at G3/optimization; expires 2027-06-30. |
 | `test-input-simulation-link` | `input-test` directly links `chaos-simulation` for phase isolation checks. | Interaction test owner | G3 review and final test optimization replace direct use where possible; expires 2027-06-30. |
-| `test-input-simulation-access` | `tests/interaction/input-test.cpp` includes the relocated `chaos/simulation/simulation.h` header/shared fixture and references Simulation types/operations for phase isolation. | Interaction test owner | G3 review and final test optimization; expires 2027-06-30. |
-| `test-session-simulation-fixtures` | `tests/interaction/session-test.cpp` includes the shared Simulation fixture header and names Simulation value types for replay assertions. | Interaction test owner | P3 facade public values and G3/final optimization review; expires 2027-06-30. |
+| `test-input-simulation-access` | `tests/interaction/input-test.cpp` includes the relocated `chaos/simulation/simulation.h` operation header/shared fixture and references Simulation types/operations for phase isolation; its GUI-visible values use Interaction aliases. | Interaction test owner | G3 review and final test optimization; expires 2027-06-30. |
+| `test-session-simulation-fixtures` | `tests/interaction/session-test.cpp` includes the shared Simulation fixture header and names the `chaos::simulation::fixtures` namespace for replay assertions; GUI-visible values use Interaction aliases. | Interaction test owner | G3/final optimization review; expires 2027-06-30. |
 
 The shared `tests/simulation/fixtures.h` remains test-only, outside production
 include paths, and is owned by the Simulation test owner; changes to it are
@@ -201,3 +220,51 @@ assigned to that owner.
   active isolation rows `simulation-qt-free` 6 suites,
   `interaction-qt-free` 3 suites, `gui-without-tools` 2 suites; planned rows
   skipped).
+- P3 Interaction facade isolation (2026-12-29, baseline
+  `24108d7c43741ecc5ae050c506656b40e40b8ae8`): published the public facade
+  under `src/interaction/include/chaos/interaction/{values,input,session}.h`,
+  moved `Camera`/`PointerEffects`/`InputEngine` and implementations privately
+  to `src/interaction/internal/`, retained only the facade and approved
+  Simulation value roots on `chaos-interaction`, and removed the completed
+  `interaction-broad-src-export` exception. Updated Interaction test includes
+  and Interaction value names, added retained `FrameView` copy independence,
+  and pointed `src/space-view-test.cpp` at the relocated internal camera/input
+  headers under its named test-only exception. Added the live linked CMake
+  facade reader (staged repository targets, full public session surface,
+  exact seven-header `-MM` closure), negative policy readers for camera/input
+  policy, internal headers, legacy `src` root and all Simulation operation
+  headers/name, provider operation-header closure rejection with a
+  provider-without-value-roots positive fixture, P3 scope and boundary docs.
+  Revision ladder: initial P3 `20ae14cc65503917e02ebfb2deca18aa9762c463`,
+  guard refinement `47c82633c79917d68621f73764742721ab32e8d4`, final reviewed
+  implementation candidate `6763157ed66c93d52fe6e0965fc9462b84f264b5`.
+  Pre-review verification at `20ae14c`: `test_guards.py` 111/111, Qt-free core
+  gate 10/10 (43.83 s), desktop build and CTest 12/12 (498.61 s, both DPRs,
+  no skips), protected files clean. Guard refinement at `47c8263`:
+  `test_guards.py` 111/111, core 10/10 (43.54 s), desktop 12/12 (498.13 s),
+  local and integration verification passed. Review-patched candidate
+  `6763157`: `test_guards.py` 112/112 (including linked reader build/run and
+  exact closure), core 10/10 (48.61 s), desktop 12/12 (504.74 s, both DPRs, no
+  skips), protected files clean.
+- P3 post-commit verification receipts (2026-12-29):
+  `tests/architecture/run-local-verification.sh tests/architecture/scopes/3-1-publish-the-isolated-session-facade.json`
+  and `tests/architecture/run-integration-check.sh
+  tests/architecture/scopes/3-1-publish-the-isolated-session-facade.json`
+  passed at `20ae14c` (111 fixtures) and `47c8263` (111 fixtures). Final clean
+  record candidate `e5c298325548d19982ed3983faadb77f0c21cd06` (code identical
+  to review-patched `6763157` plus plan/inventory receipts) passed both:
+  `LOCAL VERIFICATION PASSED` (112/112 fixtures) and `INTEGRATION CHECK
+  PASSED` (isolation rows `simulation-qt-free` 6 suites,
+  `interaction-qt-free` 3 suites, `gui-without-tools` 2 suites; planned
+  `tools-qt-free` and `source-interaction-qt-free` rows skipped). P3 receipt
+  and P4 handoff evidence are recorded in the story result.
+- P3 follow-up review pass (2026-12-29): review-patched candidate
+  `8f5b9dc68fca9abb61664e6e164e6b230af167bf` passed `test_guards.py` 113/113
+  fixtures (including the missing `value_header_roots` schema-rejection
+  fixture), Qt-free core gate 10/10 (51.51 s), desktop build and CTest 12/12
+  (508.03 s, both DPRs, no skips), and protected files stayed clean. At the
+  clean candidate both `run-local-verification.sh` (`LOCAL VERIFICATION
+  PASSED`, 113/113 fixtures, trusted P3 scope) and
+  `run-integration-check.sh` (`INTEGRATION CHECK PASSED`; isolation rows
+  `simulation-qt-free` 6 suites, `interaction-qt-free` 3 suites,
+  `gui-without-tools` 2 suites; planned rows skipped) passed.

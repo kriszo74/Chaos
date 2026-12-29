@@ -1,5 +1,6 @@
 // Created by DeepSeek V4.1 Flash 1214 (opencode-go/deepseek-v4.1-flash).
-#include "interaction/camera.h"
+#include "chaos/interaction/input.h"
+#include "../../src/interaction/internal/camera.h"
 
 #include <algorithm>
 #include <cmath>

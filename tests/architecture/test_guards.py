@@ -8,6 +8,8 @@ import argparse
 import json
 import os
 import re
+import shlex
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -641,6 +643,30 @@ def mut_public_header_private_dep_leak(root: Path) -> None:
     ))
 
 
+def mut_public_closure_operation_header(root: Path) -> None:
+    header = root / "src/interaction/include/chaos/interaction/session.h"
+    header.write_text(header.read_text() + '\n#include "chaos/simulation/geometry.h"\n')
+
+
+def mut_public_closure_provider_without_value_root(root: Path) -> None:
+    data = load_allowlist(root)
+    data["modules"]["gui"]["public_header_roots"] = ["src/gui/include/**"]
+    data["approved_exports"]["chaos"] = ["src/gui/include"]
+    save_allowlist(root, data)
+    cmake = root / "src/gui/CMakeLists.txt"
+    cmake.write_text(cmake.read_text().replace(
+        "target_link_libraries(chaos PRIVATE chaos-interaction)",
+        "target_include_directories(chaos PUBLIC \"${PROJECT_SOURCE_DIR}/src/gui/include\")\n"
+        "target_link_libraries(chaos PUBLIC chaos-interaction)",
+    ))
+    write(root / "src/gui/include/chaos/gui/view.h", """#pragma once
+#include "chaos/interaction/session.h"
+namespace chaos::gui {
+inline chaos::interaction::FrameView defaultView() { return chaos::interaction::FrameView{}; }
+}
+""")
+
+
 def mut_unresolved_link_generator(root: Path) -> None:
     cmake = root / "src/gui/CMakeLists.txt"
     cmake.write_text(cmake.read_text().replace(
@@ -753,6 +779,12 @@ def mut_missing_declared_target(root: Path) -> None:
 def mut_missing_required_key(root: Path) -> None:
     data = load_allowlist(root)
     data.pop("approved_exports", None)
+    save_allowlist(root, data)
+
+
+def mut_missing_module_value_root_decl(root: Path) -> None:
+    data = load_allowlist(root)
+    data["modules"]["simulation"].pop("value_header_roots", None)
     save_allowlist(root, data)
 
 
@@ -1243,7 +1275,7 @@ def test_real_test_exceptions_are_specific() -> None:
     assert not guard.exception_matches(exceptions["test-input-simulation-access"], event), (
         "test-only exception still matches an unlisted operation in the same source"
     )
-    known = dict(event, destination="chaos::simulation::Snapshot", symbol="chaos::simulation::Snapshot")
+    known = dict(event, destination="chaos::simulation::Simulation", symbol="chaos::simulation::Simulation")
     assert guard.exception_matches(exceptions["test-input-simulation-access"], known)
 
 
@@ -1540,20 +1572,167 @@ def test_legal_fixture() -> None:
         assert run_proc.returncode == 0, f"legal FrameView reader failed:\n{run_proc.stdout}{run_proc.stderr}"
 
 
+def _facade_include_roots(repo: Path) -> List[Path]:
+    allowlist = json.loads((repo / "tests/architecture/allowlist.json").read_text(encoding="utf-8"))
+    approved = list(allowlist["approved_exports"]["chaos-interaction"])
+    expected = ["src/interaction/include", "src/simulation/values/include"]
+    assert sorted(approved) == sorted(expected), (
+        f"manual facade include roots must match approved exports: {approved}"
+    )
+    roots = [(repo / root).resolve() for root in approved]
+    assert all(root.is_dir() for root in roots), f"missing exported include root: {roots}"
+    return roots
+
+
+FACADE_CLOSURE = {
+    "src/interaction/include/chaos/interaction/session.h",
+    "src/interaction/include/chaos/interaction/input.h",
+    "src/interaction/include/chaos/interaction/values.h",
+    "src/simulation/values/include/chaos/simulation/values/geometry.h",
+    "src/simulation/values/include/chaos/simulation/values/roles.h",
+    "src/simulation/values/include/chaos/simulation/values/snapshot.h",
+    "src/simulation/values/include/chaos/simulation/values/startup.h",
+}
+
+
 def test_current_legal_reader(repo: Path) -> None:
-    source = FIXTURES / "current/legal_frame_view_reader.cpp"
-    cmd = [
-        os.environ.get("CXX", "c++"), "-std=c++17", "-fsyntax-only",
-        "-I", str(repo / "src"),
-        "-I", str(repo / "src/simulation/values/include"),
-        str(source),
-    ]
-    proc = subprocess.run(cmd, capture_output=True, text=True)
-    assert proc.returncode == 0, f"current legal FrameView reader did not compile:\n{proc.stderr}"
+    fixtures = repo / "tests/architecture/fixtures"
+    source = fixtures / "current/legal_frame_view_reader.cpp"
+    include_roots = _facade_include_roots(repo)
+    compiler = os.environ.get("CXX", "c++")
+    values_header = (repo / "src/interaction/include/chaos/interaction/values.h").read_text(encoding="utf-8")
+    exported_aliases = set(re.findall(r"\busing\s+chaos::simulation::([A-Za-z_]\w*)\s*;", values_header))
+    approved_aliases = {
+        "Frame", "WaveGeometry", "SourceRole", "ShellRole", "RunPhase",
+        "SourcePhase", "Snapshot", "Classification", "FrameHandling",
+        "SimulationConfig", "DisplaySettings", "StartupSettings",
+        "StartupDiagnostic",
+    }
+    assert exported_aliases == approved_aliases, (
+        f"public facade value aliases differ from the approved 13 values: {sorted(exported_aliases)}"
+    )
+    quoted_includes = re.findall(r'#include\s+"([^"]+)"', source.read_text(encoding="utf-8"))
+    assert quoted_includes == ["chaos/interaction/session.h"], (
+        f"facade reader must include only chaos/interaction/session.h, got {quoted_includes}"
+    )
+    compile_cmd = [compiler, "-std=c++17", "-fsyntax-only"]
+    for root in include_roots:
+        compile_cmd.extend(["-I", str(root)])
+    compile_cmd.append(str(source))
+    compile_proc = subprocess.run(compile_cmd, capture_output=True, text=True, cwd=repo)
+    assert compile_proc.returncode == 0, (
+        f"current legal FrameView reader did not compile with allowlist-derived facade roots:\n"
+        f"{compile_proc.stdout}{compile_proc.stderr}"
+    )
+    mm_cmd = [compiler, "-std=c++17", "-MM"]
+    for root in include_roots:
+        mm_cmd.extend(["-I", str(root)])
+    mm_cmd.append(str(source))
+    mm_proc = subprocess.run(mm_cmd, capture_output=True, text=True, cwd=repo)
+    assert mm_proc.returncode == 0, f"-MM closure inspection failed for the public facade reader:\n{mm_proc.stderr}"
+    joined = mm_proc.stdout.replace("\\\n", " ")
+    assert ":" in joined, f"-MM output lacked a dependency list:\n{mm_proc.stdout}"
+    deps = shlex.split(joined.split(":", 1)[1])
+    source_resolved = source.resolve()
+    actual_closure = set()
+    for dep in deps:
+        dep_path = Path(dep)
+        if not dep_path.is_absolute():
+            dep_path = repo / dep_path
+        dep_resolved = dep_path.resolve()
+        if dep_resolved == source_resolved:
+            continue
+        try:
+            relative = dep_resolved.relative_to(repo)
+        except ValueError:
+            raise AssertionError(
+                f"public facade reader dependency resolves outside repository: {dep_resolved}"
+            ) from None
+        actual_closure.add(relative.as_posix())
+    assert actual_closure == FACADE_CLOSURE, (
+        f"public facade reader closure differs from the approved header set: {sorted(actual_closure)}"
+    )
+    with tempfile.TemporaryDirectory(prefix="chaos-facade-reader-") as tmp:
+        project = Path(tmp) / "project"
+        shutil.copytree(repo / "src/simulation", project / "src/simulation")
+        shutil.copytree(repo / "src/interaction", project / "src/interaction")
+        write(project / "CMakeLists.txt", """cmake_minimum_required(VERSION 3.21)
+project(ChaosFacadeReader LANGUAGES CXX)
+add_subdirectory(src/simulation)
+add_subdirectory(src/interaction)
+add_executable(legal-frame-view-reader legal_frame_view_reader.cpp)
+target_compile_features(legal-frame-view-reader PRIVATE cxx_std_17)
+target_link_libraries(legal-frame-view-reader PRIVATE chaos-interaction)
+""")
+        write(project / "legal_frame_view_reader.cpp", source.read_text(encoding="utf-8"))
+        build = Path(tmp) / "build"
+        configure = subprocess.run(
+            ["cmake", "-S", str(project), "-B", str(build)],
+            capture_output=True, text=True, timeout=120,
+        )
+        assert configure.returncode == 0, (
+            f"staged facade reader CMake configure failed:\n{configure.stdout}{configure.stderr}"
+        )
+        build_proc = subprocess.run(
+            ["cmake", "--build", str(build), "--parallel", "2"],
+            capture_output=True, text=True, timeout=180,
+        )
+        assert build_proc.returncode == 0, (
+            f"staged facade reader CMake build failed:\n{build_proc.stdout}{build_proc.stderr}"
+        )
+        run_proc = subprocess.run(
+            [str(build / "legal-frame-view-reader")],
+            capture_output=True, text=True, timeout=30,
+        )
+        assert run_proc.returncode == 0, (
+            f"staged facade reader failed its checks (exit {run_proc.returncode}):\n"
+            f"{run_proc.stdout}{run_proc.stderr}"
+        )
+
+
+NEGATIVE_POLICY_READERS = {
+    "camera-policy-reader.cpp": "Camera",
+    "input-engine-policy-reader.cpp": "InputEngine",
+    "pointer-effects-policy-reader.cpp": "PointerEffects",
+    "internal-camera-header-reader.cpp": "internal/camera.h",
+    "internal-input-header-reader.cpp": "internal/input.h",
+    "legacy-root-header-reader.cpp": "interaction/internal/camera.h",
+    "simulation-geometry-header-reader.cpp": "chaos/simulation/geometry.h",
+    "simulation-operation-header-reader.cpp": "chaos/simulation/simulation.h",
+    "simulation-operation-name-reader.cpp": "Simulation",
+    "simulation-roles-header-reader.cpp": "chaos/simulation/roles.h",
+    "simulation-schedule-header-reader.cpp": "chaos/simulation/schedule.h",
+    "simulation-snapshot-header-reader.cpp": "chaos/simulation/snapshot.h",
+    "simulation-startup-header-reader.cpp": "chaos/simulation/startup.h",
+}
+
+
+def test_current_negative_policy_readers(repo: Path) -> None:
+    directory = repo / "tests/architecture/fixtures/current/negative"
+    files = sorted(directory.glob("*.cpp"))
+    assert {path.name for path in files} == set(NEGATIVE_POLICY_READERS), (
+        f"negative policy reader fixture roster differs: {[path.name for path in files]}"
+    )
+    compiler = os.environ.get("CXX", "c++")
+    include_roots = _facade_include_roots(repo)
+    for source in files:
+        cmd = [compiler, "-std=c++17", "-fsyntax-only"]
+        for root in include_roots:
+            cmd.extend(["-I", str(root)])
+        cmd.append(str(source))
+        proc = subprocess.run(cmd, capture_output=True, text=True, cwd=repo)
+        output = proc.stdout + proc.stderr
+        assert proc.returncode != 0, (
+            f"negative policy reader unexpectedly compiled with only public facade roots: {source.name}\n{output}"
+        )
+        expected = NEGATIVE_POLICY_READERS[source.name]
+        assert expected in output, (
+            f"negative policy reader {source.name} failed without naming {expected!r}:\n{output}"
+        )
 
 
 def test_current_data_only_value_reader(repo: Path) -> None:
-    source = FIXTURES / "current/data_only_value_reader.cpp"
+    source = repo / "tests/architecture/fixtures/current/data_only_value_reader.cpp"
     with tempfile.TemporaryDirectory(prefix="chaos-value-reader-") as tmp:
         executable = Path(tmp) / "data_only_value_reader"
         cmd = [
@@ -1590,7 +1769,10 @@ def main() -> int:
     runner = TestRunner()
 
     runner.case("positive: legal FrameView reader fixture passes and compiles", test_legal_fixture)
-    runner.case("positive: current legal FrameView reader compiles", lambda: test_current_legal_reader(repo))
+    runner.case("positive: current legal FrameView reader links, runs and inspects exact closure",
+                lambda: test_current_legal_reader(repo))
+    runner.case("negative: current facade hides policy names and internal headers",
+                lambda: test_current_negative_policy_readers(repo))
     runner.case("positive: current data-only value reader compiles with only values root",
                 lambda: test_current_data_only_value_reader(repo))
     runner.case("positive: live repository graph and header guards pass", lambda: test_live_repo(repo))
@@ -1605,6 +1787,8 @@ def main() -> int:
     runner.expect_pass("positive: approved private include root and compile usage pass", mut_approved_private_and_compile)
     runner.expect_pass("positive: local queue.h in pure module is not Qt", mut_local_queue_header)
     runner.expect_pass("positive: split value-root baseline passes", make_split_value_base)
+    runner.expect_pass("positive: public closure permits provider without value roots",
+                       mut_public_closure_provider_without_value_root)
 
     # Graph negatives.
     runner.expect_reject("graph: forbidden direct link", mut_forbidden_link, [("forbidden-direct-link", "chaos-simulation")])
@@ -1643,6 +1827,9 @@ def main() -> int:
                          [("invalid-allowlist-schema", "schema")])
     runner.expect_reject("graph: missing required allowlist key", mut_missing_required_key,
                          [("invalid-allowlist-schema", "approved_exports")])
+    runner.expect_reject("graph: missing module value_header_roots declaration",
+                         mut_missing_module_value_root_decl,
+                         [("invalid-allowlist-schema", "value_header_roots")])
     runner.expect_reject("graph: wrong allowlist field type is structured", mut_modules_wrong_type,
                          [("invalid-allowlist-schema", "modules")])
     runner.expect_reject("graph: overlapping module source paths rejected", mut_overlapping_source_paths,
@@ -1753,6 +1940,10 @@ def main() -> int:
                          [("forbidden-forward-declaration", "Simulation")])
     runner.expect_reject("headers: public header standalone compile failure", mut_public_header_compile_fail,
                          [("public-header-compile-failure", "chaos/interaction/session.h")])
+    runner.expect_reject("headers: public re-export closure rejects provider operation header",
+                         mut_public_closure_operation_header,
+                         [("provider-operation-header-in-public-closure",
+                           "src/simulation/include/chaos/simulation/geometry.h")])
 
     # Scope fixtures.
     runner.case("scope: assigned edits and result accepted", scope_case_allowed(mut_allowed_edit))

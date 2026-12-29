@@ -2,8 +2,8 @@
 // Ticket 6.3 integration tests by DeepSeek V4.1 Flash 1214 (opencode-go/deepseek-v4.1-flash).
 #include "colors.h"
 #include "emission.h"
-#include "interaction/camera.h"
-#include "interaction/input.h"
+#include "interaction/internal/camera.h"
+#include "interaction/internal/input.h"
 #include "run-controls.h"
 #include "chaos/simulation/geometry.h"
 #include "chaos/simulation/roles.h"

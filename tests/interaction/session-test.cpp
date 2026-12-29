@@ -1,5 +1,5 @@
 // Created by DeepSeek V4.1 Flash 1214 (opencode-go/deepseek-v4.1-flash).
-#include "interaction/session.h"
+#include "chaos/interaction/session.h"
 
 #include "../simulation/fixtures.h"
 
@@ -19,25 +19,28 @@ namespace {
 namespace fixtures = chaos::simulation::fixtures;
 
 using chaos::interaction::CallbackToken;
+using chaos::interaction::FrameHandling;
 using chaos::interaction::FrameView;
 using chaos::interaction::HitTarget;
 using chaos::interaction::PointerAction;
 using chaos::interaction::PointerButton;
 using chaos::interaction::PointerInput;
+using chaos::interaction::Quaternion;
+using chaos::interaction::RunPhase;
 using chaos::interaction::Session;
 using chaos::interaction::SessionDispatchResult;
 using chaos::interaction::SessionEffects;
 using chaos::interaction::SessionInput;
 using chaos::interaction::SessionOutcome;
+using chaos::interaction::ShellRole;
+using chaos::interaction::Snapshot;
+using chaos::interaction::SourcePhase;
+using chaos::interaction::SourceRole;
+using chaos::interaction::StartupDiagnostic;
+using chaos::interaction::StartupSettings;
 using chaos::interaction::TimerAction;
+using chaos::interaction::WaveGeometry;
 using chaos::interaction::WheelInput;
-using chaos::simulation::FrameHandling;
-using chaos::simulation::RunPhase;
-using chaos::simulation::ShellRole;
-using chaos::simulation::SourcePhase;
-using chaos::simulation::SourceRole;
-using chaos::simulation::StartupDiagnostic;
-using chaos::simulation::WaveGeometry;
 
 using Clock = std::chrono::nanoseconds;
 
@@ -164,8 +167,7 @@ ShellRole oracleShellRole(const WaveGeometry &wave, bool alternating, bool compl
     return (evenImpulse || sharedBoundary) ? ShellRole::Chosen : ShellRole::Hidden;
 }
 
-bool sameSnapshot(const chaos::simulation::Snapshot &left,
-                  const chaos::simulation::Snapshot &right)
+bool sameSnapshot(const Snapshot &left, const Snapshot &right)
 {
     if (left.runId != right.runId || left.revision != right.revision ||
         left.phase != right.phase || left.frame != right.frame ||
@@ -2604,6 +2606,94 @@ void checkPhaseCommandEdges()
     }
 }
 
+void checkRetainedViewCopyIndependence()
+{
+    auto opened = Session::open(makeConfig(false, false, 4));
+    EXPECT(opened.session.has_value());
+    if (!opened.session)
+        return;
+    Session &session = *opened.session;
+    FakeTimer timer;
+    EXPECT(dispatch(session, timer, SessionInput::setAv(0.5), Clock{0}).outcome ==
+           SessionOutcome::Applied);
+    EXPECT(dispatch(session, timer, SessionInput::toggle(), Clock{0}).outcome ==
+           SessionOutcome::Applied);
+    const Clock wakeTime = independentSlotDeadline(61);
+    const SessionEffects advanced = fireWake(session, timer, wakeTime);
+    EXPECT(advanced.requestRepaint);
+    EXPECT(session.view().snapshot.frame == 61);
+    EXPECT(!session.view().snapshot.waves.empty());
+
+    const FrameView before = session.view();
+    FrameView retained = before;
+    FrameView edited = retained;
+    edited.snapshot.runId = 99;
+    edited.snapshot.revision = 123;
+    edited.snapshot.phase = RunPhase::Held;
+    edited.snapshot.frame = 599;
+    edited.snapshot.av = 2.5;
+    edited.snapshot.resolution = 10;
+    edited.snapshot.alternating = false;
+    edited.snapshot.sourcePhase = SourcePhase::Complementary;
+    edited.snapshot.sourceX = 42.0;
+    edited.snapshot.waves.clear();
+    edited.snapshot.waves.push_back(WaveGeometry{7, 9.0, 0.5, 10, 0.7});
+    edited.roles.source = SourceRole::Paired;
+    edited.roles.shells.clear();
+    edited.roles.shells.push_back(ShellRole::Hidden);
+    edited.orientation = Quaternion{0.0, 1.0, 0.0, 0.0};
+    edited.log2Zoom = 4.5;
+    edited.previewCount = 5;
+    edited.complementaryDisplay = true;
+
+    EXPECT(!sameView(edited, before));
+    EXPECT(sameView(retained, before));
+    EXPECT(sameView(session.view(), before));
+    expectCoherentView(session.view(), __LINE__);
+
+    EXPECT(dispatch(session, timer, SessionInput::setAv(1.25), wakeTime).outcome ==
+           SessionOutcome::Applied);
+    const FrameView afterEdit = session.view();
+    EXPECT(afterEdit.snapshot.revision == before.snapshot.revision + 1);
+    EXPECT(afterEdit.snapshot.av == 1.25);
+    EXPECT(!sameSnapshot(afterEdit.snapshot, before.snapshot));
+    EXPECT(sameView(retained, before));
+    EXPECT(edited.snapshot.frame == 599);
+    EXPECT(edited.snapshot.waves.size() == 1);
+
+    const SessionDispatchResult wheel = dispatch(
+        session, timer,
+        SessionInput::wheelInput(WheelInput{0.0, 480.0, 0.0, 0.0}), wakeTime);
+    EXPECT(wheel.outcome == SessionOutcome::Applied);
+    EXPECT(session.view().log2Zoom == 0.5);
+    EXPECT(retained.log2Zoom == before.log2Zoom);
+    EXPECT(edited.log2Zoom == 4.5);
+
+    const FrameView liveBeforeCopyEdit = session.view();
+    retained.snapshot.sourceX = -100.0;
+    retained.snapshot.waves.clear();
+    retained.snapshot.waves.push_back(WaveGeometry{11, 1.0, 2.0, 3, 4.0});
+    retained.roles.source = SourceRole::Paired;
+    retained.roles.shells.clear();
+    retained.roles.shells.push_back(ShellRole::Paired);
+    retained.orientation.w = 0.0;
+    retained.log2Zoom = -8.0;
+    retained.previewCount = 3;
+    retained.complementaryDisplay = !liveBeforeCopyEdit.complementaryDisplay;
+    EXPECT(sameView(session.view(), liveBeforeCopyEdit));
+    EXPECT(edited.snapshot.frame == 599);
+    EXPECT(edited.snapshot.waves.size() == 1);
+    EXPECT(edited.roles.shells.size() == 1 &&
+           edited.roles.shells[0] == ShellRole::Hidden);
+    EXPECT(edited.log2Zoom == 4.5);
+
+    StartupSettings settingsCopy = opened.settings;
+    settingsCopy.display.previewCount = 1;
+    settingsCopy.frameHandling = FrameHandling::Slowdown;
+    EXPECT(opened.settings.display.previewCount == 4);
+    EXPECT(opened.settings.frameHandling == FrameHandling::Drop);
+}
+
 void checkMoveSemantics()
 {
     auto first = Session::open(makeConfig(false, false, 4));
@@ -2981,6 +3071,7 @@ int main()
     checkNonAppliedEditsPreservePendingCallbacks();
     checkTimeArithmeticEdges();
     checkPhaseCommandEdges();
+    checkRetainedViewCopyIndependence();
     checkMoveSemantics();
 
     if (failures != 0) {
