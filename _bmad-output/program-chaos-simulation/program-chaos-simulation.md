@@ -10,7 +10,7 @@ companions: ["_bmad-output/program-chaos-simulation/arch-spine-chaos-modules/arc
 after: []
 risk: medium
 model: "GPT-6.1 Terra (openai/gpt-6.1-terra); GPT-6.3 Astra (openai/gpt-6.3-astra)"
-updated: "2026-12-28"
+updated: "2026-12-29"
 ---
 
 # Chaos Simulation
@@ -67,3 +67,4 @@ The long-term development goal is to run up to four independent workstreams over
 - Decision (2026-12-28): The owner [accepted S4 closure](tickets/initiative-chaos-simulation/tickets/epic-s4-simulation/epic-s4-simulation.md#notes) after the [retrospective](tickets/initiative-chaos-simulation/tickets/epic-s4-simulation/epic-s4-simulation-retrospective.md#verdict) (`accepted-with-open-items`; DW-6 subsequently resolved). [Story 12.1 verification](tickets/initiative-chaos-simulation/tickets/epic-s4-simulation/tickets/story-run-deterministic-state-and-retain-snapshots-result.md#verification-performed) at `f4e6871` confirmed the simulation API and independent fixtures: Qt-free 6/6, desktop 8/8 and focused desktop 7/7 passed. Removed both simulation `after` edges and cleared the I1 and T1 Unknown gates. Interaction and tools can start independently. `initiative-chaos-simulation` remains `in-progress` as simulation-module owner.
 - Decision (2026-12-28): The owner [accepted I2 closure](tickets/initiative-interaction-engine/tickets/epic-i2-session/epic-i2-session.md#notes) at `60a32ae` on `main`. [Story 2.1 verification](tickets/initiative-interaction-engine/tickets/epic-i2-session/tickets/story-drive-a-coherent-session-with-virtual-time-result.md#verification) at `19ffa4c` recorded 9/9 Qt-free and 11/11 desktop suites passing. All nine Qt-free suites passed again on `main`, including camera, input and session. The tested session and camera values satisfy the G1 prerequisite. Cleared the GUI initiative dependency and the G1 story and entry blockers. G1 still requires a recovery rehearsal and human verification of the native desktop.
 - Decision (2026-12-28): The author approved the five-module migration replan. P1–P4 gate T1 and G1; D1 gates T3; L1–L2 and M1 precede the same-revision joint proof. G3 and T3 retain independent local closures. The P4 gate supersedes the earlier G1 and T1 start clearances without reinstating the accepted S4 or I2 prerequisites.
+- Decision (2026-12-29): Adopt the migration plan's P4 status clarification: S4 and I2 remain accepted, but T1 and G1 stay blocked until the program owner records the P4 date, integrated revision, provider result and passing checks, then clears both the entry and story gates. This is a clarification of the 2026-12-28 decision, not a new prerequisite or permission to start P1.

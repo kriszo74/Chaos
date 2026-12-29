@@ -20,7 +20,7 @@ Integration and Simulation establish the guards and value boundary needed before
 
 ## Outcome
 
-The integrator can release T1 and G1 only after one recorded integrated revision passes the architecture and behavior gates.
+The integrator can release T1, G1 and L1 only after one recorded integrated revision passes the architecture and behavior gates.
 
 ## OKRs
 
@@ -40,8 +40,8 @@ No target OKRs are specified.
 - **REQ-02 — Guard proof:** The checks shall reject the forbidden graph, header, forward-declaration, missing-suite and out-of-scope change fixtures in the migration plan.
 - **REQ-03 — Values:** The Simulation owner shall separate the approved observation values from operations and private headers.
 - **REQ-04 — Compatibility:** The existing S4 snapshots and consumers shall pass after value isolation.
-- **REQ-05 — Integrated gate:** The integration owner shall isolate the named test consumers and verify P1–P3 together before releasing T1 and G1.
-- **REQ-06 — Failure:** IF a required check fails or an exception is unapproved, THEN the integration owner shall keep both starts blocked.
+- **REQ-05 — Integrated gate:** The integration owner shall isolate the named test consumers and verify P1–P3 together before releasing T1, G1 and L1.
+- **REQ-06 — Failure:** IF a required check fails or an exception is unapproved, THEN the integration owner shall keep all three starts blocked.
 
 ## Story Coverage Matrix
 
@@ -54,7 +54,7 @@ No target OKRs are specified.
 ## Done when
 
 - P1 and P2 checks pass; the P3 receipt is accepted; P4 passes the isolation matrix, guards and desktop gate on a recorded integrated revision.
-- The program owner records the date, revision and evidence before clearing the P4 blockers on T1 and G1.
+- The program owner records the date, revision and evidence before clearing the P4 blockers in both the entry and story for each of T1, G1 and L1.
 
 ## Boundaries
 
@@ -71,3 +71,4 @@ No target OKRs are specified.
 
 - Decision (2026-12-28): P1 → P2 → P3 → P4 uses the P2 and P3 story receipts across initiative boundaries; the Interaction initiative need not close.
 - Decision (2026-12-28): P1 may hand its documented existing violations to P2 for correction, or be staged with P2 where broad exports prevent a clean initial scan. Passing checker fixtures and a recorded correction inventory permit P2 to proceed; only the full P4 pass releases T1 and G1.
+- Decision (2026-12-29): The P4 proof also gates L1, as already specified in the migration plan. Verify and clear each affected entry and story together; a ready board row alone does not establish that both copies agree.
