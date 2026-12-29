@@ -1,5 +1,6 @@
 ---
 type: epic
+status: done
 title: "G1 — Switch desktop state to session"
 parent: "initiative-gui"
 covers: ["CAP-1"]
@@ -65,3 +66,4 @@ No target OKRs are specified.
 
 - Decision (2026-12-27): G1 requires the tested I2 façade and switches all run-state ownership together.
 - Decision (2026-12-29): G1 requires both the P4 integrated proof and the 13.4 test-documentation split before start.
+- Decision (2026-12-29): The owner accepted the automated evidence and waived the separate human native inspection of the switched build. G1 is closed with the unverified observations and evidence limits recorded in its retrospective and story result; the waiver is not a passing observation.
