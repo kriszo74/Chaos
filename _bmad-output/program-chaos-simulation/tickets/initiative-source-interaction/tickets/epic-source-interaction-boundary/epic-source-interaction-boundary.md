@@ -64,5 +64,6 @@ No target OKRs are specified.
 
 ## Notes
 
-- Unknown: The program owner must record P4 integrated shared-prerequisite proof before L1 starts.
+- Unknown: The program owner must record P4 integrated shared-prerequisite proof and the 13.4 test-documentation split before L1 starts.
 - Decision (2026-12-28): Integration reserves root registration; the Source Interaction owner supplies the independent target and test.
+- Decision (2026-12-29): L1 requires both the P4 integrated proof and the 13.4 test-documentation split before start.

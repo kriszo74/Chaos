@@ -11,7 +11,7 @@ after: []
 status: in-progress
 risk: medium
 model: "GPT-6.1 Terra (openai/gpt-6.1-terra); GPT-6.3 Astra (openai/gpt-6.3-astra)"
-updated: "2026-12-27"
+updated: "2026-12-29"
 ---
 
 # Chaos Simulation
@@ -53,7 +53,7 @@ The author assesses progress qualitatively. The following indicators can overlap
 | CAP-13 | S2: pure source and shell roles with a compatible color adapter | epic-s2-roles | - |
 | CAP-14 | S3: one startup decoder with independent fallbacks | epic-s3-startup | - |
 | CAP-15 | S4: Qt-free state machine, schedule and owned snapshots | epic-s4-simulation | - |
-| CAP-16 | Shared verification: guards, isolated Simulation values and integrated prerequisite proof | epic-shared-migration-verification | - |
+| CAP-16 | Shared verification: guards, isolated Simulation values, integrated prerequisite proof and owner-split test documentation | epic-shared-migration-verification | - |
 | CAP-17 | Simulation parameter definitions for the Tools catalogue | epic-parameter-definitions | - |
 | CAP-18 | Disabled-interaction reference parity | epic-disabled-interaction-parity | - |
 
@@ -75,7 +75,7 @@ The author assesses progress qualitatively. The following indicators can overlap
 - The fixed 10-color palette in five reciprocal pairs (default Turquoise `#40E0D0` ↔ Coral `#FF5263`) is selectable in the source-preview popup, colors the jelenpont by its current emission phase and the rendered impulse spheres by category and shared-boundary rule, uses the chosen color at 65% opacity for preview circles, applies immediately in every state without changing simulation state, is session-only and stays independent of resolution and every `src/config.toml` key.
 - Every ticket in the tree names its source, and the author's git history shows what changed and why.
 - S4 provides a tested Qt-free API and owned snapshots while the existing Qt clock remains the live owner until GUI G1; the S0–S4 migration gates pass.
-- The shared P1–P4 prerequisites pass before T1 and G1 start; D1 definitions pass before T3 starts; L2 no-interaction parity passes before the joint migration proof.
+- The shared P1–P4 prerequisites and the 13.4 test-documentation split pass before T1, G1 and L1 start; D1 definitions pass after the full shared-verification epic and before T3 starts; L2 no-interaction parity passes before the joint migration proof.
 
 ## Boundaries
 
@@ -136,6 +136,7 @@ The author assesses progress qualitatively. The following indicators can overlap
 - Decision (2026-12-27): the author explicitly requests S0–S4 as separate epics, overriding the normal prohibition on phase epics; their ordered expand–contract gates retain one active writer and a working desktop.
 - Model assignment: Astra 6.3 for architecture and decisive review; Terra 6.1 for medium-risk implementation and review; DeepSeek V4.1 Flash for bounded bulk implementation and tests. Sol is excluded, including fallback.
 - Decision (2026-12-28): The author approved the five-module replan. P1, P2 and P4 belong to the shared verification epic; P3 is owned by Interaction. P4 waits for the P3 receipt, not closure of the Interaction initiative. D1 gates only T3; L2 gates joint acceptance, not T1 or G1.
+- Decision (2026-12-29): Add 13.4 after P4 as a documentation-only split of `TESTING.md` into an Integration-owned central index and five module-owned guides under `tests/<module>/TESTING.md`. T1, G1 and L1 require both P4 and 13.4; D1 waits for the full shared-verification epic including 13.4; L2 keeps its epic and L1-evidence gates. Only Integration approves 13.4; module owners inherit their guides after merge.
 
 ### Time-loop research
 

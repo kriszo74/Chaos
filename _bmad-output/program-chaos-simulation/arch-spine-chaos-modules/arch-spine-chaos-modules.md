@@ -6,7 +6,7 @@ version: 2.0.0
 category: delivery
 status: final
 created: "2026-12-27"
-updated: "2026-12-28"
+updated: "2026-12-29"
 model: "GPT-6.3 Astra (openai/gpt-6.3-astra)"
 baseline: "3cd9473"
 inspected_revision: "9bd9fac"
@@ -252,7 +252,7 @@ Test-only exceptions name specific fixtures and consumers; they grant no product
 
 ### Parallel development and write protection
 
-Use one feature branch, worktree and private build directory per active stream. Each module owner writes its own `src/<module>/`, `tests/<module>/` and local CMake files. GUI owns the legacy desktop sources and Qt suite until moved. The integration owner serializes root CMake edits, boundary policy, shared verification scripts and common documentation. Assign shared fixture changes to their owner. Reserve `DISPLAY=:0` for one native check at a time across worktrees.
+Use one feature branch, worktree and private build directory per active stream. Each module owner writes its own `src/<module>/`, `tests/<module>/` and local CMake files. GUI owns the legacy desktop sources and Qt suite until moved. The integration owner serializes root CMake edits, boundary policy, shared verification scripts and common documentation. Test documentation follows the same ownership: `TESTING.md` is the Integration-owned central index and shared contract, while each module owns its `tests/<module>/TESTING.md` guide and does not override the central shared contract; integration guard details remain in `tests/architecture/inventory.md`. Assign shared fixture changes to their owner. Reserve `DISPLAY=:0` for one native check at a time across worktrees.
 
 | Control | Enforcement and limitation |
 |---|---|

@@ -64,3 +64,4 @@ No target OKRs are specified.
 ## Notes
 
 - Decision (2026-12-27): G1 requires the tested I2 façade and switches all run-state ownership together.
+- Decision (2026-12-29): G1 requires both the P4 integrated proof and the 13.4 test-documentation split before start.

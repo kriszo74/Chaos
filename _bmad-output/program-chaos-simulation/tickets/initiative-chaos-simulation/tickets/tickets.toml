@@ -101,7 +101,7 @@ after = [{ epic = 11, needs = "the startup decoder and prior pure rules" }]
 id = 13
 slug = "epic-shared-migration-verification"
 title = "Verify shared migration boundaries"
-description = "Integration and Simulation establish boundary guards, isolate shared values and prove the integrated prerequisites for parallel migration."
+description = "Integration and Simulation establish boundary guards, isolate shared values, prove the integrated prerequisites and split test documentation by owner for parallel migration."
 covers = ["CAP-16"]
 after = [{ epic = 12, needs = "the accepted simulation API and independent fixtures" }]
 
@@ -111,7 +111,7 @@ slug = "epic-parameter-definitions"
 title = "Publish simulation parameter definitions"
 description = "Simulation supplies tested parameter definitions for the Tools catalogue without a second validation policy."
 covers = ["CAP-17"]
-after = [{ epic = 13, needs = "the integrated shared prerequisite proof" }]
+after = [{ epic = 13, needs = "the accepted shared verification including the test-documentation split" }]
 
 [[epic]]
 id = 15

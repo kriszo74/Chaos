@@ -40,3 +40,17 @@ unknown = "The program owner must record accepted P3 facade isolation and its re
 hitl = false
 risk = "high"
 refine = true
+
+[[entry]]
+id = 4
+type = "story"
+title = "Split test documentation by owner"
+description = "Replace the monolithic TESTING.md with an Integration-owned central index and five module-owned test guides so parallel streams document their own suites without editing shared prose."
+verify = "Inspect the central index, five module guides, ownership map, content parity and allowed-path scope, including the preserved inbound anchors."
+covers = ["REQ-06", "REQ-07", "REQ-08", "REQ-09"]
+invariants = ["INV-1", "INV-2", "INV-3", "INV-4", "INV-5"]
+context = ["_bmad-output/program-chaos-simulation/arch-spine-chaos-modules/arch-spine-chaos-modules.md", "_bmad-output/program-chaos-simulation/migration-plan-chaos-modules/migration-plan-chaos-modules.md", "TESTING.md"]
+after = [3]
+hitl = false
+risk = "medium"
+refine = true
