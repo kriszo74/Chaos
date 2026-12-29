@@ -1,13 +1,12 @@
 // Created by GPT-6.1 Terra.
 #pragma once
 
+#include "chaos/interaction/values.h"
+
 #include <QWidget>
 
 class EmissionClock;
-namespace chaos::simulation {
-enum class RunPhase;
-}
-using RunPhase = chaos::simulation::RunPhase;
+using RunPhase = chaos::interaction::RunPhase;
 class QToolButton;
 
 class RunControls : public QWidget

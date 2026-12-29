@@ -1,0 +1,24 @@
+{
+  "ticket": "2.1",
+  "title": "Route input and paint through one view",
+  "base": "20d4562d0871191f161df0b6d92b9b5671b08a9c",
+  "owner": "GUI",
+  "approved_by": "GUI module owner (2026-12-29)",
+  "allowed_paths": [
+    "src/space-view.h",
+    "src/space-view.cpp",
+    "src/emission.h",
+    "src/emission.cpp",
+    "src/run-controls.h",
+    "src/gui/CMakeLists.txt",
+    "src/session-input-presentation-test.cpp",
+    "src/session-popup-test.cpp",
+    "src/space-view-test.cpp",
+    "tests/architecture/allowlist.json",
+    "tests/architecture/inventory.md",
+    "tests/architecture/scopes/2-1-route-input-and-paint-through-one-view.json",
+    "tests/gui/TESTING.md",
+    "_bmad-output/program-chaos-simulation/tickets/initiative-gui/tickets/epic-g2-presentation/tickets/story-route-input-and-paint-through-one-view-result.md"
+  ],
+  "notes": "G2 scope covers the session-backed SpaceView input/presentation switch, the legacy source-color adapter and RunControls facade phase alias, the new session input/presentation and popup topic test sources, retirement of the four G2 production bridge exceptions with their named test-only exceptions and inventory documentation, the trusted scope record and this story's result evidence. GUI file relocation, src/config.toml, ticket plan files and production Simulation/Interaction APIs remain unchanged."
+}

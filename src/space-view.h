@@ -68,6 +68,9 @@ public:
     void closeResolutionPopup();
     void attachSession(SessionDriver *driver);
     void publishSessionView(const chaos::interaction::FrameView &view);
+    void presentSessionView(const chaos::interaction::FrameView &view,
+                            const chaos::interaction::SessionEffects &effects);
+    void applySessionEffects(const chaos::interaction::SessionEffects &effects);
 
 signals:
     void framePainted();
@@ -89,6 +92,11 @@ private:
         QImage image;
     };
 
+    void applySessionViewState(const chaos::interaction::FrameView &view);
+    void openSourcePopup();
+    QQuaternion currentOrientation() const;
+    double currentLog2Zoom() const;
+    chaos::interaction::HitTarget hitTargetAt(const QPointF &position) const;
     QPointF projectedPoint(const SpaceFrame &scene, const QVector3D &world) const;
     QPointF sourcePosition() const;
     bool sourceContains(const QPointF &position) const;
@@ -119,11 +127,13 @@ private:
     SourcePopup *popup_;
     ResolutionPopup *resolutionPopup_;
     QWidget *lastInteractedPopup_ = nullptr;
+    std::optional<QPoint> pendingResolutionAnchor_;
     double log2Zoom_ = 0.0;
     qint64 simulationFrame_ = 0;
     SessionDriver *sessionDriver_ = nullptr;
     std::optional<chaos::interaction::FrameView> sessionView_;
     QQuaternion shadingOrientation_;
+    double shadingLog2Zoom_ = 0.0;
     double shadingAv_ = 0.0;
     QColor shadingColor_;
     QColor shadingComplementaryColor_;

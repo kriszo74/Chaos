@@ -86,13 +86,13 @@ permissions and does not switch the live desktop writer.
 | `gui-simulation-bridge-include-emission-h` | `src/emission.h` includes relocated Simulation geometry, schedule and value headers (`src/simulation/include/chaos/simulation/{geometry,schedule}.h`, `src/simulation/values/include/chaos/simulation/values/{snapshot,startup}.h`). | GUI | G3 retires the legacy emission adapter after G1/G2; expires 2027-06-30. |
 | `gui-simulation-bridge-ref-emission-h` | `src/emission.h` aliases/uses Simulation frame, schedule and value symbols. | GUI | G3 retires the legacy emission aliases; expires 2027-06-30. |
 | `gui-simulation-bridge-include-emission-cpp` | `src/emission.cpp` includes relocated `chaos/simulation/roles.h` and `chaos/simulation/startup.h`. | GUI | G3 retires the legacy emission role adapter; expires 2027-06-30. |
-| `gui-simulation-bridge-ref-emission-cpp` | `src/emission.cpp` calls Simulation geometry, roles and startup helpers. | GUI | G3 retires the legacy emission helpers after G1/G2; expires 2027-06-30. |
+| `gui-simulation-bridge-ref-emission-cpp` | `src/emission.cpp` calls Simulation geometry, roles, source-role and startup helpers (including the G2 legacy source-color wrapper). | GUI | G3 retires the legacy emission helpers after G1/G2; expires 2027-06-30. |
 | `gui-simulation-bridge-include-main` | Removed by the G1 candidate: `src/main.cpp` no longer includes Simulation startup operations. | GUI / Integration | The app and probe open the session through the GUI adapter; candidate guard verification is recorded in the G1 result. |
 | `gui-simulation-bridge-ref-main` | Removed by the G1 candidate: `src/main.cpp` no longer calls `chaos::simulation::parseStartup`. | GUI / Integration | The app and probe open the session through the GUI adapter; candidate guard verification is recorded in the G1 result. |
-| `gui-simulation-bridge-include-space-view` | `src/space-view.cpp` includes relocated `chaos/simulation/roles.h`. | GUI | G2 routes source roles through the Interaction `FrameView`; expires 2027-06-30. |
-| `gui-simulation-bridge-ref-space-view` | `src/space-view.cpp` calls Simulation source role helpers. | GUI | G2 routes source roles through the Interaction `FrameView`; expires 2027-06-30. |
-| `gui-simulation-bridge-ref-run-controls` | `src/run-controls.h` names `chaos::simulation::RunPhase`. | GUI | G1/G2 replace the declaration with the Interaction facade value; expires 2027-06-30. |
-| `gui-simulation-bridge-forward-run-controls` | `src/run-controls.h` forward-declares `RunPhase` in `namespace chaos::simulation`. | GUI | G1/G2 replace the forward declaration with the Interaction facade value; expires 2027-06-30. |
+| `gui-simulation-bridge-include-space-view` | Removed by the G2 candidate: `src/space-view.cpp` no longer includes `chaos/simulation/roles.h`; source roles come from the Interaction `FrameView`, with the legacy color adapter kept in `src/emission.cpp`. | GUI | G2 routed source roles through the Interaction `FrameView`; candidate verification is recorded in the G2 result. |
+| `gui-simulation-bridge-ref-space-view` | Removed by the G2 candidate: `src/space-view.cpp` no longer names Simulation frame, source-role or source-role helper symbols. | GUI | G2 routed source roles through the Interaction `FrameView`; candidate verification is recorded in the G2 result. |
+| `gui-simulation-bridge-ref-run-controls` | Removed by the G2 candidate: `src/run-controls.h` uses the Interaction facade `RunPhase` alias. | GUI | G1/G2 replaced the Simulation declaration with the Interaction facade value; candidate verification is recorded in the G2 result. |
+| `gui-simulation-bridge-forward-run-controls` | Removed by the G2 candidate: `src/run-controls.h` no longer forward-declares a Simulation `RunPhase`. | GUI | G1/G2 replaced the forward declaration with the Interaction facade value; candidate verification is recorded in the G2 result. |
 
 P2 completed `simulation-broad-src-export`: `chaos-simulation` now exports only
 `src/simulation/include` and `src/simulation/values/include`; implementation
@@ -139,7 +139,9 @@ closure guard and negative policy readers keep that boundary enforced.
 | --- | --- | --- | --- |
 | `test-space-view-simulation-access` | `src/space-view-test.cpp` legacy Simulation imports/references including `geometryDesktopHelperForwardsCore`, `roleAdapterColorMapping`, `startupDecoderLegacyParity`. | GUI test owner | G3 and final test optimization isolate those cases in explicit test support while preserving assertions; expires 2027-06-30. |
 | `test-space-view-interaction-camera-parity` | `src/space-view-test.cpp` includes the relocated internal `src/interaction/internal/{camera,input}.h` headers and references the hidden `Camera`, `InputEngine` and plain interaction input values for `cameraEngineParity` and live input parity. | GUI and Interaction test owners | G2 switches SpaceView to Interaction input/camera and optimization isolates `cameraEngineParity`; expires 2027-06-30. |
-| `test-space-view-interaction-link` | `space-view-test` directly links `chaos-interaction`. | GUI and Interaction test owners | G2 desktop wiring moves to Interaction; review at G3/optimization; expires 2027-06-30. |
+| `test-space-view-interaction-link` | `space-view-test` directly links `chaos-interaction`. | GUI and Interaction test owners | G2 desktop wiring moved to Interaction; review at G3/optimization; expires 2027-06-30. |
+| `test-session-input-presentation-interaction` | `src/session-input-presentation-test.cpp` includes the public Interaction session facade and names the public session/input/value types for seeded session-backed routing, camera, command and coherent presentation checks. | GUI and Interaction test owners | G3 and final test optimization review the session presentation fixture's public facade use; expires 2027-06-30. |
+| `test-session-popup-interaction` | `src/session-popup-test.cpp` includes the public Interaction session facade and names the public session/value types for session-backed popup focus, effects and coexistence checks. | GUI and Interaction test owners | G3 and final test optimization review the session popup fixture's public facade use; expires 2027-06-30. |
 | `test-input-simulation-link` | `input-test` directly links `chaos-simulation` for phase isolation checks. | Interaction test owner | G3 review and final test optimization replace direct use where possible; expires 2027-06-30. |
 | `test-input-simulation-access` | `tests/interaction/input-test.cpp` includes the relocated `chaos/simulation/simulation.h` operation header/shared fixture and references Simulation types/operations for phase isolation; its GUI-visible values use Interaction aliases. | Interaction test owner | G3 review and final test optimization; expires 2027-06-30. |
 | `test-session-simulation-fixtures` | `tests/interaction/session-test.cpp` includes the shared Simulation fixture header and names the `chaos::simulation::fixtures` namespace for replay assertions; GUI-visible values use Interaction aliases. | Interaction test owner | G3/final optimization review; expires 2027-06-30. |
@@ -147,6 +149,22 @@ closure guard and negative policy readers keep that boundary enforced.
 The shared `tests/simulation/fixtures.h` remains test-only, outside production
 include paths, and is owned by the Simulation test owner; changes to it are
 assigned to that owner.
+
+### G2 presentation switch
+
+The G2 candidate at baseline `20d4562d0871191f161df0b6d92b9b5671b08a9c` routes
+session-backed `SpaceView` pointer and wheel input, popups and run commands
+through `SessionDriver`, presents one `FrameView` for projection, hit testing,
+preview and paint, and leaves the legacy synthetic branch only for unattached
+fixtures. The four retired bridge exceptions above are removed from
+`allowlist.json`; the legacy color adapter remains in `src/emission.cpp` until
+G3. New topic selectors live in `src/session-input-presentation-test.cpp` and
+`src/session-popup-test.cpp` (`sessionInputRoutingTest`, `sessionCameraPhasesTest`,
+`sessionCommandPathTest`, `sessionCoherentPresentationTest`,
+`sessionPopupAccessibilityFocusTest`, `sessionPopupEffectsCoexistenceTest`) and
+are documented in `tests/gui/TESTING.md`. Trusted scope:
+`tests/architecture/scopes/2-1-route-input-and-paint-through-one-view.json`.
+Final candidate receipts are recorded in the story result.
 
 ## Verification record
 
