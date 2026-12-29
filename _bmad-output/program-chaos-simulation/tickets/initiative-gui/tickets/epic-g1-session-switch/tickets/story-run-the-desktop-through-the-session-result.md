@@ -20,7 +20,7 @@ model: "GPT-6.1 Terra (openai/gpt-6.1-terra)"
 - Owner waiver for the **pre-switch rehearsal only**: the user authorized proceeding with actual screen-reader announcements unverified. This is a waiver, not a passing observation; it does not waive the final story's human sign-off or other native checks.
 - Remaining native alignment/accessibility observations are unverified.
 
-## Implementation preparation
+## Implementation preparation (historical)
 
 - The existing live writer is `EmissionClock` in `src/emission.cpp`; `SpaceView` also stores phase, frame, AV, resolution and startup flags. `src/main.cpp` opens the same legacy path for both desktop and probe.
 - Switch startup, lifecycle, AV and resolution together. Publish `Session::view()` before notifying controls; translate keyed timer and paint effects at the Qt edge with one single-shot timer. Preserve the existing Qt camera and popup handling until G2.
@@ -38,7 +38,7 @@ model: "GPT-6.1 Terra (openai/gpt-6.1-terra)"
 - `sessionDriverHeldEndpointTest` exercised Drop and Slowdown through frame 600, same-frame AV/N edits and Stop. It passed at both DPRs. The user-facing central `TESTING.md` remains unchanged; the GUI-owned guide lists the added selectors.
 - A fresh Qt-free build in `/tmp/opencode/chaos-g1-core` passed 10/10. Native xcb selectors passed 10/10 before the subsequent callback changes. The root `TESTING.md` and `src/config.toml` matched the baseline.
 
-## Independent review and fixes in progress
+## Independent review and fixes
 
 - The independent medium review identified loss of an uncommitted AV draft during frame publication. `sessionDesktopDraftInputTest` reproduced the defect in the session-backed desktop; synchronization now occurs only when AV changes and the test passes in Drop and Slowdown.
 - The review identified missing stale wake and timer-count evidence. The adapter now binds each armed timeout to its wake token; `sessionDriverStaleWakeTokenTest` injects the old token in both modes and checks the actual single Qt timer. `sessionDriverStalePaintTokenTest` checks a retained old paint token. A mutation that replaced the old paint token with the current one caused the latter test to fail (frame 1 instead of 0); the corrected implementation passed.
@@ -46,4 +46,32 @@ model: "GPT-6.1 Terra (openai/gpt-6.1-terra)"
 - The three focused review-fix selectors passed at both DPRs and the live architecture guard passed after the fixes.
 - After the callback fixes, the six prescribed native selectors plus draft-input, stale wake, stale paint and session-backed Held checks passed on `DISPLAY=:0` / xcb: 12 passed including setup and cleanup, 0 failed or skipped.
 - A fresh independent medium reviewer rechecked the three findings and the updated adapter. The reviewer found no verified remaining defect; the injected partial-read test remains explicitly limited to the probe startup handoff, not an actual OS read failure.
-- This remains incomplete: isolated fixture audit, final full desktop and Qt-free gates, clean-candidate integration and final human sign-off remain outstanding. Do not mark the story done.
+- A human check of the switched build remains outstanding. Do not mark the story done.
+
+## Verification & AC Proof
+
+Candidate revision: `4b2320b00946af03a4e1aa0310204f42d689d1f3`. The initial serial desktop run was terminated at 600 seconds while DPR 2 was running; the ten Qt-free suites and default-DPR desktop suite had passed. A standalone DPR 2 rerun passed, then a complete serial rerun without a process timeout passed 12/12 in 594.92 seconds.
+
+| ID | Implementation / check | Observed result |
+| --- | --- | --- |
+| REQ-01 | `src/main.cpp`, `EmissionClock::open`, `Session::open`; `startupDecoderProbeWiring` | Passed at both DPRs, including partial bytes with an injected read-error flag. An actual OS partial-read error was not induced. |
+| REQ-02 | `src/emission.cpp`, `src/space-view.cpp`; `sessionDesktopLifecycleTest` | Start, pause, Stop, AV and N edits passed in both timing modes. |
+| REQ-03 | `src/gui/session-driver.cpp`; stale wake, stale paint, reentrant cancellation and Held selectors | Passed at both DPRs; one actual Qt timer was checked. |
+| REQ-04 | `SpaceView::publishSessionView`, `frame` and `paintEvent` | Session-backed phase, frame, source position and Held painting passed focused Qt tests. |
+| REQ-05 | Full desktop CTest; fresh Qt-free build; native selectors; integration | Desktop 12/12, fresh Qt-free 10/10, native automated selectors 12/12 including setup/cleanup, integration passed. Human inspection of the switched build remains **NOT VERIFIED**. |
+| REQ-06 | Inspection of `EmissionClock::open`, `attachSession` and `publishSessionView` callers; `sessionDesktopLifecycleTest` | Production creates the session-backed clock in `src/main.cpp`; the three test callers create fresh session-backed clocks. Synthetic phase/frame writes against a session-backed view are rejected; legacy synthetic tests use separate views and legacy fixture clocks. |
+| REQ-07 | Isolated predecessor checkout and fresh desktop build | 12/12 predecessor tests and native selectors passed; see rehearsal above for human observations and the explicit screen-reader waiver. |
+| INV-1 | Existing projection/render checks and desktop CTest | Automated desktop suites passed; no new human observation of the switched build. |
+| INV-2 | App/probe use one session; test-backed session view and Qt adapter | Session-backed lifecycle and integration passed; legacy clock remains for separate test fixtures. |
+| INV-3 | Existing gesture and desktop CTest checks | Automated suites passed; final switched-build human observation remains pending. |
+
+Other evidence:
+
+- Fresh Qt-free gate: `/tmp/opencode/chaos-g1-final-core`, `CHAOS_BUILD_GUI=OFF`, `BUILD_TESTING=ON`, Qt discovery disabled; 10/10 suites passed.
+- `tests/architecture/run-integration-check.sh tests/architecture/scopes/1-1-run-the-desktop-through-the-session.json`: passed on the clean candidate. Architecture fixtures 125/125 and scope passed; isolated Simulation, Interaction and GUI rows passed. Planned Tools and Source Interaction rows were skipped as not yet implemented.
+- `git diff --exit-code 95d73b12e023aafe3520e03ee21d4753401d03c7 -- src/config.toml TESTING.md` passed before the candidate commit.
+
+## Review
+
+- Independent medium review: three confirmed findings (draft AV input, stale wake/timer evidence, partial-read probe evidence) were addressed and rechecked by the reviewer. No verified unresolved findings remained in the re-review. The reviewer did not run the final gates independently.
+- **Pending:** human native inspection or explicit owner waiver for the switched build. The predecessor-only screen-reader waiver does not cover this final gate.
