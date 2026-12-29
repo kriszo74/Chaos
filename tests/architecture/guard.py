@@ -137,7 +137,7 @@ def _exception_rule_tokens(ex: Dict[str, Any]) -> Set[str]:
     return {part.strip() for part in str(ex.get("rule", "")).split("/") if part.strip()}
 
 
-def _required_exception_fields(ex: Dict[str, Any]) -> List[str]:
+def _required_exception_fields(ex: Dict[str, Any], allowlist: Dict[str, Any]) -> List[str]:
     required_strings = ["id", "kind", "owner", "approved_by", "expires_on", "removal_trigger", "rule"]
     bad = [key for key in required_strings if not isinstance(ex.get(key), str) or not ex[key].strip()]
     match = ex.get("match")
@@ -145,19 +145,29 @@ def _required_exception_fields(ex: Dict[str, Any]) -> List[str]:
         bad.append("match")
         return bad
     match_rules: Set[str] = set()
+    match_sources: List[str] = []
+    match_targets: List[str] = []
+    match_valid = True
     for key, expected in match.items():
         if not isinstance(key, str) or key.strip() not in EXCEPTION_MATCH_KEYS:
             bad.append("match")
+            match_valid = False
             break
         values = expected if isinstance(expected, list) else [expected]
         if not values or not all(isinstance(value, str) and value.strip() for value in values):
             bad.append("match")
+            match_valid = False
             break
         if any("*" in value or "?" in value for value in values):
             bad.append("match")
+            match_valid = False
             break
         if key == "rule":
             match_rules.update(str(value) for value in values)
+        elif key == "source":
+            match_sources.extend(str(value) for value in values)
+        elif key == "target":
+            match_targets.extend(str(value) for value in values)
     if "rule" not in match or not match_rules:
         bad.append("match")
     else:
@@ -166,9 +176,16 @@ def _required_exception_fields(ex: Dict[str, Any]) -> List[str]:
             bad.append("match")
     if ex.get("kind") not in ("temporary-production-exception", "test-only-exception"):
         bad.append("kind")
-    if ex.get("kind") == "test-only-exception":
-        if not any(k in match for k in ("destination", "symbol", "target", "path")):
-            bad.append("match")
+    if ex.get("kind") == "test-only-exception" and match_valid:
+        if not match_sources and not match_targets:
+            bad.append("named source/target")
+        production_targets, test_targets = _declared_target_kinds(allowlist)
+        for source in match_sources:
+            if not is_test_source_path(source, allowlist):
+                bad.append(f"non-test source {source}")
+        for target in match_targets:
+            if target not in test_targets or target in production_targets:
+                bad.append(f"non-test target {target}")
     return bad
 
 
@@ -307,6 +324,63 @@ def _exception_rules(ex: Dict[str, Any]) -> Set[str]:
     return {str(rules)}
 
 
+def is_test_source_path(source: str, allowlist: Dict[str, Any]) -> bool:
+    """Return whether a repository-relative source path is a test source."""
+    raw = str(source or "").replace("\\", "/")
+    if raw.startswith("/") or (len(raw) >= 2 and raw[1] == ":"):
+        return False
+    source = norm_rel(raw)
+    if source == ".." or source.startswith("../"):
+        return False
+    if source.startswith("tests/"):
+        return True
+    for mod in allowlist.get("modules", {}).values():
+        if not isinstance(mod, dict):
+            continue
+        patterns = mod.get("test_source_paths", [])
+        if isinstance(patterns, list) and path_matches_any(source, patterns):
+            return True
+    return False
+
+
+def _declared_target_kinds(allowlist: Dict[str, Any]) -> Tuple[Set[str], Set[str]]:
+    production: Set[str] = set()
+    test: Set[str] = set()
+    for mod in allowlist.get("modules", {}).values():
+        if not isinstance(mod, dict):
+            continue
+        production.update(str(t) for t in mod.get("production_targets", []) if isinstance(t, str))
+        test.update(str(t) for t in mod.get("test_targets", []) if isinstance(t, str))
+    return production, test
+
+
+def is_test_consumer_violation(v: Dict[str, Any], allowlist: Dict[str, Any]) -> bool:
+    """Classify a violation's consumer as test or production.
+
+    A violation targets a test consumer when its target is a declared test
+    target, or when the target is not a declared production target and its
+    source is a test source. Unknown targets with production sources stay
+    production so test-only exceptions never suppress them.
+    """
+    target = str(v.get("target") or "")
+    production_targets, test_targets = _declared_target_kinds(allowlist)
+    if target in test_targets:
+        return True
+    if target in production_targets:
+        return False
+    return is_test_source_path(str(v.get("source") or ""), allowlist)
+
+
+def exception_kind_allows(ex: Dict[str, Any], v: Dict[str, Any], allowlist: Dict[str, Any]) -> bool:
+    kind = ex.get("kind")
+    is_test = is_test_consumer_violation(v, allowlist)
+    if kind == "test-only-exception":
+        return is_test
+    if kind == "temporary-production-exception":
+        return not is_test
+    return False
+
+
 def apply_exceptions(
     violations: List[Dict[str, Any]],
     allowlist: Dict[str, Any],
@@ -326,7 +400,7 @@ def apply_exceptions(
         if not isinstance(ex, dict):
             out.append(violation("unapproved-exception", target=f"exception[{index}]", source=allowlist_rel, destination="exceptions", detail="exception entry is not an object"))
             continue
-        missing = _required_exception_fields(ex)
+        missing = _required_exception_fields(ex, allowlist)
         ex_id = str(ex.get("id", f"exception[{index}]"))
         if ex_id in seen_ids:
             missing.append("unique id")
@@ -371,7 +445,7 @@ def apply_exceptions(
     for v in violations:
         matched = None
         for ex in domain_valid:
-            if exception_matches(ex, v):
+            if exception_matches(ex, v, allowlist):
                 matched = ex
                 used.add(str(ex["id"]))
                 break
@@ -392,7 +466,9 @@ def apply_exceptions(
     return out
 
 
-def exception_matches(ex: Dict[str, Any], v: Dict[str, Any]) -> bool:
+def exception_matches(ex: Dict[str, Any], v: Dict[str, Any], allowlist: Dict[str, Any]) -> bool:
+    if not exception_kind_allows(ex, v, allowlist):
+        return False
     match = ex.get("match", {})
     if not isinstance(match, dict) or not match:
         return False
@@ -1734,7 +1810,7 @@ class HeaderIndex:
             return
         self._read_failure_keys.add(key)
         mod = self.file_owner.get(rel_path) or self.file_owner.get(source_rel)
-        target_name = self.consumer_target(source_rel) or (module_primary_target(self.allowlist, mod) if mod else "")
+        target_name = self.violation_target(source_rel)
         self._violations.append(violation(
             "source-read-failure",
             target=target_name,
@@ -1770,15 +1846,38 @@ class HeaderIndex:
         return matches
 
     def consumer_target(self, rel_path: str) -> Optional[str]:
+        test_targets: List[Target] = []
+        production_targets: List[Target] = []
         for target in self.targets_for_file(rel_path):
             if posix_rel(target.cmake_file, self.root).startswith("tests/") or target.name in self.test_map:
-                return target.name
-        for target in self.targets_for_file(rel_path):
-            return target.name
+                test_targets.append(target)
+            else:
+                production_targets.append(target)
+        # A source shared by a production target and a test target (for example
+        # the application and probe entry point) stays a production consumer;
+        # a test-only source uses its test target when it has one, and an
+        # untargeted test source has no production consumer to fall back to.
+        if production_targets:
+            return production_targets[0].name
+        if test_targets:
+            return test_targets[0].name
+        if self.file_test.get(rel_path, False):
+            return None
         mod = self.file_owner.get(rel_path)
         if mod:
             return module_primary_target(self.allowlist, mod)
         return None
+
+    def violation_target(self, rel_path: str) -> str:
+        target_name = self.consumer_target(rel_path)
+        if target_name:
+            return target_name
+        if self.file_test.get(rel_path, False):
+            return rel_path
+        mod = self.file_owner.get(rel_path)
+        if mod:
+            return module_primary_target(self.allowlist, mod)
+        return rel_path
 
     def exported_include_roots(self, target: Target, include_private: bool = False) -> List[str]:
         roots: List[str] = []
@@ -1892,7 +1991,7 @@ class HeaderIndex:
             if not mod:
                 continue
             is_test = self.file_test.get(rel_path, False)
-            target_name = self.consumer_target(rel_path) or module_primary_target(allowlist, mod)
+            target_name = self.violation_target(rel_path)
             target_obj = self.model.targets.get(target_name)
             module = allowlist["modules"].get(mod, {})
             path_obj = self.abs_path(rel_path)
@@ -2233,7 +2332,7 @@ class HeaderIndex:
             mod = self.file_owner.get(public_rel)
             if not mod:
                 continue
-            target_name = self.consumer_target(public_rel) or module_primary_target(self.allowlist, mod)
+            target_name = self.violation_target(public_rel)
             closure, edges = self._closure(public_rel)
             for rel_file in sorted(closure):
                 if rel_file == public_rel:
@@ -2381,7 +2480,7 @@ class HeaderIndex:
                 for inc in inc_dirs:
                     cmd.extend(["-I", str((self.root / inc).resolve())])
                 cmd.append(str(src))
-                compile_target = self.consumer_target(public_rel) or module_primary_target(self.allowlist, mod)
+                compile_target = self.violation_target(public_rel)
                 if compiler_error:
                     vs.append(violation(
                         "public-header-compile-failure",

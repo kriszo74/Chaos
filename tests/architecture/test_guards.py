@@ -5,8 +5,10 @@
 from __future__ import annotations
 
 import argparse
+import itertools
 import json
 import os
+import posixpath
 import re
 import shlex
 import shutil
@@ -556,7 +558,7 @@ namespace fixtures { struct Data { int value = 0; }; }
 
 def mut_test_target_forbidden_link(root: Path) -> None:
     data = load_allowlist(root)
-    data["modules"]["gui"]["test_targets"] = ["chaos-test"]
+    data["modules"]["gui"]["test_targets"].append("chaos-test")
     save_allowlist(root, data)
     write(root / "src/gui/test.cpp", """#include "chaos/interaction/session.h"
 int main() { chaos::interaction::FrameView view; return view.frame == 0 ? 0 : 1; }
@@ -760,6 +762,206 @@ def mut_test_exception_without_operation(root: Path) -> None:
     save_allowlist(root, data)
 
 
+def mut_test_exception_operation_only(root: Path) -> None:
+    mut_forbidden_link(root)
+    data = load_allowlist(root)
+    data["exceptions"] = [{
+        "id": "operation-only-test-access",
+        "kind": "test-only-exception",
+        "owner": "GUI test owner",
+        "approved_by": "integration owner",
+        "expires_on": "2027-01-01",
+        "removal_trigger": "G3",
+        "rule": "forbidden-direct-link",
+        "match": {
+            "rule": "forbidden-direct-link",
+            "destination": "chaos-simulation",
+        },
+    }]
+    save_allowlist(root, data)
+
+
+def mut_test_exception_on_production_consumer(root: Path) -> None:
+    mut_forbidden_link(root)
+    data = load_allowlist(root)
+    data["exceptions"] = [{
+        "id": "test-only-on-production",
+        "kind": "test-only-exception",
+        "owner": "GUI test owner",
+        "approved_by": "integration owner",
+        "expires_on": "2027-01-01",
+        "removal_trigger": "G3",
+        "rule": "forbidden-direct-link",
+        "match": {
+            "rule": "forbidden-direct-link",
+            "target": "chaos",
+            "destination": "chaos-simulation",
+        },
+    }]
+    save_allowlist(root, data)
+
+
+def mut_test_exception_non_test_source(root: Path) -> None:
+    mut_forbidden_link(root)
+    data = load_allowlist(root)
+    data["exceptions"] = [{
+        "id": "non-test-source-test-access",
+        "kind": "test-only-exception",
+        "owner": "GUI test owner",
+        "approved_by": "integration owner",
+        "expires_on": "2027-01-01",
+        "removal_trigger": "G3",
+        "rule": "forbidden-direct-link",
+        "match": {
+            "rule": "forbidden-direct-link",
+            "source": "src/gui/main.cpp",
+            "destination": "chaos-simulation",
+        },
+    }]
+    save_allowlist(root, data)
+
+
+def mut_test_exception_undeclared_target(root: Path) -> None:
+    mut_forbidden_link(root)
+    data = load_allowlist(root)
+    data["exceptions"] = [{
+        "id": "undeclared-target-test-access",
+        "kind": "test-only-exception",
+        "owner": "GUI test owner",
+        "approved_by": "integration owner",
+        "expires_on": "2027-01-01",
+        "removal_trigger": "G3",
+        "rule": "forbidden-direct-link",
+        "match": {
+            "rule": "forbidden-direct-link",
+            "target": "ghost-test",
+            "destination": "chaos-simulation",
+        },
+    }]
+    save_allowlist(root, data)
+
+
+def mut_test_exception_traversal_source(root: Path) -> None:
+    mut_forbidden_link(root)
+    data = load_allowlist(root)
+    data["exceptions"] = [{
+        "id": "traversal-source-test-access",
+        "kind": "test-only-exception",
+        "owner": "GUI test owner",
+        "approved_by": "integration owner",
+        "expires_on": "2027-01-01",
+        "removal_trigger": "G3",
+        "rule": "forbidden-direct-link",
+        "match": {
+            "rule": "forbidden-direct-link",
+            "source": "tests/../src/gui/main.cpp",
+            "destination": "chaos-simulation",
+        },
+    }]
+    save_allowlist(root, data)
+
+
+def mut_shared_source_test_exception_rejected(root: Path) -> None:
+    data = load_allowlist(root)
+    data["modules"]["gui"]["test_source_paths"] = ["src/gui/test-source.cpp"]
+    data["modules"]["gui"]["test_targets"].append("gui-test")
+    data["exceptions"] = [{
+        "id": "shared-source-test-exception",
+        "kind": "test-only-exception",
+        "owner": "GUI test owner",
+        "approved_by": "integration owner",
+        "expires_on": "2027-01-01",
+        "removal_trigger": "G3",
+        "rule": "forbidden-direct-include",
+        "match": {
+            "rule": "forbidden-direct-include",
+            "source": "src/gui/test-source.cpp",
+            "destination": "src/simulation/include/chaos/simulation/values/frame.h",
+        },
+    }]
+    save_allowlist(root, data)
+    write(root / "src/gui/test-source.cpp", """#include "chaos/simulation/values/frame.h"
+int sharedSourceValue() { return 0; }
+""")
+    cmake = root / "src/gui/CMakeLists.txt"
+    cmake.write_text(cmake.read_text().replace(
+        "add_executable(chaos main.cpp)",
+        "add_executable(chaos main.cpp test-source.cpp)\nadd_executable(gui-test test-source.cpp)",
+    ))
+
+
+def mut_untargeted_test_source_exception(root: Path) -> None:
+    data = load_allowlist(root)
+    data["exceptions"] = [{
+        "id": "untargeted-test-source",
+        "kind": "test-only-exception",
+        "owner": "Interaction test owner",
+        "approved_by": "integration owner",
+        "expires_on": "2027-01-01",
+        "removal_trigger": "G3",
+        "rule": "forbidden-direct-include",
+        "match": {
+            "rule": "forbidden-direct-include",
+            "source": "tests/interaction/untargeted-test.cpp",
+            "destination": "src/simulation/include/chaos/simulation/values/frame.h",
+        },
+    }]
+    save_allowlist(root, data)
+    write(root / "tests/interaction/untargeted-test.cpp", """#include "chaos/simulation/values/frame.h"
+int untargetedTestSource() { return 0; }
+""")
+
+
+def mut_production_exception_on_test_consumer(root: Path) -> None:
+    data = load_allowlist(root)
+    data["modules"]["gui"]["test_targets"].append("chaos-test")
+    data["exceptions"] = [{
+        "id": "production-on-test",
+        "kind": "temporary-production-exception",
+        "owner": "GUI",
+        "approved_by": "integration owner",
+        "expires_on": "2027-01-01",
+        "removal_trigger": "G3",
+        "rule": "forbidden-direct-link",
+        "match": {
+            "rule": "forbidden-direct-link",
+            "target": "chaos-test",
+            "destination": "chaos-simulation",
+        },
+    }]
+    save_allowlist(root, data)
+    write(root / "src/gui/test.cpp", "int main() { return 0; }\n")
+    cmake = root / "src/gui/CMakeLists.txt"
+    cmake.write_text(cmake.read_text() + """add_executable(chaos-test test.cpp)
+target_link_libraries(chaos-test PRIVATE chaos-simulation)
+""")
+
+
+def mut_used_test_exception(root: Path) -> None:
+    data = load_allowlist(root)
+    data["modules"]["gui"]["test_targets"].append("chaos-test")
+    data["exceptions"] = [{
+        "id": "named-test-consumer",
+        "kind": "test-only-exception",
+        "owner": "GUI test owner",
+        "approved_by": "integration owner",
+        "expires_on": "2027-01-01",
+        "removal_trigger": "G3",
+        "rule": "forbidden-direct-link",
+        "match": {
+            "rule": "forbidden-direct-link",
+            "target": "chaos-test",
+            "destination": "chaos-simulation",
+        },
+    }]
+    save_allowlist(root, data)
+    write(root / "src/gui/test.cpp", "int main() { return 0; }\n")
+    cmake = root / "src/gui/CMakeLists.txt"
+    cmake.write_text(cmake.read_text() + """add_executable(chaos-test test.cpp)
+target_link_libraries(chaos-test PRIVATE chaos-simulation)
+""")
+
+
 def mut_missing_schema(root: Path) -> None:
     data = load_allowlist(root)
     data.pop("schema", None)
@@ -900,7 +1102,7 @@ def mut_duplicate_exception_id(root: Path) -> None:
 
 def mut_production_links_test_target(root: Path) -> None:
     data = load_allowlist(root)
-    data["modules"]["interaction"]["test_targets"] = ["interaction-test"]
+    data["modules"]["interaction"]["test_targets"].append("interaction-test")
     save_allowlist(root, data)
     write(root / "tests/interaction/test.cpp", "int main() { return 0; }\n")
     cmake = root / "src/interaction/CMakeLists.txt"
@@ -914,7 +1116,7 @@ def mut_production_links_test_target(root: Path) -> None:
 
 def mut_test_target_foreign_source(root: Path) -> None:
     data = load_allowlist(root)
-    data["modules"]["gui"]["test_targets"] = ["gui-test"]
+    data["modules"]["gui"]["test_targets"].append("gui-test")
     save_allowlist(root, data)
     cmake = root / "src/gui/CMakeLists.txt"
     cmake.write_text(cmake.read_text() + "add_executable(gui-test ../interaction/session.cpp)\n")
@@ -1258,6 +1460,144 @@ def test_scope_outside_repository_rejected() -> None:
         assert "invalid-scope" in output, output
 
 
+def independent_is_test_source(source: str, allowlist: Dict) -> bool:
+    """Spec oracle: normalized test path or a module test_source_paths glob."""
+    normalized = posixpath.normpath(str(source).replace("\\", "/"))
+    if normalized.startswith("tests/"):
+        return True
+    for mod in allowlist.get("modules", {}).values():
+        if not isinstance(mod, dict):
+            continue
+        patterns = mod.get("test_source_paths", [])
+        if not isinstance(patterns, list):
+            continue
+        for pattern in patterns:
+            escaped = re.escape(str(pattern).replace("\\", "/"))
+            spec = (
+                escaped.replace(r"\*\*/", "(?:.*/)?")
+                .replace(r"\*\*", ".*")
+                .replace(r"\*", "[^/]*")
+                .replace(r"\?", "[^/]")
+            )
+            if re.fullmatch(spec, normalized):
+                return True
+    return False
+
+
+def match_values(match: Dict, key: str) -> List[str]:
+    if key not in match:
+        return []
+    value = match[key]
+    return [str(item) for item in value] if isinstance(value, list) else [str(value)]
+
+
+def strip_cpp_code(text: str) -> str:
+    """Blank comments and string/char literals while keeping digit separators."""
+    out: List[str] = []
+    i = 0
+    n = len(text)
+    while i < n:
+        c = text[i]
+        nxt = text[i + 1] if i + 1 < n else ""
+        prev = text[i - 1] if i else ""
+        if c == "/" and nxt == "/":
+            end = text.find("\n", i)
+            end = n if end == -1 else end
+            out.append(" " * (end - i))
+            i = end
+            continue
+        if c == "/" and nxt == "*":
+            end = text.find("*/", i + 2)
+            end = n if end == -1 else end + 2
+            out.append("".join("\n" if ch == "\n" else " " for ch in text[i:end]))
+            i = end
+            continue
+        if c == '"':
+            out.append(" ")
+            i += 1
+            while i < n:
+                if text[i] == "\\" and i + 1 < n:
+                    out.append("  ")
+                    i += 2
+                    continue
+                if text[i] == '"':
+                    out.append(" ")
+                    i += 1
+                    break
+                out.append("\n" if text[i] == "\n" else " ")
+                i += 1
+            continue
+        if c == "'" and not (prev.isalnum() and nxt.isalnum()):
+            out.append(" ")
+            i += 1
+            while i < n:
+                if text[i] == "\\" and i + 1 < n:
+                    out.append("  ")
+                    i += 2
+                    continue
+                if text[i] == "'":
+                    out.append(" ")
+                    i += 1
+                    break
+                out.append("\n" if text[i] == "\n" else " ")
+                i += 1
+            continue
+        out.append(c)
+        i += 1
+    return "".join(out)
+
+
+def cpp_function_body(text: str, name: str) -> str:
+    match = re.search(rf"\b(?:void|int)\s+{re.escape(name)}\s*\([^)]*\)\s*\{{", text)
+    assert match, f"C++ function {name} is missing"
+    depth = 1
+    index = match.end()
+    start = index
+    while index < len(text) and depth:
+        char = text[index]
+        if char == "{":
+            depth += 1
+        elif char == "}":
+            depth -= 1
+        index += 1
+    assert depth == 0, f"C++ function {name} has an unbalanced body"
+    return text[start:index - 1]
+
+
+def test_exception_matches_requires_allowlist() -> None:
+    sys.path.insert(0, str(HERE))
+    import guard
+
+    ex = {
+        "id": "two-arg-call",
+        "kind": "test-only-exception",
+        "match": {"rule": "forbidden-direct-link"},
+    }
+    v = {"rule": "forbidden-direct-link", "target": "space-view", "source": "src/main.cpp"}
+    try:
+        guard.exception_matches(ex, v)
+    except TypeError:
+        return
+    raise AssertionError("exception_matches must require the allowlist argument")
+
+
+def test_undeclared_target_consumer_classification() -> None:
+    sys.path.insert(0, str(HERE))
+    import guard
+
+    allowlist = json.loads((HERE / "allowlist.json").read_text(encoding="utf-8"))
+    for target in ("undeclared-target", ""):
+        assert not guard.is_test_consumer_violation(
+            {"target": target, "source": "src/simulation/geometry.cpp"}, allowlist
+        ), "production source with an undeclared target must classify as production"
+        assert guard.is_test_consumer_violation(
+            {"target": target, "source": "tests/simulation/state-test.cpp"}, allowlist
+        ), "tests source with an undeclared target must classify as test"
+        assert guard.is_test_consumer_violation(
+            {"target": target, "source": "src/space-view-test.cpp"}, allowlist
+        ), "module test_source_paths source with an undeclared target must classify as test"
+
+
 def test_real_test_exceptions_are_specific() -> None:
     sys.path.insert(0, str(HERE))
     import guard
@@ -1272,11 +1612,136 @@ def test_real_test_exceptions_are_specific() -> None:
         "symbol": "chaos::simulation::UnrelatedType",
         "target": "input-test",
     }
-    assert not guard.exception_matches(exceptions["test-input-simulation-access"], event), (
+    assert not guard.exception_matches(exceptions["test-input-simulation-access"], event, allowlist), (
         "test-only exception still matches an unlisted operation in the same source"
     )
     known = dict(event, destination="chaos::simulation::Simulation", symbol="chaos::simulation::Simulation")
-    assert guard.exception_matches(exceptions["test-input-simulation-access"], known)
+    assert guard.exception_matches(exceptions["test-input-simulation-access"], known, allowlist)
+    production_event = dict(known, target="space-view")
+    assert not guard.is_test_consumer_violation(production_event, allowlist), (
+        "production target event was not classified as a production consumer"
+    )
+    assert not guard.exception_matches(exceptions["test-input-simulation-access"], production_event, allowlist), (
+        "test-only exception matched a production consumer"
+    )
+
+
+def test_live_test_only_consumers_and_selectors_are_isolated() -> None:
+    sys.path.insert(0, str(HERE))
+    import guard
+
+    allowlist = json.loads((HERE / "allowlist.json").read_text(encoding="utf-8"))
+    production_targets = set()
+    test_targets = set()
+    for mod in allowlist["modules"].values():
+        production_targets.update(mod.get("production_targets", []))
+        test_targets.update(mod.get("test_targets", []))
+    production_target = "space-view" if "space-view" in production_targets else sorted(production_targets)[0]
+    test_exceptions = [ex for ex in allowlist["exceptions"] if ex.get("kind") == "test-only-exception"]
+    assert test_exceptions, "live allowlist must retain named test-only exceptions"
+    for ex in test_exceptions:
+        match = ex["match"]
+        assert "target" in match or "source" in match, (
+            f"test-only exception {ex['id']} must name a target or source consumer"
+        )
+        for target in match_values(match, "target"):
+            assert target in test_targets and target not in production_targets, (
+                f"test-only exception {ex['id']} names non-test target {target}"
+            )
+        for source in match_values(match, "source"):
+            assert independent_is_test_source(source, allowlist), (
+                f"test-only exception {ex['id']} names non-test source {source}"
+            )
+        match_keys = list(match.keys())
+        value_lists = [
+            match[key] if isinstance(match[key], list) else [match[key]]
+            for key in match_keys
+        ]
+        for combination in itertools.product(*value_lists):
+            event = dict(zip(match_keys, combination))
+            assert guard.exception_matches(ex, event, allowlist), (
+                f"test-only exception {ex['id']} does not match its declared test consumer {event}"
+            )
+            if "target" not in match:
+                production_event = dict(event, target=production_target)
+                production_allowlist = allowlist
+            else:
+                production_event = dict(event)
+                production_allowlist = json.loads(json.dumps(allowlist))
+                matched_targets = set(match_values(event, "target"))
+                for mod in production_allowlist["modules"].values():
+                    if not isinstance(mod, dict):
+                        continue
+                    moved = [t for t in mod.get("test_targets", []) if t in matched_targets]
+                    if moved:
+                        mod["test_targets"] = [t for t in mod["test_targets"] if t not in matched_targets]
+                        mod.setdefault("production_targets", []).extend(
+                            t for t in moved if t not in mod.get("production_targets", [])
+                        )
+            assert not guard.exception_matches(ex, production_event, production_allowlist), (
+                f"test-only exception {ex['id']} matched production event {production_event}"
+            )
+
+    strip = strip_cpp_code
+    space_view_test = strip((HERE.parents[1] / "src/space-view-test.cpp").read_text(encoding="utf-8"))
+    for selector in (
+        "geometryDesktopHelperForwardsCore",
+        "roleAdapterColorMapping",
+        "startupDecoderLegacyParity",
+        "cameraEngineParity",
+    ):
+        body = cpp_function_body(space_view_test, selector)
+        assert re.search(r"\bQ(?:VERIFY|COMPARE)", body), (
+            f"named desktop test selector {selector} lacks assertion macros"
+        )
+    input_test = strip((HERE.parent / "interaction/input-test.cpp").read_text(encoding="utf-8"))
+    input_body = cpp_function_body(input_test, "checkPhaseIsolationWithS4Fixtures")
+    assert re.search(r"\bEXPECT\s*\(", input_body), (
+        "named input test check lacks assertions"
+    )
+    input_main = cpp_function_body(input_test, "main")
+    assert re.search(r"\bcheckPhaseIsolationWithS4Fixtures\s*\(\s*\)", input_main), (
+        "input-test main does not invoke checkPhaseIsolationWithS4Fixtures"
+    )
+    session_test = strip((HERE.parent / "interaction/session-test.cpp").read_text(encoding="utf-8"))
+    for selector in ("runReferenceTrace", "checkRetainedViewCopyIndependence"):
+        body = cpp_function_body(session_test, selector)
+        assert re.search(r"\bEXPECT\s*\(", body), (
+            f"named interaction test selector {selector} lacks assertions"
+        )
+    session_main = cpp_function_body(session_test, "main")
+    assert re.search(r"\brunReferenceTrace\s*\(\s*false\s*\)", session_main)
+    assert re.search(r"\brunReferenceTrace\s*\(\s*true\s*\)", session_main)
+    assert re.search(r"\bcheckRetainedViewCopyIndependence\s*\(\s*\)", session_main), (
+        "session-test main does not invoke the named session checks"
+    )
+    fixtures = strip((HERE.parent / "simulation/fixtures.h").read_text(encoding="utf-8"))
+    assert "namespace chaos::simulation::fixtures" in fixtures
+    marker_consumers = {
+        "referenceInitial": [
+            "tests/simulation/state-test.cpp",
+            "tests/interaction/input-test.cpp",
+            "tests/interaction/session-test.cpp",
+        ],
+        "referenceTrace": [
+            "tests/simulation/state-test.cpp",
+            "tests/simulation/schedule-test.cpp",
+            "tests/interaction/input-test.cpp",
+            "tests/interaction/session-test.cpp",
+        ],
+        "referenceShellSamples": ["tests/simulation/snapshot-test.cpp"],
+        "endpointCounts": [
+            "tests/simulation/snapshot-test.cpp",
+            "tests/interaction/session-test.cpp",
+        ],
+    }
+    for marker, consumers in marker_consumers.items():
+        assert marker in fixtures, f"shared test fixture marker {marker} is missing"
+        for rel_path in consumers:
+            source = strip((HERE.parents[1] / rel_path).read_text(encoding="utf-8"))
+            assert f"fixtures::{marker}" in source, (
+                f"shared fixture marker {marker} is not consumed by {rel_path}"
+            )
 
 
 def test_isolation_matrix_fixture() -> None:
@@ -1778,6 +2243,9 @@ def main() -> int:
     runner.case("positive: live repository graph and header guards pass", lambda: test_live_repo(repo))
     runner.expect_pass("positive: baseline fixture project passes")
     runner.expect_pass("positive: approved matching exception suppresses violation", mut_used_exception)
+    runner.expect_pass("positive: named test-only exception suppresses test consumer violation", mut_used_test_exception)
+    runner.expect_pass("positive: source-based test-only exception covers untargeted test source",
+                       mut_untargeted_test_source_exception)
     runner.expect_pass("positive: commented-out include is ignored", mut_commented_include)
     runner.expect_pass("positive: bracket CMake comment is ignored", mut_bracket_comment_ignored)
     runner.expect_pass("positive: raw string include is ignored", mut_raw_string_include_ignored)
@@ -1856,6 +2324,30 @@ def main() -> int:
                          [("unapproved-exception", "wildcard-match")])
     runner.expect_reject("exceptions: overbroad test exception rejected", mut_test_exception_without_operation,
                          [("unapproved-exception", "overbroad-test-access")])
+    runner.expect_reject("exceptions: operation-only test exception rejected",
+                         mut_test_exception_operation_only,
+                         [("unapproved-exception", "operation-only-test-access")])
+    runner.expect_reject("exceptions: production-target test exception rejected as unapproved",
+                         mut_test_exception_on_production_consumer,
+                         [("unapproved-exception", "test-only-on-production")])
+    runner.expect_reject("exceptions: non-test-source test exception rejected as unapproved",
+                         mut_test_exception_non_test_source,
+                         [("unapproved-exception", "non-test-source-test-access")])
+    runner.expect_reject("exceptions: undeclared-target test exception rejected as unapproved",
+                         mut_test_exception_undeclared_target,
+                         [("unapproved-exception", "undeclared-target-test-access")])
+    runner.expect_reject("exceptions: traversal test exception source rejected as unapproved",
+                         mut_test_exception_traversal_source,
+                         [("unapproved-exception", "traversal-source-test-access")])
+    runner.expect_reject("exceptions: shared-source production consumer rejects test exception and reports unused",
+                         mut_shared_source_test_exception_rejected,
+                         [("forbidden-direct-include",
+                           "src/simulation/include/chaos/simulation/values/frame.h"),
+                          ("unused-exception", "shared-source-test-exception")])
+    runner.expect_reject("exceptions: test-matching production exception rejected and unused",
+                         mut_production_exception_on_test_consumer,
+                         [("forbidden-direct-link", "chaos-simulation"),
+                          ("unused-exception", "production-on-test")])
     runner.expect_reject("exceptions: expired exception", mut_expired_exception, [("expired-exception", "expired-bridge")])
     runner.expect_reject("exceptions: unused exception", mut_unused_exception, [("unused-exception", "never-used")])
     runner.expect_reject("exceptions: mismatched exception does not suppress", mut_exception_mismatch,
@@ -1960,7 +2452,13 @@ def main() -> int:
     runner.case("scope: uncommitted scope record rejected", test_uncommitted_scope_record)
     runner.case("scope: base tampering rejected", test_scope_base_tampering_rejected)
     runner.case("scope: ticket tampering rejected", test_scope_ticket_tampering_rejected)
+    runner.case("exceptions: exception_matches requires the allowlist",
+                test_exception_matches_requires_allowlist)
+    runner.case("exceptions: undeclared-target consumer classification uses source testness",
+                test_undeclared_target_consumer_classification)
     runner.case("exceptions: real test-only exceptions match only listed operations", test_real_test_exceptions_are_specific)
+    runner.case("exceptions: live test-only consumers and selectors remain isolated",
+                test_live_test_only_consumers_and_selectors_are_isolated)
     runner.case("isolation matrix: clean row accepted and unexpected suite rejected", test_isolation_matrix_fixture)
     runner.case("isolation matrix: unknown row and planned activation fail", test_isolation_matrix_cli_fixtures)
     runner.case("verification scripts: stages run and failures propagate", test_verification_scripts_fixture)

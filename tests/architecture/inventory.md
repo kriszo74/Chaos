@@ -47,9 +47,14 @@ whose keys are limited to verification fields (`rule`, `target`, `source`,
 `destination`, `path`, `provider`, `symbol`, `module`). `kind` is
 `temporary-production-exception` or `test-only-exception`. Match values are
 exact strings or lists of exact strings: no wildcards are accepted. Every rule
-named by `rule` must appear in `match.rule`, and a `test-only-exception` must
-also narrow the operation with at least one of `destination`, `symbol`,
-`target` or `path`.
+named by `rule` must appear in `match.rule`. A `test-only-exception` must name
+a declared test target in `match.target` or a test source (`tests/**` or a
+module `test_source_paths` match) in `match.source`, and every named
+target/source must be test-only; paths are normalized before classification and
+absolute or escaping paths are rejected. At matching time
+`test-only-exception` entries apply only to test consumers and
+`temporary-production-exception` entries only to production consumers; a source
+shared by production and test targets resolves to its production consumer.
 
 `guard.py` exposes `check` (graph and header guards with exceptions), `graph`
 (graph/configure only), `headers` (header/include/closure/declaration only) and
@@ -268,3 +273,172 @@ assigned to that owner.
   `run-integration-check.sh` (`INTEGRATION CHECK PASSED`; isolation rows
   `simulation-qt-free` 6 suites, `interaction-qt-free` 3 suites,
   `gui-without-tools` 2 suites; planned rows skipped) passed.
+- P4 integrated migration prerequisites (2026-12-29, baseline
+  `bdc7e222b0335d5ada1da6da359c604e1b623d8b`): `guard.py` now applies
+  `test-only-exception` entries only to violations whose target is a declared
+  test target or whose source is a test source (`tests/**` or a module
+  `test_source_paths` match), and `temporary-production-exception` entries only
+  to production consumers. A source shared by production and probe/test
+  targets keeps its production consumer classification. Existing live
+  exceptions, named test selectors and the shared test fixture remain
+  unchanged. `test_guards.py` adds positive named test-consumer suppression,
+  production-matching test-exception rejection, test-matching
+  production-exception rejection, test-only exception named-consumer schema
+  validation, shared-source runtime kind rejection, untargeted test-source
+  acceptance, undeclared-target consumer classification and live test-only
+  consumer/selector/fixture consumption coverage (122 fixtures; 125 after the
+  follow-up review additions). Trusted scope:
+  `tests/architecture/scopes/13-3-prove-integrated-migration-prerequisites.json`
+  (base `bdc7e222b0335d5ada1da6da359c604e1b623d8b`, `tests/architecture/**`
+  and the story result only). P3 receipt retained at
+  `_bmad-output/program-chaos-simulation/tickets/initiative-interaction-engine/tickets/epic-session-facade-isolation/tickets/story-publish-the-isolated-session-facade-result.md`
+  (final candidate `8f5b9dc68fca9abb61664e6e164e6b230af167bf`).
+- P4 clean-candidate verification (2026-12-29, candidate
+  `7ef5bfbbff279561e2e30dd666bde76584bdb569`; 117 fixtures at that revision
+  before the review-hardening additions brought the roster to 122):
+  - Local verification in a clean detached worktree:
+    `tests/architecture/run-local-verification.sh tests/architecture/scopes/13-3-prove-integrated-migration-prerequisites.json`
+    passed (`LOCAL VERIFICATION PASSED`, 117/117 fixtures, trusted P4 scope).
+  - Fresh Qt-free core gate in a fresh `<temp>/chaos-p4-core` build directory
+    (`-DCHAOS_BUILD_GUI=OFF -DBUILD_TESTING=ON
+    -DCMAKE_DISABLE_FIND_PACKAGE_Qt6=ON`): 10/10 required suites passed in
+    52.08 s.
+  - Fresh production-only desktop configure/build in a fresh
+    `<temp>/chaos-p4-desktop-off` build directory (`-DCHAOS_BUILD_GUI=ON
+    -DBUILD_TESTING=OFF`): `chaos`, `space-view`, `chaos-simulation` and
+    `chaos-interaction` built; `ctest -N` registered 0 tests and no
+    `space-view-test`, `chaos-session-probe` or test artifact was produced.
+  - Desktop configure/build (`./src/compile.sh`, `cmake --build
+    build/space-view --parallel 3`) and `ctest -N` listed the 12 required
+    suites. Focused `space-view-test` selectors
+    `geometryDesktopHelperForwardsCore`, `roleAdapterColorMapping`,
+    `startupDecoderLegacyParity` and `cameraEngineParity` each passed at
+    default DPR and `QT_SCALE_FACTOR=2` (3 passed per run).
+  - Complete desktop gate (`CTEST_PARALLEL_LEVEL=1 ctest --test-dir
+    build/space-view --output-on-failure`) passed 12/12 suites in 511.74 s,
+    including `space-view` (212.80 s), `space-view-dpr2` (243.54 s) and
+    `chaos-architecture-guards` (54.62 s), with no skips.
+  - Integration check in the clean detached candidate worktree with the
+    repository Qt prefix explicitly supplied
+    (`CHAOS_QT_PREFIX=<repo>/build/toolchain/Qt/6.12.1/gcc_64
+    tests/architecture/run-integration-check.sh
+    tests/architecture/scopes/13-3-prove-integrated-migration-prerequisites.json`)
+    passed (`INTEGRATION CHECK PASSED`): local verification (117/117 fixtures,
+    trusted P4 scope) and isolation matrix rows `simulation-qt-free` (product-
+    only build clean, 6 suites), `interaction-qt-free` (product-only build
+    clean, 3 suites), `gui-without-tools` (product-only build clean, 2 suites);
+    planned `tools-qt-free` and `source-interaction-qt-free` rows skipped.
+  - Failure simulations in isolated candidate worktrees at that initial
+    candidate: changing the live `gui-simulation-bridge-link` exception to
+    `test-only-exception` (production consumer) made
+    `run-local-verification.sh` exit 1 with the unsuppressed
+    `forbidden-direct-link` plus `unused-exception` (the later schema hardening
+    turns that rejection into `unapproved-exception`, as recorded for the
+    follow-up candidate below); blanking its
+    `approved_by` made the same command exit 1 with `unapproved-exception` and
+    the unsuppressed production link. Running the integration sequence in an
+    isolated candidate where the required Qt gate was unavailable (no
+    `CHAOS_QT_PREFIX`/`build/toolchain` inside the detached worktree) exited 1
+    at `gui-without-tools` (`Isolation matrix FAILED`) and did not advance to
+    acceptance.
+  - Read-only gate inspection (2026-12-29): the T1 entry
+    `_bmad-output/program-chaos-simulation/tickets/initiative-tools/tickets/epic-t1-headless/tickets/tickets.toml`
+    field `unknown` = "P4 integrated shared-prerequisite proof and the 13.4
+    test-documentation split must be recorded before T1 starts." and story
+    `_bmad-output/program-chaos-simulation/tickets/initiative-tools/tickets/epic-t1-headless/tickets/story-run-one-explicit-headless-case.md`
+    line 56 `Unknown:`; the G1 entry
+    `_bmad-output/program-chaos-simulation/tickets/initiative-gui/tickets/epic-g1-session-switch/tickets/tickets.toml`
+    field `unknown` = "P4 integrated shared-prerequisite proof and the 13.4
+    test-documentation split must be recorded before G1 starts." and story
+    `_bmad-output/program-chaos-simulation/tickets/initiative-gui/tickets/epic-g1-session-switch/tickets/story-run-the-desktop-through-the-session.md`
+    line 65 `Unknown:`; the L1 entry
+    `_bmad-output/program-chaos-simulation/tickets/initiative-source-interaction/tickets/epic-source-interaction-boundary/tickets/tickets.toml`
+    field `unknown` = "The program owner must record P4 integrated
+    shared-prerequisite proof and the 13.4 test-documentation split before L1
+    starts." and story
+    `_bmad-output/program-chaos-simulation/tickets/initiative-source-interaction/tickets/epic-source-interaction-boundary/tickets/story-establish-an-independent-model-boundary.md`
+    line 64 `Unknown:`. Inspected with `grep -n "unknown"` on the three
+    `tickets.toml` records and `grep -n "Unknown"` on the story files; all
+    values remained unchanged and blocked by the combined P4+13.4 condition.
+    No production
+    source, test source, `src/config.toml` or ticket/plan file changed in the
+    candidate commit; `git diff --exit-code bdc7e222b0335d5ada1da6da359c604e1b623d8b
+    7ef5bfbbff279561e2e30dd666bde76584bdb569 -- src tests/simulation
+    tests/interaction TESTING.md AGENTS.md bmad-maintenance.md
+    _bmad-output` was clean, and the passing trusted P4 scope check proves
+    ticket and plan paths unchanged in committed, staged, unstaged and
+    untracked state because the scope allows only `tests/architecture/**` and
+    this story result.
+- P4 final review-patched candidate (2026-12-29, candidate
+  `40f3a1f1ad6e0d9188d8662c9040ea4124d3ad99`, 122 fixtures):
+  - Local verification: `LOCAL VERIFICATION PASSED` with 122/122 fixtures and
+    the trusted P4 scope guard.
+  - Fresh Qt-free core gate in a fresh `<temp>/chaos-p4-core` build directory:
+    10/10 suites passed in 52.38 s.
+  - Fresh production-only desktop build in a fresh
+    `<temp>/chaos-p4-desktop-off` build directory (`BUILD_TESTING=OFF`): product
+    targets built, `ctest -N` reported 0 tests, and no `space-view-test` or
+    `chaos-session-probe` artifact was produced.
+  - Focused selectors `geometryDesktopHelperForwardsCore`,
+    `roleAdapterColorMapping`, `startupDecoderLegacyParity` and
+    `cameraEngineParity` each reported 3 passed at default DPR and at
+    `QT_SCALE_FACTOR=2`.
+  - Complete desktop gate (`CTEST_PARALLEL_LEVEL=1 ctest --test-dir
+    build/space-view --output-on-failure`): 12/12 suites passed in 510.21 s,
+    including `space-view` 213.53 s, `space-view-dpr2` 244.42 s and
+    `chaos-architecture-guards` 51.54 s, with no skips.
+  - Clean detached worktree integration check at
+    `40f3a1f1ad6e0d9188d8662c9040ea4124d3ad99` with the repository Qt prefix:
+    `INTEGRATION CHECK PASSED`; isolation rows
+    `simulation-qt-free` 6 suites, `interaction-qt-free` 3 suites and
+    `gui-without-tools` 2 suites passed, planned rows skipped.
+  - The T1, G1 and L1 entry `unknown` fields and story `Unknown` gates remain
+    blocked pending both P4 acceptance and the 13.4 documentation split; P4's
+    evidence portion is recorded here and in the story result.
+- P4 follow-up review candidate (2026-12-29, candidate
+  `3a93230199ca7e90383969f7cef8b1b361f6b0c7`, 125 fixtures):
+  - Hardened `is_test_source_path` to normalize paths with `norm_rel` and reject
+    absolute or escaping paths; added undeclared-target, traversal-source and
+    mandatory-allowlist-argument fixtures; the shared-source fixture now also
+    compiles its source into declared test target `gui-test`; the independent
+    live oracle uses normalized spec glob semantics (`*` does not cross `/`,
+    `**` does); the live selector/fixture check strips C++ comments and string
+    literals; policy schema docs, canonical revision strings, parameterized
+    build paths, gate inspection details and failure-case mapping were updated.
+  - Local verification in the clean detached candidate worktree and main
+    worktree: `LOCAL VERIFICATION PASSED` (125/125 fixtures, trusted P4 scope).
+  - Fresh Qt-free core gate in `<temp>/chaos-p4-core-followup`
+    (`-DCHAOS_BUILD_GUI=OFF -DBUILD_TESTING=ON
+    -DCMAKE_DISABLE_FIND_PACKAGE_Qt6=ON`): 10/10 suites passed in 53.50 s.
+  - Fresh production-only desktop build in
+    `<temp>/chaos-p4-desktop-off-followup` (`-DCHAOS_BUILD_GUI=ON
+    -DBUILD_TESTING=OFF`): `chaos`, `libspace-view.a`, `libchaos-simulation.a`
+    and `libchaos-interaction.a` built; `ctest -N` reported `Total Tests: 0` and
+    no `space-view-test` or `chaos-session-probe` artifact was produced.
+  - Focused selectors `geometryDesktopHelperForwardsCore`,
+    `roleAdapterColorMapping`, `startupDecoderLegacyParity` and
+    `cameraEngineParity` each reported 3 passed at default DPR and at
+    `QT_SCALE_FACTOR=2`; complete desktop gate
+    (`CTEST_PARALLEL_LEVEL=1 ctest --test-dir build/space-view
+    --output-on-failure`) passed 12/12 suites in 511.41 s (`space-view`
+    213.77 s, `space-view-dpr2` 244.01 s, `chaos-architecture-guards` 52.91 s)
+    with no skips.
+  - Clean detached worktree integration check at
+    `3a93230199ca7e90383969f7cef8b1b361f6b0c7` with
+    `CHAOS_QT_PREFIX=<repo>/build/toolchain/Qt/6.12.1/gcc_64`:
+    `INTEGRATION CHECK PASSED`; isolation rows `simulation-qt-free`
+    (6 suites), `interaction-qt-free` (3 suites) and `gui-without-tools`
+    (2 suites) passed, planned rows skipped.
+  - Failure simulations at `3a93230199ca7e90383969f7cef8b1b361f6b0c7`: changing
+    `gui-simulation-bridge-link` to `test-only-exception` exited 1 with
+    `unapproved-exception target=gui-simulation-bridge-link ... non-test
+    target space-view` plus the unsuppressed `forbidden-direct-link
+    target=space-view source=src/gui/CMakeLists.txt
+    destination=chaos-simulation`; blanking its `approved_by` exited 1 with
+    `unapproved-exception ... missing or empty: approved_by` plus the
+    unsuppressed link; running the integration sequence in a detached candidate
+    without `CHAOS_QT_PREFIX` exited 1 at `gui-without-tools`
+    (`BUILD_TESTING=OFF build failed`, `Isolation matrix FAILED`).
+  - T1/G1/L1 entry `unknown` fields and story `Unknown` gates re-inspected on
+    2026-12-29 and remained blocked; trusted P4 scope passed and protected paths
+    stayed unchanged.

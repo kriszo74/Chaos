@@ -1,0 +1,12 @@
+{
+  "ticket": "13.3",
+  "title": "Prove integrated migration prerequisites",
+  "base": "bdc7e222b0335d5ada1da6da359c604e1b623d8b",
+  "owner": "Integration",
+  "approved_by": "integration owner (story 13.3; P4 integration-owned proof scope)",
+  "allowed_paths": [
+    "tests/architecture/**",
+    "_bmad-output/program-chaos-simulation/tickets/initiative-chaos-simulation/tickets/epic-shared-migration-verification/tickets/story-prove-integrated-migration-prerequisites-result.md"
+  ],
+  "notes": "Integration-owned P4 scope covers the guard consumer-kind hardening and fixtures, the trusted P4 scope record, the P4 proof receipt in tests/architecture/inventory.md and this story's result evidence. Production sources, test sources, src/config.toml, ticket/plan files and other artifacts remain unchanged."
+}
