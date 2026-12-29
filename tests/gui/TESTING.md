@@ -2,7 +2,7 @@
 title: "GUI testing guide"
 owner: gui
 status: active
-model: "DeepSeek V4.1 Flash 1214 (opencode-go/deepseek-v4.1-flash)"
+model: "GPT-6.1 Terra (openai/gpt-6.1-terra)"
 ---
 
 # GUI testing guide
@@ -24,7 +24,7 @@ Current GUI test files and entry points:
 - `space-view-test` is the desktop Qt `QTest` executable registered as `space-view` and `space-view-dpr2` (`QT_SCALE_FACTOR=2`). It covers geometry/config/color, popup/preview/motion/run-control/held-endpoint behavior and `chaos-session-probe` process wiring. `chaos-session-probe` is built from `src/main.cpp` with `CHAOS_SESSION_PROBE=1`.
 - Build all targets with `cmake --build build/space-view --parallel 3`.
 - Run one desktop test function with `./build/space-view/space-view-test <function> [-platform offscreen]`; prefix `QT_SCALE_FACTOR=2` for DPR 2. For example, `./build/space-view/space-view-test geometryDesktopHelperForwardsCore -platform offscreen` and `QT_SCALE_FACTOR=2 ./build/space-view/space-view-test geometryDesktopHelperForwardsCore -platform offscreen`.
-- The canonical full desktop run is `ctest --test-dir build/space-view --output-on-failure` from the central index; it runs both offscreen DPR suites and the ten Qt-free suites sequentially. Use `ctest --test-dir build/space-view -R '^space-view(-dpr2)?$' --output-on-failure` only for focused desktop registration checks, never to replace the full gate on the final code state.
+- The canonical full desktop run is `ctest --test-dir build/space-view --output-on-failure` from the central index; it runs both offscreen DPR suites and the eleven Qt-free tests sequentially. Use `ctest --test-dir build/space-view -R '^space-view(-dpr2)?$' --output-on-failure` only for focused desktop registration checks, never to replace the full gate on the final code state.
 
 ## Legacy Qt checks
 

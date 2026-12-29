@@ -21,7 +21,7 @@ context:
   - tests/architecture/inventory.md
 warnings: [oversized]
 deferred: []
-model: 'DeepSeek V4.1 Flash 1214 (opencode-go/deepseek-v4.1-flash)'
+model: 'GPT-6.1 Terra (openai/gpt-6.1-terra)'
 ---
 
 <intent-contract>
@@ -171,3 +171,14 @@ Confirmed 2026-12-29: the external actions this story owed were carried out.
 - Record the Integration decision approving the shared Simulation public API addition (`chaos/simulation/parameters.h` and `parameterDefinitions()`), or return candidate revision df178c2c540f50991ea61b67f77d28f5795beffb for revision.
 
 _Appended by the bmad-loop orchestrator (`bmad-loop confirm`, #335): a human confirmed these external actions out of band, and the story was advanced from `awaiting-operator` to `done`._
+
+## Retrospective Follow-up Verification
+
+- Tested state: `feature/simulation` at `1ec56e2` with the uncommitted
+  CTest registration and testing-documentation changes from this follow-up.
+- The parameter-definition I/O check is registered as
+  `chaos-simulation-parameter-definitions-io`.
+- Qt-free core gate: 11/11 passed.
+- Desktop gate: 13/13 passed, including both DPRs and the I/O check.
+- Architecture guard fixtures: 125/125 passed.
+- The tested follow-up changes have not yet been committed.
