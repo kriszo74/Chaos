@@ -1,7 +1,7 @@
 ---
 title: "Run the desktop through the session"
 ticket: 1
-status: in-progress
+status: done
 baseline_revision: "95d73b12e023aafe3520e03ee21d4753401d03c7"
 model: "GPT-6.1 Terra (openai/gpt-6.1-terra)"
 ---
@@ -46,7 +46,7 @@ model: "GPT-6.1 Terra (openai/gpt-6.1-terra)"
 - The three focused review-fix selectors passed at both DPRs and the live architecture guard passed after the fixes.
 - After the callback fixes, the six prescribed native selectors plus draft-input, stale wake, stale paint and session-backed Held checks passed on `DISPLAY=:0` / xcb: 12 passed including setup and cleanup, 0 failed or skipped.
 - A fresh independent medium reviewer rechecked the three findings and the updated adapter. The reviewer found no verified remaining defect; the injected partial-read test remains explicitly limited to the probe startup handoff, not an actual OS read failure.
-- A human check of the switched build remains outstanding. Do not mark the story done.
+- The owner waived the separate human native inspection of the switched build on 2026-12-29 and accepted the automated evidence for closure. This is a waiver, not a passing manual observation.
 
 ## Verification & AC Proof
 
@@ -58,12 +58,12 @@ Candidate revision: `4b2320b00946af03a4e1aa0310204f42d689d1f3`. The initial seri
 | REQ-02 | `src/emission.cpp`, `src/space-view.cpp`; `sessionDesktopLifecycleTest` | Start, pause, Stop, AV and N edits passed in both timing modes. |
 | REQ-03 | `src/gui/session-driver.cpp`; stale wake, stale paint, reentrant cancellation and Held selectors | Passed at both DPRs; one actual Qt timer was checked. |
 | REQ-04 | `SpaceView::publishSessionView`, `frame` and `paintEvent` | Session-backed phase, frame, source position and Held painting passed focused Qt tests. |
-| REQ-05 | Full desktop CTest; fresh Qt-free build; native selectors; integration | Desktop 12/12, fresh Qt-free 10/10, native automated selectors 12/12 including setup/cleanup, integration passed. Human inspection of the switched build remains **NOT VERIFIED**. |
+| REQ-05 | Full desktop CTest; fresh Qt-free build; native selectors; integration | Desktop 12/12, fresh Qt-free 10/10, native automated selectors 12/12 including setup/cleanup, integration passed. Human inspection of the switched build was waived by the owner and is **NOT VERIFIED**. |
 | REQ-06 | Inspection of `EmissionClock::open`, `attachSession` and `publishSessionView` callers; `sessionDesktopLifecycleTest` | Production creates the session-backed clock in `src/main.cpp`; the three test callers create fresh session-backed clocks. Synthetic phase/frame writes against a session-backed view are rejected; legacy synthetic tests use separate views and legacy fixture clocks. |
 | REQ-07 | Isolated predecessor checkout and fresh desktop build | 12/12 predecessor tests and native selectors passed; see rehearsal above for human observations and the explicit screen-reader waiver. |
 | INV-1 | Existing projection/render checks and desktop CTest | Automated desktop suites passed; no new human observation of the switched build. |
 | INV-2 | App/probe use one session; test-backed session view and Qt adapter | Session-backed lifecycle and integration passed; legacy clock remains for separate test fixtures. |
-| INV-3 | Existing gesture and desktop CTest checks | Automated suites passed; final switched-build human observation remains pending. |
+| INV-3 | Existing gesture and desktop CTest checks | Automated suites passed; the owner waived the separate switched-build human observation. |
 
 Other evidence:
 
@@ -74,4 +74,4 @@ Other evidence:
 ## Review
 
 - Independent medium review: three confirmed findings (draft AV input, stale wake/timer evidence, partial-read probe evidence) were addressed and rechecked by the reviewer. No verified unresolved findings remained in the re-review. The reviewer did not run the final gates independently.
-- **Pending:** human native inspection or explicit owner waiver for the switched build. The predecessor-only screen-reader waiver does not cover this final gate.
+- **Owner waiver (2026-12-29):** the separate human native inspection of the switched build is waived. This does not constitute a passed visual or screen-reader observation. The owner accepted the automated evidence for closure.
