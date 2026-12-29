@@ -57,7 +57,7 @@ Verify: Run P4 and the current desktop, Qt-free and boundary gates on one record
 
 ## Notes
 
-- Unknown: The program owner must record accepted P3 facade isolation and its reader proof before P4 starts.
 - Risk: high — releasing one stream on a partial candidate can expose unguarded APIs. A separate reviewer checks the integrated revision and every required gate before clearance.
+- Decision (2026-12-29): The program owner accepted the P3 façade isolation and reader proof from story 3.1 (commit `fdbb4db`, result `_bmad-output/program-chaos-simulation/tickets/initiative-interaction-engine/tickets/epic-session-facade-isolation/tickets/story-publish-the-isolated-session-facade-result.md`, accepted retrospective); final follow-up candidate `8f5b9dc` passed 113/113 guard fixtures and local/integration verification, with 10/10 Qt-free suites and 12/12 desktop suites recorded in the final verification. The 13.3 entry and story P3 Unknown gates are cleared and P4 starts.
 - Decision (2026-12-29): The existing P4 handoff also covers L1, as required by the migration plan; inspect and clear each consumer's entry and story gates together only after recording passing evidence.
 - Decision (2026-12-29): P4 clears only its portion of the T1, G1 and L1 gates; their entry and story Unknown gates stay blocked until the 13.4 test-documentation split is also accepted and recorded.

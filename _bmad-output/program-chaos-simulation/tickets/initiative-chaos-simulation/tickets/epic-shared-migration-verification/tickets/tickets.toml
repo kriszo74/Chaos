@@ -36,7 +36,6 @@ covers = ["REQ-05", "REQ-06"]
 invariants = ["INV-1", "INV-2", "INV-3", "INV-4", "INV-5"]
 context = ["_bmad-output/program-chaos-simulation/arch-spine-chaos-modules/arch-spine-chaos-modules.md", "_bmad-output/program-chaos-simulation/migration-plan-chaos-modules/migration-plan-chaos-modules.md"]
 after = [2, "epic-s4-simulation"]
-unknown = "The program owner must record accepted P3 facade isolation and its reader proof before P4 starts."
 hitl = false
 risk = "high"
 refine = true
