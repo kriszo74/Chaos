@@ -1,20 +1,22 @@
 // Created by DeepSeek V4.1 Flash 1214 (opencode-go/deepseek-v4.1-flash).
 #include "chaos/interaction/session.h"
-#include "colors.h"
 #include "emission.h"
 #include "gui/session-driver.h"
 #include "run-controls.h"
 #include "space-view.h"
 
+#include <QAbstractButton>
 #include <QApplication>
-#include <QLabel>
+#include <QChronoTimer>
 #include <QLineEdit>
+#include <QMouseEvent>
 #include <QSlider>
 #include <QTest>
 #include <QToolButton>
 #include <QWheelEvent>
 
 #include <algorithm>
+#include <array>
 #include <chrono>
 #include <cmath>
 #include <limits>
@@ -25,16 +27,11 @@
 
 namespace {
 
-using chaos::interaction::HitTarget;
-using chaos::interaction::PointerAction;
-using chaos::interaction::PointerButton;
-using chaos::interaction::PointerInput;
+using chaos::interaction::Quaternion;
 using chaos::interaction::RunPhase;
 using chaos::interaction::Session;
-using chaos::interaction::SessionEffects;
 using chaos::interaction::SessionInput;
 using chaos::interaction::SessionOutcome;
-using chaos::interaction::WheelInput;
 
 constexpr const char *dropConfig =
     "frame_handling = \"drop\"\n"
@@ -44,15 +41,6 @@ constexpr const char *dropConfig =
     "visible_phase_duration = 1\n"
     "imperceptible_phase_duration = 1\n"
     "complementary_display = false\n";
-
-constexpr const char *dropAlignedConfig =
-    "frame_handling = \"drop\"\n"
-    "resolution = 2\n"
-    "preview_count = 3\n"
-    "alternating_existence = true\n"
-    "visible_phase_duration = 1\n"
-    "imperceptible_phase_duration = 1\n"
-    "complementary_display = true\n";
 
 std::chrono::nanoseconds secondsNs(double seconds)
 {
@@ -72,13 +60,6 @@ bool setStoppedAv(Session &session, double av)
 {
     return session.dispatch(SessionInput::setAv(av), std::chrono::nanoseconds{0}).outcome ==
            SessionOutcome::Applied;
-}
-
-bool startSession(Session &session)
-{
-    const auto result = session.dispatch(SessionInput::toggle(), std::chrono::nanoseconds{0});
-    return result.outcome == SessionOutcome::Applied &&
-           session.view().snapshot.phase == RunPhase::Running;
 }
 
 bool runDropTo(Session &session, double seconds, bool pause)
@@ -112,22 +93,57 @@ private:
     std::unique_ptr<SessionDriver> driver_;
 };
 
-void sendWheel(SpaceView &view, QPoint angle, QPoint pixel = {})
+bool sendWheel(SpaceView &view, QPoint angle, QPoint pixel = {})
 {
     const QPoint pos = view.rect().center();
     QWheelEvent event(pos, view.mapToGlobal(pos), pixel, angle, Qt::NoButton,
                       Qt::NoModifier, Qt::ScrollUpdate, false);
     QApplication::sendEvent(&view, &event);
+    return event.isAccepted();
 }
 
-QPointF projectLogical(const SpaceView &view, const QVector3D &world)
+struct Vec3
 {
-    const auto scene = view.frame();
-    if (!scene)
-        return {};
-    const QVector3D ndc = (scene->projection * scene->worldToView).map(world);
-    return QPointF((1.0 + ndc.x()) * view.width() / 2.0,
-                   (1.0 - ndc.y()) * view.height() / 2.0);
+    double x = 0.0;
+    double y = 0.0;
+    double z = 0.0;
+};
+
+Vec3 cross(const Vec3 &a, const Vec3 &b)
+{
+    return {a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x};
+}
+
+Vec3 scaled(const Vec3 &v, double factor)
+{
+    return {v.x * factor, v.y * factor, v.z * factor};
+}
+
+Vec3 add(const Vec3 &a, const Vec3 &b)
+{
+    return {a.x + b.x, a.y + b.y, a.z + b.z};
+}
+
+Vec3 normalized(Vec3 v)
+{
+    const double length = std::sqrt(v.x * v.x + v.y * v.y + v.z * v.z);
+    return length > 0.0 ? scaled(v, 1.0 / length) : Vec3{};
+}
+
+Vec3 rotate(const Quaternion &q, const Vec3 &v)
+{
+    const Vec3 u{q.x, q.y, q.z};
+    const Vec3 t = scaled(cross(u, v), 2.0);
+    return add(add(v, scaled(t, q.w)), cross(u, t));
+}
+
+QPointF independentProject(const QSize &size, double dpr, const Quaternion &q,
+                           double log2Zoom, const Vec3 &world)
+{
+    const double pixelsPerUnit = 60.0 * std::exp2(log2Zoom) / dpr;
+    const Vec3 view = rotate(q, world);
+    return QPointF(size.width() / 2.0 + view.x * pixelsPerUnit,
+                   size.height() / 2.0 - view.y * pixelsPerUnit);
 }
 
 QColor pixelAt(const QImage &image, const QPointF &logical)
@@ -141,15 +157,75 @@ QColor pixelAt(SpaceView &view, const QPointF &logical)
     return pixelAt(view.grab().toImage(), logical);
 }
 
-bool focusRingVisible(QWidget *popup, QWidget *control)
+QColor expectedLitShellPixel(const QPointF &screenCenter, double radiusLogical,
+                             const Vec3 &worldCenter, const Quaternion &orientation,
+                             const QPointF &sampleLogical, const QColor &color)
 {
-    const QImage image = popup->grab().toImage();
-    const double scale = image.devicePixelRatio();
-    const QRect geometry(control->mapTo(popup, QPoint(0, 0)), control->size());
-    const QPoint logical(geometry.x() + geometry.width() / 2, geometry.y() - 2);
-    const QColor color = image.pixelColor(qRound(logical.x() * scale),
-                                          qRound(logical.y() * scale));
-    return color.red() < 140 && color.green() > 160 && color.blue() > 160;
+    const double dx = sampleLogical.x() - screenCenter.x();
+    const double dy = sampleLogical.y() - screenCenter.y();
+    const double nx = dx / radiusLogical;
+    const double ny = -dy / radiusLogical;
+    const double nz = std::sqrt(std::max(0.0, 1.0 - nx * nx - ny * ny));
+    const Vec3 lightWorld = normalized({4.0 - worldCenter.x, 6.0 - worldCenter.y,
+                                        8.0 - worldCenter.z});
+    const Vec3 light = rotate(orientation, lightWorld);
+    const double cosine = std::max(-1.0, std::min(1.0, nx * light.x + ny * light.y + nz * light.z));
+    const double shade = 1.0 - 0.36 + 0.36 * cosine;
+    const double alpha = 51.0 / 255.0;
+    const QColor background(3, 5, 12);
+    const auto blend = [&](int foreground, int base) {
+        return qRound((foreground * shade) * alpha + base * (1.0 - alpha));
+    };
+    return QColor(blend(color.red(), background.red()),
+                  blend(color.green(), background.green()),
+                  blend(color.blue(), background.blue()));
+}
+
+bool nearColor(const QColor &actual, const QColor &expected, int tolerance)
+{
+    return std::abs(actual.red() - expected.red()) <= tolerance &&
+           std::abs(actual.green() - expected.green()) <= tolerance &&
+           std::abs(actual.blue() - expected.blue()) <= tolerance;
+}
+
+bool checkOrthographicFrame(const SpaceView &view, const Quaternion &orientation,
+                            double log2Zoom)
+{
+    const auto scene = view.frame();
+    if (!scene || scene->shadowsEnabled ||
+        scene->lightPositionWorld != QVector3D(4.0f, 6.0f, 8.0f))
+        return false;
+    const QQuaternion quaternion(static_cast<float>(orientation.w),
+                                 static_cast<float>(orientation.x),
+                                 static_cast<float>(orientation.y),
+                                 static_cast<float>(orientation.z));
+    for (const QVector3D &basis : {QVector3D(1, 0, 0), QVector3D(0, 1, 0),
+                                   QVector3D(0, 0, 1)}) {
+        const QVector3D actual = scene->worldToView.mapVector(basis);
+        const QVector3D expected = quaternion.rotatedVector(basis);
+        if ((actual - expected).length() > 1e-4f)
+            return false;
+    }
+    const auto projected = [&](const QVector3D &world) {
+        const QVector3D ndc = (scene->projection * scene->worldToView).map(world);
+        return QPointF((1.0 + ndc.x()) * view.width() / 2.0,
+                       (1.0 - ndc.y()) * view.height() / 2.0);
+    };
+    const double dpr = view.devicePixelRatioF();
+    for (const Vec3 &world : {Vec3{0.0, 0.0, 0.0}, Vec3{1.0, 2.0, 0.0},
+                              Vec3{-3.0, 1.5, 0.0}}) {
+        const QPointF actual = projected(QVector3D(static_cast<float>(world.x),
+                                                   static_cast<float>(world.y),
+                                                   static_cast<float>(world.z)));
+        const QPointF expected =
+            independentProject(view.size(), dpr, orientation, log2Zoom, world);
+        if ((actual - expected).manhattanLength() > 1e-3)
+            return false;
+    }
+    const QVector3D nearDepth = scene->projection.map(QVector3D(1.0f, 1.0f, -2.0f));
+    const QVector3D farDepth = scene->projection.map(QVector3D(1.0f, 1.0f, -15.0f));
+    return std::abs(nearDepth.x() - farDepth.x()) < 1e-5f &&
+           std::abs(nearDepth.y() - farDepth.y()) < 1e-5f;
 }
 
 bool chosenColorPixel(const QColor &pixel)
@@ -164,11 +240,10 @@ bool pairedColorPixel(const QColor &pixel)
 
 void sessionInputRoutingImpl()
 {
-    // Source click/drag and wheel routing through the session in stopped mode.
+    // Source click/drag, wheel variants and degenerate input through the session.
     {
         SpaceView view;
         view.resize(600, 480);
-        QVERIFY(!view.frame() || view.frame()->pointPositionWorld == QVector3D(0, 0, 0));
         view.show();
         QVERIFY(QTest::qWaitForWindowExposed(&view));
         auto clock = EmissionClock::open(view, dropConfig);
@@ -177,20 +252,32 @@ void sessionInputRoutingImpl()
         auto *resolutionPopup = view.findChild<QWidget *>("resolution-popup");
         QVERIFY(sourcePopup && resolutionPopup);
         QVERIFY(!sourcePopup->isVisible() && !resolutionPopup->isVisible());
+        QVERIFY(view.frame());
+        QCOMPARE(view.frame()->pointPositionWorld, QVector3D(0, 0, 0));
 
         const QPoint source(view.width() / 2, view.height() / 2);
         const auto initial = *view.frame();
-        const QImage initialImage = view.grab().toImage();
 
-        sendWheel(view, {0, 0});
+        QVERIFY(!sendWheel(view, {0, 0}));
         QCOMPARE(view.frame()->worldToView, initial.worldToView);
         QCOMPARE(view.frame()->projection, initial.projection);
         QCOMPARE(view.simulationFrame(), qint64(0));
         QCOMPARE(view.phase(), RunPhase::Stopped);
 
-        sendWheel(view, {0, 120});
+        QVERIFY(!sendWheel(view, {120, 0}));
+        QCOMPARE(view.frame()->worldToView, initial.worldToView);
+        QCOMPARE(view.frame()->projection, initial.projection);
+
+        QVERIFY(sendWheel(view, {}, {0, -10}));
         QCOMPARE(view.frame()->worldToView, initial.worldToView);
         QVERIFY(view.frame()->projection != initial.projection);
+        const auto afterPixelWheel = *view.frame();
+        QCOMPARE(view.simulationFrame(), qint64(0));
+        QCOMPARE(view.phase(), RunPhase::Stopped);
+
+        QVERIFY(sendWheel(view, {0, 120}));
+        QCOMPARE(view.frame()->worldToView, initial.worldToView);
+        QVERIFY(view.frame()->projection != afterPixelWheel.projection);
         QCOMPARE(view.simulationFrame(), qint64(0));
         QCOMPARE(view.phase(), RunPhase::Stopped);
 
@@ -217,23 +304,23 @@ void sessionInputRoutingImpl()
         QCOMPARE(view.simulationFrame(), qint64(0));
         QCOMPARE(view.phase(), RunPhase::Stopped);
 
-        // Degenerate pointer input does not orbit.
-        {
-            const auto before = *view.frame();
-            QMouseEvent nanMove(QEvent::MouseMove,
-                                QPointF(std::numeric_limits<double>::quiet_NaN(),
-                                        std::numeric_limits<double>::quiet_NaN()),
-                                QPointF(view.mapToGlobal(view.rect().center())),
-                                Qt::NoButton, Qt::LeftButton, Qt::NoModifier);
-            QApplication::sendEvent(&view, &nanMove);
-            QCOMPARE(view.frame()->worldToView, before.worldToView);
-            QCOMPARE(view.frame()->projection, before.projection);
-        }
-        QVERIFY(view.grab().toImage() != QImage());
-        Q_UNUSED(initialImage);
+        // Non-finite pointer input leaves an active gesture and the image untouched.
+        QTest::mousePress(&view, Qt::LeftButton, {}, {20, 20});
+        const auto beforeInvalid = *view.frame();
+        const QImage imageBeforeInvalid = view.grab().toImage();
+        QMouseEvent nanMove(QEvent::MouseMove,
+                            QPointF(std::numeric_limits<double>::quiet_NaN(),
+                                    std::numeric_limits<double>::quiet_NaN()),
+                            QPointF(view.mapToGlobal(view.rect().center())),
+                            Qt::NoButton, Qt::LeftButton, Qt::NoModifier);
+        QApplication::sendEvent(&view, &nanMove);
+        QCOMPARE(view.frame()->worldToView, beforeInvalid.worldToView);
+        QCOMPARE(view.frame()->projection, beforeInvalid.projection);
+        QCOMPARE(view.grab().toImage(), imageBeforeInvalid);
+        QTest::mouseRelease(&view, Qt::LeftButton, {}, {20, 20});
     }
 
-    // Right-click resolution requests, overlay consumption and hit targets.
+    // Right-click anchor placement, overlay consumption and hit targets.
     {
         SpaceView view;
         view.resize(700, 520);
@@ -245,21 +332,68 @@ void sessionInputRoutingImpl()
         auto *sourcePopup = view.findChild<QWidget *>("source-popup");
         auto *resolutionPopup = view.findChild<QWidget *>("resolution-popup");
         QVERIFY(sourcePopup && resolutionPopup);
+        auto *play = controls.findChild<QToolButton *>("play");
+        QVERIFY(play);
 
         const auto initial = *view.frame();
         const QPoint source(view.width() / 2, view.height() / 2);
-        QTest::mouseClick(&view, Qt::RightButton, {}, {40, 40});
+
+        // Session-backed right-click placement: above, below and clamped at edges.
+        QTest::mouseClick(&view, Qt::RightButton, {}, {550, 300});
         QVERIFY(resolutionPopup->isVisible());
         QVERIFY(!sourcePopup->isVisible());
+        QCOMPARE(resolutionPopup->pos(), QPoint(550 - 122, 300 - 12 - 136));
         QCOMPARE(view.frame()->worldToView, initial.worldToView);
         QCOMPARE(view.simulationFrame(), qint64(0));
-        QCOMPARE(view.phase(), RunPhase::Stopped);
+        QTest::keyClick(resolutionPopup, Qt::Key_Escape);
+        QVERIFY(!resolutionPopup->isVisible());
+
+        QTest::mouseClick(&view, Qt::RightButton, {}, {400, 40});
+        QVERIFY(resolutionPopup->isVisible());
+        QCOMPARE(resolutionPopup->pos(), QPoint(400 - 122, 40 + 12));
+        QTest::keyClick(resolutionPopup, Qt::Key_Escape);
+
+        QTest::mouseClick(&view, Qt::RightButton, {}, {690, 200});
+        QVERIFY(resolutionPopup->isVisible());
+        QCOMPARE(resolutionPopup->pos(), QPoint(700 - 244 - 8, 200 - 12 - 136));
+        QVERIFY(view.rect().adjusted(8, 8, -8, -8).contains(resolutionPopup->geometry()));
+        QTest::keyClick(resolutionPopup, Qt::Key_Escape);
+
+        // Right-click on controls or an open popup never opens resolution.
+        QTest::mouseClick(play, Qt::RightButton);
+        QVERIFY(!resolutionPopup->isVisible());
+        QTest::mouseClick(&view, Qt::RightButton, {}, controls.geometry().center());
+        QVERIFY(!resolutionPopup->isVisible());
+        QTest::mouseClick(&view, Qt::LeftButton, {}, source);
+        QVERIFY(sourcePopup->isVisible());
+        const QPoint sourceOpened = sourcePopup->pos();
+        QTest::mouseClick(&view, Qt::RightButton, {}, sourcePopup->geometry().center());
+        QVERIFY(!resolutionPopup->isVisible());
+        QVERIFY(sourcePopup->isVisible());
+        QCOMPARE(sourcePopup->pos(), sourceOpened);
+        QTest::mouseClick(&view, Qt::RightButton, {}, controls.geometry().center());
+        QVERIFY(!resolutionPopup->isVisible());
+        QTest::keyClick(sourcePopup, Qt::Key_Escape);
+        QVERIFY(!sourcePopup->isVisible());
+
+        // Left press/move/release in the controls overlay reaches SpaceView but
+        // does not orbit.
+        const auto beforeControls = *view.frame();
+        const QPoint controlsPoint = controls.geometry().center();
+        QTest::mousePress(&view, Qt::LeftButton, {}, controlsPoint);
+        QTest::mouseMove(&view, controlsPoint + QPoint(80, 30));
+        QTest::mouseRelease(&view, Qt::LeftButton, {}, controlsPoint + QPoint(80, 30));
+        QCOMPARE(view.frame()->worldToView, beforeControls.worldToView);
+
+        // Right-click resolution request and repeated fixed-position requests.
+        QTest::mouseClick(&view, Qt::RightButton, {}, {40, 40});
+        QVERIFY(resolutionPopup->isVisible());
+        QCOMPARE(view.frame()->worldToView, initial.worldToView);
         const QPoint resolutionOpened = resolutionPopup->pos();
         QTest::mouseClick(&view, Qt::RightButton, {}, {420, 460});
         QVERIFY(resolutionPopup->isVisible());
         QCOMPARE(resolutionPopup->pos(), resolutionOpened);
         QTest::keyClick(resolutionPopup, Qt::Key_Escape);
-        QVERIFY(!resolutionPopup->isVisible());
 
         // Right-click on the source hit target also requests resolution.
         QTest::mouseClick(&view, Qt::RightButton, {}, source);
@@ -268,7 +402,7 @@ void sessionInputRoutingImpl()
         QCOMPARE(view.simulationFrame(), qint64(0));
         const QPoint sourceResolutionOpened = resolutionPopup->pos();
 
-        // Right-click on popup surface and control bar is ignored.
+        // Right-click on popup surfaces and control bar is ignored.
         QTest::mouseClick(resolutionPopup, Qt::RightButton, {}, {80, 50});
         QVERIFY(resolutionPopup->isVisible());
         QCOMPARE(resolutionPopup->pos(), sourceResolutionOpened);
@@ -279,8 +413,6 @@ void sessionInputRoutingImpl()
         QVERIFY(!segment5->isChecked());
         QVERIFY(resolutionPopup->isVisible());
         QCOMPARE(resolutionPopup->pos(), sourceResolutionOpened);
-        auto *play = controls.findChild<QToolButton *>("play");
-        QVERIFY(play);
         QTest::mouseClick(play, Qt::RightButton);
         QVERIFY(resolutionPopup->isVisible());
         QCOMPARE(view.frame()->worldToView, initial.worldToView);
@@ -290,15 +422,15 @@ void sessionInputRoutingImpl()
         QTest::keyClick(resolutionPopup, Qt::Key_Escape);
         QTest::mouseClick(&view, Qt::LeftButton, {}, source);
         QVERIFY(sourcePopup->isVisible());
-        const QPoint sourceOpened = sourcePopup->pos();
+        const QPoint sourceOpenedAgain = sourcePopup->pos();
         QTest::mouseClick(&view, Qt::RightButton, {}, {620, 420});
         QVERIFY(sourcePopup->isVisible());
         QVERIFY(resolutionPopup->isVisible());
-        QCOMPARE(sourcePopup->pos(), sourceOpened);
+        QCOMPARE(sourcePopup->pos(), sourceOpenedAgain);
         QTest::mouseClick(segment5, Qt::LeftButton);
         QCOMPARE(view.resolution(), 5);
         QVERIFY(sourcePopup->isVisible());
-        QCOMPARE(sourcePopup->pos(), sourceOpened);
+        QCOMPARE(sourcePopup->pos(), sourceOpenedAgain);
         QVERIFY(resolutionPopup->isVisible());
 
         // Left press on overlay surfaces is consumed and does not orbit.
@@ -313,7 +445,7 @@ void sessionInputRoutingImpl()
         // Clicking the source target keeps both popups open; source raises.
         QTest::mouseClick(&view, Qt::LeftButton, {}, source);
         QVERIFY(sourcePopup->isVisible() && resolutionPopup->isVisible());
-        QCOMPARE(sourcePopup->pos(), sourceOpened);
+        QCOMPARE(sourcePopup->pos(), sourceOpenedAgain);
 
         // Outside click closes both and still starts an orbit drag.
         QTest::mousePress(&view, Qt::LeftButton, {}, {750 - 20, 20});
@@ -330,6 +462,7 @@ void sessionInputRoutingImpl()
         QVERIFY(setStoppedAv(*opened, 7.25));
         QVERIFY(runDropTo(*opened, 2.0, true));
         QCOMPARE(opened->view().snapshot.frame, qint64(120));
+        QCOMPARE(opened->view().snapshot.phase, RunPhase::Paused);
 
         SpaceView view;
         view.resize(700, 400);
@@ -342,10 +475,11 @@ void sessionInputRoutingImpl()
         auto *sourcePopup = view.findChild<QWidget *>("source-popup");
         QVERIFY(sourcePopup);
 
+        auto beforeOrbit = attached.driver().view();
         const QPointF projected =
-            projectLogical(view,
-                           QVector3D(static_cast<float>(attached.driver().view().snapshot.sourceX),
-                                     0.0f, 0.0f));
+            independentProject(view.size(), view.devicePixelRatioF(),
+                               beforeOrbit.orientation, beforeOrbit.log2Zoom,
+                               {beforeOrbit.snapshot.sourceX, 0.0, 0.0});
         QTest::mouseClick(&view, Qt::LeftButton, {}, projected.toPoint());
         QVERIFY(sourcePopup->isVisible());
         QVERIFY(view.jelenpontColor() == view.chosenColor() ||
@@ -354,7 +488,6 @@ void sessionInputRoutingImpl()
         QVERIFY(!sourcePopup->isVisible());
 
         const QPoint oldPoint = projected.toPoint();
-        const auto beforeOrbit = attached.driver().view();
         QTest::mousePress(&view, Qt::LeftButton, {}, {40, 40});
         QTest::mouseMove(&view, {220, 130});
         QTest::mouseRelease(&view, Qt::LeftButton, {}, {220, 130});
@@ -362,12 +495,14 @@ void sessionInputRoutingImpl()
         QVERIFY(afterView.orientation.x != beforeOrbit.orientation.x ||
                 afterView.orientation.y != beforeOrbit.orientation.y ||
                 afterView.orientation.z != beforeOrbit.orientation.z);
+        QVERIFY(checkOrthographicFrame(view, afterView.orientation, afterView.log2Zoom));
         QCOMPARE(afterView.snapshot.frame, qint64(120));
         QCOMPARE(afterView.snapshot.phase, RunPhase::Paused);
 
         const QPointF movedPoint =
-            projectLogical(view, QVector3D(static_cast<float>(afterView.snapshot.sourceX), 0.0f,
-                                           0.0f));
+            independentProject(view.size(), view.devicePixelRatioF(),
+                               afterView.orientation, afterView.log2Zoom,
+                               {afterView.snapshot.sourceX, 0.0, 0.0});
         QVERIFY((movedPoint - projected).manhattanLength() > 2.0);
         QTest::mouseClick(&view, Qt::LeftButton, {}, oldPoint);
         QVERIFY(!sourcePopup->isVisible());
@@ -383,27 +518,29 @@ void sessionCameraPhasesImpl()
         const char *name;
         double seconds;
         bool pause;
+        RunPhase phase;
+        qint64 frame;
     };
     const PhaseCase cases[]{
-        {"stopped", 0.0, false},
-        {"running", 0.0, false},
-        {"paused", 2.0, true},
-        {"held", 10.0, false},
+        {"stopped", 0.0, false, RunPhase::Stopped, 0},
+        {"running", 0.0, false, RunPhase::Running, 0},
+        {"paused", 2.0, true, RunPhase::Paused, 120},
+        {"held", 10.0, false, RunPhase::Held, 600},
     };
 
     for (const PhaseCase &phaseCase : cases) {
+        const bool runningCase = phaseCase.phase == RunPhase::Running;
         auto opened = openSession(dropConfig);
         QVERIFY(opened);
-        if (QString::fromLatin1(phaseCase.name) == QStringLiteral("stopped")) {
-            // Already Stopped at frame 0.
-        } else if (QString::fromLatin1(phaseCase.name) == QStringLiteral("running")) {
-            QVERIFY(startSession(*opened));
-            QCOMPARE(opened->view().snapshot.phase, RunPhase::Running);
-            QCOMPARE(opened->view().snapshot.frame, qint64(0));
-        } else {
+        if (runningCase) {
+            QCOMPARE(opened->view().snapshot.phase, RunPhase::Stopped);
+        } else if (phaseCase.phase != RunPhase::Stopped) {
             QVERIFY(runDropTo(*opened, phaseCase.seconds, phaseCase.pause));
+            QCOMPARE(opened->view().snapshot.phase, phaseCase.phase);
+            QCOMPARE(opened->view().snapshot.frame, phaseCase.frame);
+        } else {
+            QCOMPARE(opened->view().snapshot.frame, qint64(0));
         }
-        const auto expected = opened->view().snapshot;
 
         SpaceView view;
         view.resize(520, 400);
@@ -413,10 +550,27 @@ void sessionCameraPhasesImpl()
                                  [&view](const auto &frame, const auto &effects) {
                                      view.presentSessionView(frame, effects);
                                  });
+        auto *timer = attached.driver().findChild<QChronoTimer *>();
+        QVERIFY(timer);
+        if (runningCase) {
+            // Start through the production driver edge so the wake token and
+            // timer are live while camera input is applied.
+            attached.driver().toggle();
+            QCOMPARE(attached.driver().view().snapshot.phase, RunPhase::Running);
+            QCOMPARE(attached.driver().view().snapshot.frame, qint64(0));
+            QVERIFY(attached.driver().pendingWakeToken().has_value());
+            QVERIFY(timer->isActive());
+        } else {
+            QCOMPARE(attached.driver().view().snapshot.phase, phaseCase.phase);
+            QCOMPARE(attached.driver().view().snapshot.frame, phaseCase.frame);
+        }
+
         const auto before = attached.driver().view();
         const auto beforeWake = attached.driver().pendingWakeToken();
         const auto beforeFrame = *view.frame();
         const auto beforeRevision = before.snapshot.revision;
+        if (runningCase)
+            QVERIFY(beforeWake.has_value());
 
         // Orbit and zoom work in every phase without touching simulation state.
         QTest::mousePress(&view, Qt::LeftButton, {}, {20, 20});
@@ -427,27 +581,30 @@ void sessionCameraPhasesImpl()
                 afterOrbit.orientation.y != before.orientation.y ||
                 afterOrbit.orientation.z != before.orientation.z);
         QVERIFY(view.frame()->worldToView != beforeFrame.worldToView);
-        QCOMPARE(afterOrbit.snapshot.phase, expected.phase);
-        QCOMPARE(afterOrbit.snapshot.frame, expected.frame);
+        QVERIFY(checkOrthographicFrame(view, afterOrbit.orientation, afterOrbit.log2Zoom));
+        QCOMPARE(afterOrbit.snapshot.phase, phaseCase.phase);
+        QCOMPARE(afterOrbit.snapshot.frame, phaseCase.frame);
         QCOMPARE(afterOrbit.snapshot.revision, beforeRevision);
-        QCOMPARE(view.simulationFrame(), expected.frame);
-        QCOMPARE(view.phase(), expected.phase);
+        QCOMPARE(view.simulationFrame(), phaseCase.frame);
+        QCOMPARE(view.phase(), phaseCase.phase);
         QCOMPARE(attached.driver().pendingWakeToken(), beforeWake);
+        QCOMPARE(timer->isActive(), runningCase);
 
         const auto beforeWheel = *view.frame();
-        sendWheel(view, {0, 120});
+        QVERIFY(sendWheel(view, {0, 120}));
         const auto afterWheel = attached.driver().view();
         QVERIFY(afterWheel.log2Zoom != afterOrbit.log2Zoom);
         QVERIFY(view.frame()->projection != beforeWheel.projection);
         QCOMPARE(view.frame()->worldToView, beforeWheel.worldToView);
         QCOMPARE(afterWheel.snapshot.revision, beforeRevision);
-        QCOMPARE(afterWheel.snapshot.frame, expected.frame);
-        QCOMPARE(afterWheel.snapshot.phase, expected.phase);
-        QVERIFY(!attached.driver().pendingWakeToken().has_value());
+        QCOMPARE(afterWheel.snapshot.frame, phaseCase.frame);
+        QCOMPARE(afterWheel.snapshot.phase, phaseCase.phase);
+        QCOMPARE(attached.driver().pendingWakeToken(), beforeWake);
+        QCOMPARE(timer->isActive(), runningCase);
         QVERIFY(!attached.driver().pendingPaintToken().has_value());
+        QVERIFY(checkOrthographicFrame(view, afterWheel.orientation, afterWheel.log2Zoom));
 
-        if (QString::fromLatin1(phaseCase.name) == QStringLiteral("stopped") ||
-            QString::fromLatin1(phaseCase.name) == QStringLiteral("held")) {
+        if (phaseCase.phase == RunPhase::Stopped || phaseCase.phase == RunPhase::Held) {
             const auto cameraOrientation = attached.driver().view().orientation;
             const double zoom = attached.driver().view().log2Zoom;
             attached.driver().stop();
@@ -487,7 +644,7 @@ void sessionCommandPathImpl()
         bool sourcePopup = false;
         bool resolutionPopup = false;
         std::uint64_t revision = 0;
-        chaos::interaction::RunPhase phase = chaos::interaction::RunPhase::Stopped;
+        RunPhase phase = RunPhase::Stopped;
         qint64 frame = 0;
         double av = 0.0;
         int resolution = 0;
@@ -551,8 +708,7 @@ void sessionCommandPathImpl()
     slider->setValue(10);
     QCOMPARE(attached.driver().view().snapshot.av, 0.5);
     QCOMPARE(view.av(), 0.5);
-    QVERIFY(attached.driver().view().snapshot.revision >
-            afterOpenRevision);
+    QVERIFY(attached.driver().view().snapshot.revision > afterOpenRevision);
     QVERIFY(records.back().repaint);
 
     // Resolution selection from the right-click popup goes through the session.
@@ -591,9 +747,9 @@ void sessionCommandPathImpl()
     QCOMPARE(view.resolution(), 5);
     QCOMPARE(view.av(), 0.5);
 
-    // Desktop run controls drive the same session-backed lifecycle.
+    // Desktop run controls and popup edits drive the production EmissionClock path.
     SpaceView controlView;
-    controlView.resize(520, 400);
+    controlView.resize(700, 520);
     auto clock = EmissionClock::open(controlView, dropConfig);
     QVERIFY(clock);
     RunControls controls(controlView, *clock);
@@ -617,6 +773,20 @@ void sessionCommandPathImpl()
     QCOMPARE(clock->phase(), RunPhase::Stopped);
     QCOMPARE(controlView.phase(), RunPhase::Stopped);
     QCOMPARE(controlView.simulationFrame(), qint64(0));
+
+    const QPoint controlSource(controlView.width() / 2, controlView.height() / 2);
+    QTest::mouseClick(&controlView, Qt::LeftButton, {}, controlSource);
+    auto *controlField = controlView.findChild<QLineEdit *>("av-field");
+    QVERIFY(controlField && controlField->isVisible());
+    controlField->setText("2.25");
+    QTest::keyClick(controlField, Qt::Key_Return);
+    QCOMPARE(controlView.av(), 2.25);
+    QTest::mouseClick(&controlView, Qt::RightButton, {}, {650, 80});
+    auto *controlSegment = controlView.findChild<QAbstractButton *>("resolution-5");
+    QVERIFY(controlSegment && controlSegment->isVisible());
+    QTest::mouseClick(controlSegment, Qt::LeftButton);
+    QCOMPARE(controlView.resolution(), 5);
+    QCOMPARE(controlView.av(), 2.25);
 }
 
 void sessionCoherentPresentationImpl()
@@ -643,19 +813,21 @@ void sessionCoherentPresentationImpl()
                                      view.presentSessionView(frame, effects);
                                  });
         view.setChosenColorIndex(6);
-        const QColor chosen = QColor(0xFF, 0x6C, 0x05);
+        const QColor chosen(0xFF, 0x6C, 0x05);
         QCOMPARE(view.chosenColor(), chosen);
 
+        const auto initialView = attached.driver().view();
+        QVERIFY(checkOrthographicFrame(view, initialView.orientation, initialView.log2Zoom));
         const auto circles = view.previewCircles();
         QCOMPARE(circles.size(), 3);
-        const QPointF origin = projectLogical(view, QVector3D());
-        const auto scene = view.frame();
-        QVERIFY(scene);
-        const QVector3D xAxis = scene->worldToView.mapVector(QVector3D(1, 0, 0));
+        const QPointF origin = independentProject(view.size(), view.devicePixelRatioF(),
+                                                  initialView.orientation, initialView.log2Zoom,
+                                                  {0.0, 0.0, 0.0});
+        const Vec3 rotatedX = rotate(initialView.orientation, {1.0, 0.0, 0.0});
         for (int i = 0; i < circles.size(); ++i) {
             const double radius = 30.0 * (i + 1) / 3.0;
             const QPointF expectedCenter =
-                origin - QPointF(xAxis.x(), -xAxis.y()) * (0.5 * radius);
+                origin - QPointF(rotatedX.x, -rotatedX.y) * (0.5 * radius);
             QVERIFY(std::abs(circles[i].radius - radius) < 1e-6);
             QVERIFY((circles[i].center - expectedCenter).manhattanLength() < 1e-6);
         }
@@ -678,16 +850,18 @@ void sessionCoherentPresentationImpl()
         QTest::mousePress(&view, Qt::LeftButton, {}, {15, 15});
         QTest::mouseMove(&view, {90, 60});
         QTest::mouseRelease(&view, Qt::LeftButton, {}, {90, 60});
-        const auto rotated = view.frame();
-        QVERIFY(rotated);
-        const QVector3D rotatedAxis = rotated->worldToView.mapVector(QVector3D(1, 0, 0));
+        const auto rotatedView = attached.driver().view();
+        QVERIFY(checkOrthographicFrame(view, rotatedView.orientation, rotatedView.log2Zoom));
+        const Vec3 rotatedAxis = rotate(rotatedView.orientation, {1.0, 0.0, 0.0});
+        const QPointF rotatedOrigin =
+            independentProject(view.size(), view.devicePixelRatioF(), rotatedView.orientation,
+                               rotatedView.log2Zoom, {0.0, 0.0, 0.0});
         const QList<PreviewCircle> rotatedCircles = view.previewCircles();
         QCOMPARE(rotatedCircles.size(), 3);
         for (int i = 0; i < rotatedCircles.size(); ++i) {
             const double radius = 30.0 * (i + 1) / 3.0;
             const QPointF expectedCenter =
-                projectLogical(view, QVector3D()) -
-                QPointF(rotatedAxis.x(), -rotatedAxis.y()) * (0.5 * radius);
+                rotatedOrigin - QPointF(rotatedAxis.x, -rotatedAxis.y) * (0.5 * radius);
             QVERIFY((rotatedCircles[i].center - expectedCenter).manhattanLength() < 1e-4);
         }
 
@@ -731,41 +905,53 @@ void sessionCoherentPresentationImpl()
                                  });
         QVERIFY(view.previewCircles().isEmpty());
 
-        // Set a known zoom (about 20 logical pixels per world unit) through
-        // the session wheel path and derive expectations from the same view.
         const double dpr = view.devicePixelRatioF();
         const double targetZoom = std::log2(20.0 * dpr / 60.0);
-        sendWheel(view, {0, qRound(targetZoom * 960.0)});
+        QVERIFY(sendWheel(view, {0, qRound(targetZoom * 960.0)}));
         const auto frameView = attached.driver().view();
         const double scale = 60.0 * std::exp2(frameView.log2Zoom) / dpr;
         QVERIFY(scale > 10.0 && scale < 40.0);
-        QCOMPARE(frameView.snapshot.waves.size(), std::size_t(4));
-        QCOMPARE(frameView.roles.shells.size(), std::size_t(4));
-        const std::vector<chaos::interaction::ShellRole> expectedRoles =
-            complementary
-                ? std::vector<chaos::interaction::ShellRole>{
-                      chaos::interaction::ShellRole::Chosen,
-                      chaos::interaction::ShellRole::Chosen,
-                      chaos::interaction::ShellRole::Paired,
-                      chaos::interaction::ShellRole::Paired}
-                : std::vector<chaos::interaction::ShellRole>{
-                      chaos::interaction::ShellRole::Chosen,
-                      chaos::interaction::ShellRole::Chosen,
-                      chaos::interaction::ShellRole::Chosen,
-                      chaos::interaction::ShellRole::Hidden};
-        for (std::size_t i = 0; i < expectedRoles.size(); ++i)
-            QCOMPARE(frameView.roles.shells[i], expectedRoles[i]);
+        QVERIFY(checkOrthographicFrame(view, frameView.orientation, frameView.log2Zoom));
+
+        constexpr int resolution = 2;
+        constexpr double av = 7.25;
+        constexpr double endTime = 2.0;
+        const int expectedWaveCount = int(std::ceil(resolution * endTime * 60.0 / 60.0));
+        QCOMPARE(int(frameView.snapshot.waves.size()), 4);
+        QCOMPARE(int(frameView.roles.shells.size()), 4);
+        QVERIFY(expectedWaveCount == 4);
+        QCOMPARE(frameView.snapshot.sourceX, av * endTime);
+        for (int k = 0; k < 4; ++k) {
+            const auto &wave = frameView.snapshot.waves[static_cast<std::size_t>(k)];
+            const double emissionTime = double(k) / resolution;
+            QCOMPARE(wave.emission, qint64(k));
+            QCOMPARE(wave.resolution, resolution);
+            QVERIFY(std::abs(wave.emissionTime - emissionTime) < 1e-9);
+            QVERIFY(std::abs(wave.centerX - av * emissionTime) < 1e-9);
+            QVERIFY(std::abs(wave.radius - (endTime - emissionTime)) < 1e-9);
+            const int impulse = k / resolution;
+            const bool evenImpulse = impulse % 2 == 0;
+            const bool boundary = k % resolution == 0;
+            chaos::interaction::ShellRole expectedRole;
+            if (complementary)
+                expectedRole = evenImpulse ? chaos::interaction::ShellRole::Chosen
+                                           : chaos::interaction::ShellRole::Paired;
+            else
+                expectedRole = (evenImpulse || boundary)
+                                   ? chaos::interaction::ShellRole::Chosen
+                                   : chaos::interaction::ShellRole::Hidden;
+            QCOMPARE(frameView.roles.shells[static_cast<std::size_t>(k)], expectedRole);
+        }
         QCOMPARE(frameView.roles.source, chaos::interaction::SourceRole::Chosen);
         QCOMPARE(view.jelenpontColor(), view.chosenColor());
 
-        const QPointF origin = projectLogical(view, QVector3D());
-        const auto shellCenter = [&](std::size_t index) {
-            const auto &wave = frameView.snapshot.waves[index];
-            return QPointF(origin.x() + wave.centerX * scale, origin.y());
+        const auto shellCenter = [&](int index) {
+            const double emissionTime = double(index) / resolution;
+            const double centerX = av * emissionTime;
+            return independentProject(view.size(), dpr, frameView.orientation,
+                                      frameView.log2Zoom, {centerX, 0.0, 0.0});
         };
-        const auto grab = [&] { return view.grab().toImage(); };
-
-        const QImage image = grab();
+        const QImage image = view.grab().toImage();
         const QColor background(3, 5, 12);
         if (complementary) {
             QVERIFY(chosenColorPixel(pixelAt(image, shellCenter(0))));
@@ -779,24 +965,29 @@ void sessionCoherentPresentationImpl()
             QCOMPARE(pixelAt(image, shellCenter(3)), background);
         }
 
-        // 20% opacity and diffuse shading on the first chosen shell.
-        const auto &firstWave = frameView.snapshot.waves[0];
-        const double firstRadius = firstWave.radius * scale;
-        const QColor centerPixel = pixelAt(image, shellCenter(0));
-        QVERIFY(centerPixel.green() < 150);
-        QVERIFY(centerPixel.green() > background.green() + 5);
-        int minChannel = 255;
-        int maxChannel = 0;
-        for (const QPointF &offset :
-             {QPointF(0, 0), QPointF(0.6 * firstRadius, 0),
-              QPointF(-0.6 * firstRadius, 0), QPointF(0, 0.6 * firstRadius),
-              QPointF(0, -0.6 * firstRadius)}) {
-            const QColor sample = pixelAt(image, shellCenter(0) + offset);
-            minChannel = std::min(minChannel, sample.green());
-            maxChannel = std::max(maxChannel, sample.green());
-        }
-        QVERIFY(maxChannel - minChannel >= 2);
-        QVERIFY(maxChannel < 170);
+        // Tight independent 20% opacity and fixed-light diffuse expectation.
+        const QColor chosenColor(0x40, 0xE0, 0xD0);
+        const QColor pairedColor(0xFF, 0x52, 0x63);
+        const double firstRadius = (endTime - 0.0) * scale;
+        const Vec3 firstWorldCenter{0.0, 0.0, 0.0};
+        const QPointF firstCenter = shellCenter(0);
+        const QPointF centerSample =
+            firstCenter; // normal (0,0,1) at the shell center
+        const QColor expectedCenter =
+            expectedLitShellPixel(firstCenter, firstRadius, firstWorldCenter,
+                                  frameView.orientation, centerSample, chosenColor);
+        QVERIFY2(nearColor(pixelAt(image, firstCenter), expectedCenter, 5),
+                 qPrintable(QStringLiteral("center actual %1 expected %2")
+                                .arg(pixelAt(image, firstCenter).name(), expectedCenter.name())));
+        const QPointF offCenter = firstCenter + QPointF(0.45 * firstRadius, -0.25 * firstRadius);
+        const QColor expectedOff =
+            expectedLitShellPixel(firstCenter, firstRadius, firstWorldCenter,
+                                  frameView.orientation, offCenter, chosenColor);
+        QVERIFY2(nearColor(pixelAt(image, offCenter), expectedOff, 5),
+                 qPrintable(QStringLiteral("off-center actual %1 expected %2")
+                                .arg(pixelAt(image, offCenter).name(), expectedOff.name())));
+        QVERIFY(std::abs(pixelAt(image, firstCenter).green() -
+                         pixelAt(image, offCenter).green()) >= 1);
 
         // Reciprocal palette selection recolors immediately without changing
         // the session view.
@@ -804,8 +995,8 @@ void sessionCoherentPresentationImpl()
         QCOMPARE(attached.driver().view().snapshot.revision, frameView.snapshot.revision);
         QCOMPARE(attached.driver().view().snapshot.frame, qint64(120));
         QCOMPARE(attached.driver().view().snapshot.phase, RunPhase::Paused);
-        QCOMPARE(view.jelenpontColor(), Colors::chosenColor(5));
-        const QImage swapped = grab();
+        QCOMPARE(view.jelenpontColor(), pairedColor);
+        const QImage swapped = view.grab().toImage();
         QVERIFY(pairedColorPixel(pixelAt(swapped, shellCenter(0))));
         QVERIFY(pairedColorPixel(pixelAt(swapped, shellCenter(1))));
         if (complementary) {
@@ -814,6 +1005,153 @@ void sessionCoherentPresentationImpl()
         } else {
             QVERIFY(pairedColorPixel(pixelAt(swapped, shellCenter(2))));
             QCOMPARE(pixelAt(swapped, shellCenter(3)), background);
+        }
+    }
+
+    // Held endpoint matrix: resolution N x alternating x complementary.
+    for (int level : {1, 2, 5, 10}) {
+        for (bool alternating : {false, true}) {
+            for (bool complementary : {false, true}) {
+                QByteArray bytes("frame_handling = \"drop\"\npreview_count = 4\n");
+                bytes += QByteArray("resolution = ") + QByteArray::number(level == 1 ? 1 : level) + "\n";
+                bytes += QByteArray("alternating_existence = ") + (alternating ? "true" : "false") + "\n";
+                bytes += "visible_phase_duration = 1\nimperceptible_phase_duration = 1\n";
+                bytes += QByteArray("complementary_display = ") +
+                         (complementary ? "true" : "false") + "\n";
+                auto opened = openSession(bytes.constData());
+                QVERIFY(opened);
+                QVERIFY(runDropTo(*opened, 10.0, false));
+                QCOMPARE(opened->view().snapshot.phase, RunPhase::Held);
+                QCOMPARE(opened->view().snapshot.frame, qint64(600));
+                QCOMPARE(opened->view().snapshot.resolution, level);
+
+                SpaceView view;
+                view.resize(160, 100);
+                view.show();
+                QVERIFY(QTest::qWaitForWindowExposed(&view));
+                AttachedSession attached(view, std::move(*opened),
+                                         [&view](const auto &frame, const auto &effects) {
+                                             view.presentSessionView(frame, effects);
+                                         });
+                QCOMPARE(view.phase(), RunPhase::Held);
+                QCOMPARE(view.simulationFrame(), qint64(600));
+                QVERIFY(view.previewCircles().isEmpty());
+                const auto frameView = attached.driver().view();
+                QCOMPARE(frameView.snapshot.phase, RunPhase::Held);
+                QCOMPARE(frameView.snapshot.frame, qint64(600));
+                QCOMPARE(frameView.snapshot.resolution, level);
+                QCOMPARE(frameView.snapshot.alternating, alternating);
+                QCOMPARE(frameView.complementaryDisplay, complementary);
+                QCOMPARE(frameView.snapshot.sourceX, 0.0);
+                QVERIFY(checkOrthographicFrame(view, frameView.orientation, frameView.log2Zoom));
+
+                const double dpr = view.devicePixelRatioF();
+                const double targetZoom = std::log2(1000.0 * dpr / 60.0);
+                QVERIFY(sendWheel(view, {0, qRound(targetZoom * 960.0)}));
+                const auto zoomedView = attached.driver().view();
+                const double scale = 60.0 * std::exp2(zoomedView.log2Zoom) / dpr;
+                const double farthestCorner =
+                    std::hypot(view.width() / 2.0, view.height() / 2.0);
+                QVERIFY(scale / level > farthestCorner);
+                QVERIFY(checkOrthographicFrame(view, zoomedView.orientation, zoomedView.log2Zoom));
+
+                const int waveCount = 10 * level;
+                QCOMPARE(int(frameView.snapshot.waves.size()), waveCount);
+                QCOMPARE(int(frameView.roles.shells.size()), waveCount);
+                int chosen = 0;
+                int paired = 0;
+                int hidden = 0;
+                for (int k = 0; k < waveCount; ++k) {
+                    const auto &wave = frameView.snapshot.waves[static_cast<std::size_t>(k)];
+                    const double emissionTime = double(k) / level;
+                    QCOMPARE(wave.emission, qint64(k));
+                    QCOMPARE(wave.resolution, level);
+                    QVERIFY(std::abs(wave.emissionTime - emissionTime) < 1e-9);
+                    QVERIFY(std::abs(wave.centerX) < 1e-9);
+                    QVERIFY(std::abs(wave.radius - (10.0 - emissionTime)) < 1e-9);
+                    QVERIFY(wave.radius > 0.0);
+                    const int impulse = k / level;
+                    const bool evenImpulse = impulse % 2 == 0;
+                    const bool boundary = k % level == 0;
+                    chaos::interaction::ShellRole expectedRole;
+                    if (!alternating)
+                        expectedRole = chaos::interaction::ShellRole::Chosen;
+                    else if (complementary)
+                        expectedRole = evenImpulse ? chaos::interaction::ShellRole::Chosen
+                                                   : chaos::interaction::ShellRole::Paired;
+                    else
+                        expectedRole = (evenImpulse || boundary)
+                                           ? chaos::interaction::ShellRole::Chosen
+                                           : chaos::interaction::ShellRole::Hidden;
+                    const auto actualRole =
+                        frameView.roles.shells[static_cast<std::size_t>(k)];
+                    QCOMPARE(actualRole, expectedRole);
+                    if (actualRole == chaos::interaction::ShellRole::Chosen)
+                        ++chosen;
+                    else if (actualRole == chaos::interaction::ShellRole::Paired)
+                        ++paired;
+                    else
+                        ++hidden;
+                }
+                if (!alternating) {
+                    QCOMPARE(chosen, 10 * level);
+                    QCOMPARE(paired, 0);
+                    QCOMPARE(hidden, 0);
+                } else if (complementary) {
+                    QCOMPARE(chosen, 5 * level);
+                    QCOMPARE(paired, 5 * level);
+                    QCOMPARE(hidden, 0);
+                } else {
+                    QCOMPARE(chosen, 5 * (level + 1));
+                    QCOMPARE(paired, 0);
+                    QCOMPARE(hidden, 5 * (level - 1));
+                }
+                QCOMPARE(frameView.roles.source, chaos::interaction::SourceRole::Chosen);
+
+                // Every shell covers the viewport (the outermost shell is the
+                // required covering surface); composite them independently with
+                // 20% opacity and the fixed light (4, 6, 8) in paint order.
+                const QPointF sample(20.0, 50.0);
+                const QPointF center(80.0, 50.0);
+                const Vec3 lightView =
+                    rotate(zoomedView.orientation, normalized({4.0, 6.0, 8.0}));
+                double composite[3] = {3.0, 5.0, 12.0};
+                for (int k = waveCount - 1; k >= 0; --k) {
+                    const double emissionTime = double(k) / level;
+                    const double radius = (10.0 - emissionTime) * scale;
+                    QVERIFY(radius >= farthestCorner);
+                    const int impulse = k / level;
+                    const bool evenImpulse = impulse % 2 == 0;
+                    const bool boundary = k % level == 0;
+                    const bool chosen =
+                        !alternating ||
+                        (complementary ? evenImpulse : (evenImpulse || boundary));
+                    if (alternating && !complementary && !chosen)
+                        continue;
+                    const QColor color = chosen ? QColor(0x40, 0xE0, 0xD0)
+                                                : QColor(0xFF, 0x52, 0x63);
+                    const double dx = sample.x() - center.x();
+                    const double dy = sample.y() - center.y();
+                    const double nx = dx / radius;
+                    const double ny = -dy / radius;
+                    const double nz = std::sqrt(std::max(0.0, 1.0 - nx * nx - ny * ny));
+                    const double cosine =
+                        std::max(-1.0, std::min(1.0, nx * lightView.x + ny * lightView.y +
+                                                              nz * lightView.z));
+                    const double shade = 1.0 - 0.36 + 0.36 * cosine;
+                    const double channels[3] = {double(color.red()), double(color.green()),
+                                                double(color.blue())};
+                    for (int c = 0; c < 3; ++c)
+                        composite[c] = composite[c] * 0.8 + channels[c] * shade * 0.2;
+                }
+                const QColor expectedPixel(qRound(composite[0]), qRound(composite[1]),
+                                           qRound(composite[2]));
+                const QColor actualPixel = pixelAt(view, sample);
+                QVERIFY2(nearColor(actualPixel, expectedPixel, 6),
+                         qPrintable(QStringLiteral("covering actual %1 expected %2 level %3")
+                                        .arg(actualPixel.name(), expectedPixel.name())
+                                        .arg(level)));
+            }
         }
     }
 
@@ -837,11 +1175,15 @@ void sessionCoherentPresentationImpl()
         QCOMPARE(view.simulationFrame(), qint64(600));
         const double scale = 1.0;
         const double zoom = std::log2(scale * view.devicePixelRatioF() / 60.0);
-        sendWheel(view, {0, qRound(zoom * 960.0)});
-        QVERIFY(std::abs(60.0 * std::exp2(attached.driver().view().log2Zoom) /
+        QVERIFY(sendWheel(view, {0, qRound(zoom * 960.0)}));
+        const auto frameView = attached.driver().view();
+        QVERIFY(std::abs(60.0 * std::exp2(frameView.log2Zoom) /
                              view.devicePixelRatioF() -
                          scale) < 0.2);
-        const QColor pixel = pixelAt(view, projectLogical(view, QVector3D()) + QPointF(30, 0));
+        const QPointF origin = independentProject(view.size(), view.devicePixelRatioF(),
+                                                  frameView.orientation, frameView.log2Zoom,
+                                                  {0.0, 0.0, 0.0});
+        const QColor pixel = pixelAt(view, origin + QPointF(30, 0));
         QCOMPARE(pixel, QColor(3, 5, 12));
     }
 }

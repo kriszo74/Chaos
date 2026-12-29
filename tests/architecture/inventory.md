@@ -156,9 +156,10 @@ The G2 candidate at baseline `20d4562d0871191f161df0b6d92b9b5671b08a9c` routes
 session-backed `SpaceView` pointer and wheel input, popups and run commands
 through `SessionDriver`, presents one `FrameView` for projection, hit testing,
 preview and paint, and leaves the legacy synthetic branch only for unattached
-fixtures. The four retired bridge exceptions above are removed from
-`allowlist.json`; the legacy color adapter remains in `src/emission.cpp` until
-G3. New topic selectors live in `src/session-input-presentation-test.cpp` and
+fixtures, with popup accessibility roles/states and keyboard focus indicators
+restored consistently across both popups. The four retired bridge exceptions
+above are removed from `allowlist.json`; the legacy color adapter remains in
+`src/emission.cpp` until G3. New topic selectors live in `src/session-input-presentation-test.cpp` and
 `src/session-popup-test.cpp` (`sessionInputRoutingTest`, `sessionCameraPhasesTest`,
 `sessionCommandPathTest`, `sessionCoherentPresentationTest`,
 `sessionPopupAccessibilityFocusTest`, `sessionPopupEffectsCoexistenceTest`) and

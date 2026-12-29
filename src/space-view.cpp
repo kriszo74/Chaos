@@ -342,21 +342,24 @@ public:
     }
 };
 
-QAccessibleInterface *resolutionAccessibleFactory(const QString &, QObject *object)
+QAccessibleInterface *popupAccessibleFactory(const QString &, QObject *object)
 {
     if (auto *segment = dynamic_cast<ResolutionSegment *>(object))
         return new ResolutionSegmentAccessible(segment);
+    if (auto *swatch = dynamic_cast<PaletteSwatch *>(object))
+        return new ResolutionSegmentAccessible(swatch);
     if (auto *widget = qobject_cast<QWidget *>(object)) {
-        if (widget->objectName() == QLatin1String("resolution-group"))
+        if (widget->objectName() == QLatin1String("resolution-group") ||
+            widget->objectName() == QLatin1String("color-palette"))
             return new ResolutionGroupAccessible(widget);
     }
     return nullptr;
 }
 
-void installResolutionAccessibleFactory()
+void installPopupAccessibleFactory()
 {
     static const bool installed = [] {
-        QAccessible::installFactory(resolutionAccessibleFactory);
+        QAccessible::installFactory(popupAccessibleFactory);
         return true;
     }();
     Q_UNUSED(installed);
@@ -369,6 +372,7 @@ class SourcePopup : public QWidget
 public:
     explicit SourcePopup(SpaceView *view) : QWidget(view), view_(view)
     {
+        installPopupAccessibleFactory();
         setObjectName("source-popup");
         setFixedSize(244, 184);
         setStyleSheet("#source-popup { background:#171d2d; border:1px solid #38425a; border-radius:8px; }"
@@ -425,11 +429,13 @@ public:
         slider_->setGeometry(38, 128, 122, 28);
         slider_->setRange(0, 100);
         slider_->setFocusPolicy(Qt::StrongFocus);
+        slider_->setAccessibleName(QStringLiteral("AV"));
         field_ = new QLineEdit(this);
         field_->setObjectName("av-field");
         field_->setAlignment(Qt::AlignRight);
         field_->setGeometry(168, 128, 64, 28);
         field_->setFocusPolicy(Qt::StrongFocus);
+        field_->setAccessibleName(QStringLiteral("AV"));
         field_->setContextMenuPolicy(Qt::NoContextMenu);
         field_->installEventFilter(this);
         auto *zero = new QLabel("0", this);
@@ -592,7 +598,7 @@ class ResolutionPopup : public QWidget
 public:
     explicit ResolutionPopup(SpaceView *view) : QWidget(view), view_(view)
     {
-        installResolutionAccessibleFactory();
+        installPopupAccessibleFactory();
         setObjectName("resolution-popup");
         setFixedSize(244, 136);
         setCursor(Qt::ArrowCursor);
@@ -1146,6 +1152,8 @@ double SpaceView::currentLog2Zoom() const
 
 chaos::interaction::HitTarget SpaceView::hitTargetAt(const QPointF &position) const
 {
+    if (!std::isfinite(position.x()) || !std::isfinite(position.y()))
+        return chaos::interaction::HitTarget::Scene;
     const QPoint point = position.toPoint();
     if (popupAt(point))
         return chaos::interaction::HitTarget::Overlay;
@@ -1835,9 +1843,16 @@ chaos::interaction::PointerInput pointerInput(const QMouseEvent *event,
 void SpaceView::mousePressEvent(QMouseEvent *event)
 {
     if (sessionDriver_) {
-        if (event->button() == Qt::RightButton)
-            pendingResolutionAnchor_ = event->position().toPoint();
-        const auto target = hitTargetAt(event->position());
+        const QPointF position = event->position();
+        const bool finite = std::isfinite(position.x()) && std::isfinite(position.y());
+        if (event->button() == Qt::RightButton) {
+            if (finite)
+                pendingResolutionAnchor_ = position.toPoint();
+            else
+                pendingResolutionAnchor_.reset();
+        }
+        const auto target = finite ? hitTargetAt(position)
+                                   : chaos::interaction::HitTarget::Scene;
         sessionDriver_->dispatch(chaos::interaction::SessionInput::pointerInput(
             pointerInput(event, chaos::interaction::PointerAction::Press, target)));
         event->accept();
@@ -1860,9 +1875,14 @@ void SpaceView::mousePressEvent(QMouseEvent *event)
 
 void SpaceView::mouseMoveEvent(QMouseEvent *event)
 {
-    setCursor(sourceContains(event->position()) ? Qt::PointingHandCursor : Qt::ArrowCursor);
+    const QPointF position = event->position();
+    const bool finite = std::isfinite(position.x()) && std::isfinite(position.y());
+    setCursor(finite && sourceContains(position) ? Qt::PointingHandCursor : Qt::ArrowCursor);
     if (sessionDriver_) {
-        const auto target = hitTargetAt(event->position());
+        auto target = finite ? hitTargetAt(position) : chaos::interaction::HitTarget::Scene;
+        if (target == chaos::interaction::HitTarget::Overlay &&
+            (event->buttons() & Qt::LeftButton))
+            target = chaos::interaction::HitTarget::Scene;
         sessionDriver_->dispatch(chaos::interaction::SessionInput::pointerInput(
             pointerInput(event, chaos::interaction::PointerAction::Move, target)));
         return;
@@ -1887,7 +1907,10 @@ void SpaceView::mouseMoveEvent(QMouseEvent *event)
 void SpaceView::mouseReleaseEvent(QMouseEvent *event)
 {
     if (sessionDriver_) {
-        const auto target = hitTargetAt(event->position());
+        const QPointF position = event->position();
+        const bool finite = std::isfinite(position.x()) && std::isfinite(position.y());
+        const auto target = finite ? hitTargetAt(position)
+                                   : chaos::interaction::HitTarget::Scene;
         sessionDriver_->dispatch(chaos::interaction::SessionInput::pointerInput(
             pointerInput(event, chaos::interaction::PointerAction::Release, target)));
         event->accept();
@@ -1909,13 +1932,6 @@ void SpaceView::mouseReleaseEvent(QMouseEvent *event)
 
 void SpaceView::wheelEvent(QWheelEvent *event)
 {
-    const int angle = event->angleDelta().y();
-    const int delta = angle != 0 ? angle : event->pixelDelta().y();
-    if (delta == 0) {
-        event->ignore();
-        return;
-    }
-
     if (sessionDriver_) {
         chaos::interaction::WheelInput input;
         input.angleX = event->angleDelta().x();
@@ -1923,7 +1939,17 @@ void SpaceView::wheelEvent(QWheelEvent *event)
         input.pixelX = event->pixelDelta().x();
         input.pixelY = event->pixelDelta().y();
         sessionDriver_->dispatch(chaos::interaction::SessionInput::wheelInput(input));
-        event->accept();
+        if (event->angleDelta().y() == 0 && event->pixelDelta().y() == 0)
+            event->ignore();
+        else
+            event->accept();
+        return;
+    }
+
+    const int angle = event->angleDelta().y();
+    const int delta = angle != 0 ? angle : event->pixelDelta().y();
+    if (delta == 0) {
+        event->ignore();
         return;
     }
 

@@ -3,16 +3,16 @@ title: 'Route input and paint through one view'
 type: feature
 ticket: 1
 created: '2026-12-29'
-status: in-progress
+status: in-review
 baseline_revision: '20d4562d0871191f161df0b6d92b9b5671b08a9c'
 route: full
 route_source: auto
 risk: high
-review: ''
-review_source: ''
-lenses_ran: []
+review: thorough
+review_source: pinned
+lenses_ran: [blind-hunter, edge-case-hunter, verification-gap, intent-alignment, repo-rules]
 review_loop_iteration: 0
-followup_review_recommended: false
+followup_review_recommended: true
 context:
   - _bmad-output/program-chaos-simulation/arch-spine-chaos-modules/arch-spine-chaos-modules.md
   - _bmad-output/program-chaos-simulation/migration-plan-chaos-modules/migration-plan-chaos-modules.md
@@ -28,7 +28,32 @@ context:
   - tests/gui/TESTING.md
   - tests/architecture/inventory.md
 warnings: [oversized]
-deferred: []
+deferred:
+  - summary: >-
+      Session-backed accessibility tests do not capture QAccessibleAnnouncementEvent
+      selection announcements or assert decorative accessible-client exclusion
+      beyond the painted pair-preview check.
+    evidence: |-
+      The palette group/swatch roles/states and close/slider/field accessible names
+      and states are covered, and the painted pair preview has no widget. Qt 6.12.1
+      in this build exposes no installable update handler for capturing announcement
+      events in offscreen tests; real accessibility-bridge announcements remain a
+      native human observation covered by the owner waiver.
+    location: >-
+      src/session-popup-test.cpp
+    severity: medium
+  - summary: >-
+      Allowlist/inventory shared-file changes were executed from pre-recorded G2
+      removal triggers without a fresh Integration-owner sign-off in the unattended
+      run.
+    evidence: |-
+      The Integration-owned inventory already records G2 removal triggers for the
+      four retired bridge exceptions and the scope records the authorized paths,
+      but no separate Integration decision receipt was obtained during unattended
+      execution.
+    location: >-
+      tests/architecture/allowlist.json
+    severity: medium
 model: "DeepSeek V4.1 Flash 1214 (opencode-go/deepseek-v4.1-flash)"
 ---
 
@@ -101,9 +126,55 @@ model: "DeepSeek V4.1 Flash 1214 (opencode-go/deepseek-v4.1-flash)"
 
 ## Implementation Notes
 
+- Switched session-backed `SpaceView` pointer/wheel dispatch, popup effects and projection/hit/preview/paint to the Interaction façade and one `FrameView`; kept the unattached synthetic branch only for existing fixtures until G3.
+- Added `EmissionClock` popup-effect forwarding and a legacy source-color adapter so `space-view.cpp` and `run-controls.h` stop naming Simulation roles/operations.
+- Added separate topic test sources for session input/presentation and popup accessibility/focus/coexistence, including independent projection/geometry/palette oracles, N/flags Held matrix, min-size resize, overlay hit targets and focus-ring survival.
+- Popup accessibility now exposes the palette group/swatch radio roles and checked states plus AV accessible names; restored keyboard focus indicators survive window reactivation while mouse focus stays unringed.
+- Retired the four G2 production bridge exceptions and recorded the new trusted task scope; native xcb selectors and full gates were rerun after the review patches.
+
 ## Plan Change Log
 
 ## Review Triage Log
+
+### 2026-12-29 — Review pass
+- verdicts: 36 findings — high 0, medium 15, low 12, false 9, maybe-false 0
+- findings:
+  - `[medium]` `[patch]` Overlay input bypassed the session edge in tests — added session-backed hit-target/consumption assertions and kept active left drags moving over overlays routed to continue orbit.
+  - `[medium]` `[patch]` Zero-wheel bypassed session routing and pixel/horizontal wheel variants were untested — routed all session-backed wheel events through SessionInput and added zero/horizontal/pixel-only/angle assertions.
+  - `[low]` `[patch]` Degenerate-pointer test had no active gesture — press before the NaN move and assert the gesture and image are unchanged.
+  - `[medium]` `[patch]` Timer-token preservation was vacuous — added a live pending wake token/armed timer preservation test under orbit and wheel.
+  - `[low]` `[patch]` Held camera case never asserted Held — assert the Held phase and frame from the virtual advance.
+  - `[medium]` `[patch]` Coherent presentation omitted the N/flags matrix — added N {1,2,5,10} x alternating/complementary Held-600 endpoint role counts, covering-shell check and independent oracle.
+  - `[low]` `[patch]` Opacity/diffuse assertions were too loose — added an independent 20%-alpha/fixed-light expected pixel oracle.
+  - `[medium]` `[patch]` Session-backed INV-1 checks were missing — matrix now asserts orthographic depth parity, shadows disabled and fixed light (4,6,8).
+  - `[false]` `[reject]` Focus-indicator coverage limited to swatches/segments — approved UX specifies custom rings only for palette swatches and resolution segments; close/slider/field keep existing native/stylesheet behavior and G2 must not add new UX.
+  - `[false]` `[reject]` Window reactivation used direct focus events — ActiveWindowFocusReason FocusIn/FocusOut are the exact Qt activation/deactivation events and exercise the same handlers; the native human observation is covered by the owner waiver.
+  - `[medium]` `[patch]` Accessibility oracle used production palette and states were uncovered — replaced with a literal approved palette table, added palette group/swatch radio roles and checked states, close/slider/field names/states, and palette accessible factory roles plus AV accessible names.
+  - `[low]` `[patch]` New architecture exceptions were over-broad — trimmed both test-only exceptions to actually referenced headers/symbols.
+  - `[low]` `[patch]` Dead initialImage and unused test helpers — removed unused aliases/config/helper and assert image stability around invalid input.
+  - `[low]` `[reject]` Duplicated test helpers and bundled scenarios — small test-only duplication in separate ticket-required topic sources; extraction adds shared support without protecting a demonstrated fault.
+  - `[false]` `[reject]` Result document looked stale with no evidence — the review snapshot predates Finalize; Auto Run Result is written after triage and has no code defect.
+  - `[low]` `[patch]` Non-finite pointer coordinates could reach hitTargetAt — added finite guards returning Scene for non-finite positions.
+  - `[low]` `[patch]` Non-finite right-press could store an invalid popup anchor — finite guard now clears pendingResolutionAnchor_ instead.
+  - `[medium]` `[patch]` Active left drag over overlays stalled orbit — left-button Move over Overlay now routes as Scene so the active gesture continues; release/source-click behavior stays intact.
+  - `[medium]` `[patch]` Session-backed right-click placement was untested — added above/below/edge-clamp anchor placement assertions through EmissionClock.
+  - `[medium]` `[patch]` Overlay classification was bypassed by tests — added events reaching SpaceView over controls and an open popup proving right-click ignore and no-orbit left drag consumption.
+  - `[low]` `[patch]` Keyboard-action clearing of mouseFocused_ was untested — added mouse-click then Space/Return then ActiveWindowFocusReason ring-survival checks for a swatch and a segment.
+  - `[medium]` `[patch]` Pixel-only wheel conversion was untested — added pixel-only wheel zoom assertions with unchanged simulation frame/revision/phase.
+  - `[low]` `[patch]` Unused test definitions and aliases — cleaned up both new test sources.
+  - `[low]` `[patch]` Degenerate move did not run with an active drag — press-before-NaN test now verifies the active gesture is untouched.
+  - `[low]` `[patch]` Live EmissionClock adapter chain under-tested — extended the command-path test with EmissionClock AV/N edits as well as run controls.
+  - `[false]` `[reject]` Native focus surface used synthetic events — direct ActiveWindowFocusReason events exercise the production handlers; real visual native observation is waived by the recorded owner decision.
+  - `[medium]` `[patch]` Test expectations used the implementation as their own oracle — added independent quaternion projection, expected wave/role formulas and literal palette oracles.
+  - `[false]` `[reject]` Strict one-source reading challenged mirrored fields/legacy branch — production session-backed presentation reads one FrameView; the unattached legacy branch remains only for existing fixtures until G3 per migration order.
+  - `[false]` `[reject]` Gate/evidence surface was absent from the diff — the review snapshot predates Finalize; the Auto Run Result records the gate outcomes, waiver and S0 mapping.
+  - `[medium]` `[patch]` Minimum-size session-backed popup checks were missing — added resize from larger to minimum with 8 px inset, controls/source clear and popup controls reachable.
+  - `[false]` `[reject]` Focus survival synthetic test and missing parent repaint — ActiveWindowFocusReason events match Qt activation semantics and the early return only occurs when ring visibility is unchanged, so no repaint path is missing.
+  - `[medium]` `[defer]` Selection announcements/decorative a11y not fully tested — palette roles/states and non-widget pair-preview checks added; announcement-event capture has no observable hook in this Qt offscreen build and is recorded as deferred.
+  - `[medium]` `[patch]` Test oracle repeated production helpers — replaced with independent spec formulas and literal approved palette values.
+  - `[medium]` `[defer]` Allowlist/inventory changes lacked a fresh Integration sign-off — executed pre-recorded Integration removal triggers; recorded as deferred for Integration owner confirmation.
+  - `[false]` `[reject]` Separate test sources violated the GUI guide — the ticket verification table explicitly requires new GUI checks in separate topic sources; the guide was updated and session-driver-test is existing precedent.
+  - `[false]` `[reject]` Native X11 check was not recorded in the diff — native xcb selectors passed 14/14 in step 3 and the owner waiver is in ticket notes; Auto Run Result records them at Finalize.
 
 ## Design Notes
 

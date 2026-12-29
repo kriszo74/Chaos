@@ -451,18 +451,13 @@
         "provider": "interaction",
         "destination": [
           "src/interaction/include/chaos/interaction/session.h",
-          "chaos::interaction::HitTarget",
-          "chaos::interaction::PointerAction",
-          "chaos::interaction::PointerButton",
-          "chaos::interaction::PointerInput",
+          "chaos::interaction::Quaternion",
           "chaos::interaction::RunPhase",
-          "chaos::interaction::ShellRole",
-          "chaos::interaction::SourceRole",
           "chaos::interaction::Session",
-          "chaos::interaction::SessionEffects",
           "chaos::interaction::SessionInput",
           "chaos::interaction::SessionOutcome",
-          "chaos::interaction::WheelInput"
+          "chaos::interaction::ShellRole",
+          "chaos::interaction::SourceRole"
         ]
       }
     },
@@ -483,18 +478,10 @@
         "provider": "interaction",
         "destination": [
           "src/interaction/include/chaos/interaction/session.h",
-          "chaos::interaction::HitTarget",
-          "chaos::interaction::PointerAction",
-          "chaos::interaction::PointerButton",
-          "chaos::interaction::PointerInput",
           "chaos::interaction::RunPhase",
-          "chaos::interaction::ShellRole",
-          "chaos::interaction::SourceRole",
           "chaos::interaction::Session",
-          "chaos::interaction::SessionEffects",
           "chaos::interaction::SessionInput",
-          "chaos::interaction::SessionOutcome",
-          "chaos::interaction::WheelInput"
+          "chaos::interaction::SessionOutcome"
         ]
       }
     }
