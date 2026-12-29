@@ -8,6 +8,7 @@ sources: ["_bmad-output/program-chaos-simulation/tickets/initiative-chaos-simula
 companions: ["_bmad-output/program-chaos-simulation/arch-spine-chaos-modules/arch-spine-chaos-modules.md", "_bmad-output/program-chaos-simulation/migration-plan-chaos-modules/migration-plan-chaos-modules.md"]
 after: ["epic-s4-simulation"]
 refined: true
+status: done
 risk: high
 model: "GPT-6.1 Terra (openai/gpt-6.1-terra)"
 ---
@@ -79,3 +80,4 @@ No target OKRs are specified.
 - Decision (2026-12-28): P1 may hand its documented existing violations to P2 for correction, or be staged with P2 where broad exports prevent a clean initial scan. Passing checker fixtures and a recorded correction inventory permit P2 to proceed; only the full P4 pass releases T1 and G1.
 - Decision (2026-12-29): The P4 proof also gates L1, as already specified in the migration plan. Verify and clear each affected entry and story together; a ready board row alone does not establish that both copies agree.
 - Decision (2026-12-29): Add 13.4 after P4 as a documentation-only shared prerequisite. T1, G1 and L1 open only after both P4 and 13.4; D1 waits for the full epic including 13.4 because it records its tests in the final Simulation guide; L2 remains gated by epic 13 and the L1 boundary evidence. Only Integration approves 13.4 and module owners inherit their guides after merge.
+- Decision (2026-12-29): The program owner accepted the P4 integrated proof and the 13.4 documentation split, cleared the combined Unknown gates in T1, G1 and L1, and closed epic 13; D1 is unblocked and L2 remains gated by L1 boundary evidence.
