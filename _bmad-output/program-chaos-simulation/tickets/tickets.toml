@@ -33,3 +33,11 @@ title = "GUI"
 description = "The existing Qt desktop consumes the tested I2 session and removes transitional direct simulation access."
 covers = ["INIT-04"]
 okrs = []
+
+[[initiative]]
+id = 5
+slug = "initiative-source-interaction"
+title = "Source Interaction"
+description = "An independent Qt-free source-interaction boundary serves Simulation without introducing a scientific law."
+covers = ["INIT-05"]
+okrs = []

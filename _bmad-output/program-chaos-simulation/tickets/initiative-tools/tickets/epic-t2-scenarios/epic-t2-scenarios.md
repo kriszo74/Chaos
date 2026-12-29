@@ -35,20 +35,21 @@ No target OKRs are specified.
 - **REQ-01 — Replay:** The runner shall execute commands in ordinal order on fresh state per case.
 - **REQ-02 — Compare:** The runner shall compare exact values and ordered roles and use explicit absolute tolerances for continuous quantities.
 - **REQ-03 — Divergence:** IF an expectation fails, THEN the CLI shall report the first divergence and exit 1.
-- **REQ-04 — Limits:** IF a batch exceeds 256 cases or any case exceeds 2,048 operations, THEN the runner shall reject the entire input before executing any case.
-- **REQ-04 — Counting:** The runner shall count each explicit command, virtual time sample and checkpoint as one operation. An advance of several frames counts once. A checkpoint counts once regardless of the number of fields it compares.
+- **REQ-04 — Limits:** IF a batch exceeds 256 cases or any case exceeds 2,048 operations, THEN the runner shall reject the entire input before executing any case. For this limit, each explicit command, virtual time sample and checkpoint counts as one operation; a multi-frame advance or multi-field checkpoint counts once.
 - **REQ-05 — Reproducibility:** The runner shall produce identical deterministic fields for repeated identical inputs.
 - **REQ-06 — Virtual time:** The runner shall support explicit advances or injected elapsed samples without sleeping.
+- **REQ-07 — Shared API:** The Tools library shall expose ordered replay and comparison directly to typed consumers.
 
 ## Story Coverage Matrix
 
 | Story | Requirements Covered | Binding Invariants | OKRs Moved |
 | --- | --- | --- | --- |
-| Replay and compare bounded scenarios | REQ-01, REQ-02, REQ-03, REQ-04, REQ-05, REQ-06 | INV-1, INV-2 | - |
+| Replay and compare bounded scenarios | REQ-01, REQ-02, REQ-03, REQ-04, REQ-05, REQ-06, REQ-07 | INV-1, INV-2 | - |
 
 ## Done when
 
 - Reference, failure injection, independent endpoint matrix, case isolation and both limit boundaries pass.
+- Direct typed callers and the CLI obtain matching replay results.
 
 ## Boundaries
 

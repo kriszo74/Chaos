@@ -36,6 +36,7 @@ Route Qt input and rendering through the session; a person checks popup and desk
 
 - Binding invariants: `INV-1` view, `INV-2` ownership, `INV-3` controls.
 - Must not change popup geometry or create new UX.
+- GUI production consumers use the approved Interaction façade; this story does not relocate GUI files or add controls.
 
 ## Verification
 

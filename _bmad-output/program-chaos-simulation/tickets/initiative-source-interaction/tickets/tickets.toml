@@ -1,0 +1,6 @@
+[[epic]]
+id = 1
+slug = "epic-source-interaction-boundary"
+title = "Establish the source-interaction boundary"
+description = "An independent Qt-free module exposes a minimal boundary and its own test without choosing a scientific law."
+covers = ["CAP-1"]

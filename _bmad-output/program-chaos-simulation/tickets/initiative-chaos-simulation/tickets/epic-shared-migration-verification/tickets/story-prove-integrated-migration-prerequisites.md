@@ -7,7 +7,7 @@ covers: [REQ-05, REQ-06]
 invariants: [INV-1, INV-2, INV-3, INV-4, INV-5]
 context: [_bmad-output/program-chaos-simulation/arch-spine-chaos-modules/arch-spine-chaos-modules.md, _bmad-output/program-chaos-simulation/migration-plan-chaos-modules/migration-plan-chaos-modules.md]
 after: [2, epic-s4-simulation]
-refined: false
+refined: true
 hitl: false
 risk: high
 model: "GPT-6.1 Terra (openai/gpt-6.1-terra)"
@@ -17,16 +17,20 @@ model: "GPT-6.1 Terra (openai/gpt-6.1-terra)"
 
 ## Description
 
-Integration proves the guarded, isolated P1–P3 candidate before releasing the GUI and Tools starts.
+Integration proves the guarded, isolated P1–P3 candidate before releasing the GUI, Tools and Source Interaction starts.
 
 ## Requirements
 
 - **REQ-05 — Test consumers:** The integration owner shall isolate the named test-only consumers without dropping their assertions.
 - **REQ-05 — Production build:** The owner shall build the enabled production targets with testing disabled.
-- **REQ-05 — Integrated checks:** The owner shall run the current isolation matrix, architecture and scope guards on the integrated revision.
+- **REQ-05 — Isolation:** The owner shall run the current isolation matrix on the integrated revision.
+- **REQ-05 — Architecture guard:** The owner shall run the architecture guard on the integrated revision.
+- **REQ-05 — Scope guard:** The owner shall run the scope guard on the integrated revision.
 - **REQ-05 — Desktop:** The owner shall pass the complete desktop gate on the same integrated revision.
-- **REQ-05 — Evidence:** The program owner shall record the date, revision, P3 receipt and passing checks before clearing the T1 and G1 gates.
-- **REQ-06 — Failure:** IF a required check fails or an exception is unapproved, THEN the owner shall keep both starts blocked.
+- **REQ-05 — Evidence:** The program owner shall record the date, revision, P3 receipt and passing checks before clearing the T1, G1 and L1 entry and story gates.
+- **REQ-06 — Failed check:** IF a required check fails, THEN the owner shall keep all three starts blocked.
+- **REQ-06 — Unavailable check:** IF a required check is unavailable, THEN the owner shall keep all three starts blocked.
+- **REQ-06 — Exception:** IF an exception is unapproved, THEN the owner shall keep all three starts blocked.
 
 ## Invariants & Boundaries
 
@@ -39,7 +43,9 @@ Integration proves the guarded, isolated P1–P3 candidate before releasing the 
 | --- | --- | --- | --- |
 | REQ-05 | P1–P3 integrated candidate | Named test consumers are isolated; all current suites, both DPRs and fresh Qt-free builds pass | Run the desktop, isolation and guard matrices; compare required CTest names and focused selectors. |
 | REQ-05 | Testing disabled | Product targets build with no test programs, probe or test registrations | Configure a fresh build and inspect targets and CTest registrations. |
-| REQ-06 | Missing P3 receipt or failing guard | T1 and G1 remain blocked | Inspect both mirrored gates and the integrated evidence. |
+| REQ-06 | Missing P3 receipt or failing guard | T1, G1 and L1 remain blocked | Inspect each entry and story gate and the integrated evidence. |
+| REQ-06 | An unapproved exception | T1, G1 and L1 remain blocked | Run the exception negative fixture and inspect each entry and story gate against the evidence. |
+| REQ-06 | A required gate is unavailable | T1, G1 and L1 remain blocked | Simulate or record the unavailable gate in an isolated candidate and inspect each entry and story gate before any clearance. |
 
 Verify: Run P4 and the current desktop, Qt-free and boundary gates on one recorded revision.
 
@@ -53,3 +59,4 @@ Verify: Run P4 and the current desktop, Qt-free and boundary gates on one record
 
 - Unknown: The program owner must record accepted P3 facade isolation and its reader proof before P4 starts.
 - Risk: high — releasing one stream on a partial candidate can expose unguarded APIs. A separate reviewer checks the integrated revision and every required gate before clearance.
+- Decision (2026-12-29): The existing P4 handoff also covers L1, as required by the migration plan; inspect and clear each consumer's entry and story gates together only after recording passing evidence.

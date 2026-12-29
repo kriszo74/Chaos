@@ -31,6 +31,7 @@ No target OKRs are specified.
 | --- | --- | --- | --- |
 | CAP-1 | I1 normalized input and camera | epic-i1-input-camera | - |
 | CAP-2 | I2 session, scheduling and coherent presentation | epic-i2-session | - |
+| CAP-3 | P3 isolated session façade and approved value sharing | epic-session-facade-isolation | - |
 
 ## Invariants
 
@@ -42,6 +43,7 @@ No target OKRs are specified.
 
 - I1 passes Qt-free input and camera parity tests.
 - I2 passes scripted lifecycle, scheduling, stale callback and coherent-view tests using S4 fixtures.
+- P3 publishes an isolated session façade and passes its reader and existing interaction parity tests.
 
 ## Boundaries
 
@@ -59,3 +61,4 @@ No target OKRs are specified.
 - Decision (2026-12-27): the existing initiative remains the simulation owner with seven historical epics; interaction, GUI and tools extraction belongs to the three new siblings. I1 requires S4; I2 requires I1; GUI requires I2, not completion of this initiative's future research.
 - Decision (2026-12-27): the author explicitly requests I1 and I2 as phase epics. Coordinate shared build-file edits with the core owner and retest after merging concurrent tools changes; do not serialize the two workstreams.
 - Model assignment: Astra 6.3 for architecture and decisive review; Terra 6.1 for medium-risk implementation and review; DeepSeek V4.1 Flash for bounded bulk implementation and tests. Sol is excluded, including fallback.
+- Decision (2026-12-28): P3 waits for the accepted P2 story receipt, not closure of its containing shared-verification epic. P4 waits for the P3 receipt; neither requires closing this initiative.

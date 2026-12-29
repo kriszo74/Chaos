@@ -7,7 +7,7 @@ okrs: []
 invariants: ["INV-1", "INV-2", "INV-3"]
 sources: ["_bmad-output/program-chaos-simulation/tickets/initiative-gui/initiative-gui.md", "_bmad-output/program-chaos-simulation/program-chaos-simulation.md", "_bmad-output/program-chaos-simulation/arch-spine-chaos-modules/arch-spine-chaos-modules.md", "_bmad-output/program-chaos-simulation/migration-plan-chaos-modules/migration-plan-chaos-modules.md"]
 companions: ["_bmad-output/program-chaos-simulation/arch-spine-chaos-modules/arch-spine-chaos-modules.md", "_bmad-output/program-chaos-simulation/migration-plan-chaos-modules/migration-plan-chaos-modules.md"]
-after: ["epic-g3-cleanup"]
+after: ["epic-gui-source-relocation"]
 refined: true
 risk: high
 model: "GPT-6.3 Astra (openai/gpt-6.3-astra)"
@@ -59,7 +59,7 @@ Report measured changes. No test-count ratio or speed target is specified.
 ## Boundaries
 
 - Non-goal: changing application behavior, tolerances, contracts or scenario limits.
-- Touch points: S0 inventory and simulation rules — `initiative-chaos-simulation`; session replay — `initiative-interaction-engine`; CLI and storage — `initiative-tools`.
+- Touch points: S0 inventory and simulation rules — `initiative-chaos-simulation`; session replay — `initiative-interaction-engine`; CLI and storage — `initiative-tools`; independent model boundary — `initiative-source-interaction`.
 
 ## References
 

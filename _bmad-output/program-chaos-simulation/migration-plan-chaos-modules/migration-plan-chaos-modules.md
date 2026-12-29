@@ -6,8 +6,8 @@ version: 2.0.0
 category: risk-and-ops
 status: final
 created: "2026-12-27"
-updated: "2026-12-28"
-model: "GPT-6.3 Astra (openai/gpt-6.3-astra)"
+updated: "2026-12-29"
+model: "GPT-6.1 Terra (openai/gpt-6.1-terra)"
 baseline: "3cd9473"
 inspected_revision: "9bd9fac"
 sources:
@@ -58,9 +58,9 @@ sources:
 
 ### Initiative order
 
-**Current board, not the new gates.** The [program breakdown](../tickets/tickets.toml) lists Simulation, Interaction, Tools and GUI. The [program record](../program-chaos-simulation.md#notes) cleared the S4 dependency for [T1](../tickets/initiative-tools/tickets/epic-t1-headless/tickets/story-run-one-explicit-headless-case.md#notes) and accepted I2 for [G1](../tickets/initiative-gui/tickets/epic-g1-session-switch/tickets/story-run-the-desktop-through-the-session.md#notes) at `60a32ae`. Both stories are unblocked on that board. G1 still requires recovery rehearsal and native human verification. T1–T3 and G1–G3 remain unimplemented.
+**Current start gates.** The [program breakdown](../tickets/tickets.toml) lists Simulation, Interaction, Tools, GUI and Source Interaction. Historically, the [program record](../program-chaos-simulation.md#notes) cleared the S4 dependency for [T1](../tickets/initiative-tools/tickets/epic-t1-headless/tickets/story-run-one-explicit-headless-case.md#notes) and accepted I2 for [G1](../tickets/initiative-gui/tickets/epic-g1-session-switch/tickets/story-run-the-desktop-through-the-session.md#notes) at `60a32ae`. Those acceptances remain valid, but the approved REPLAN adds the separate P4 integrated shared-prerequisite proof as a start gate for both stories. T1 and G1 are currently blocked: their initiative entry and story Unknown gates require the program owner to record the P4 date, revision, provider result and passing checks before clearing them. G1 still requires recovery rehearsal and native human verification. T1–T3 and G1–G3 remain unimplemented.
 
-**Required order under the new decision.** The following gates supersede immediate starts in the previous plan. The [REPLAN proposal](#sofia-replan-proposal) describes how to reflect them on the board. No tickets, statuses or initiative settings changed here.
+**Required order under the owner decision of 2026-12-28 and approved REPLAN.** The following gates supersede immediate starts in the previous plan. The [REPLAN proposal](#sofia-replan-proposal) records the planning handoff; the P4 start gates are now reflected in the Tools and GUI initiatives and stories.
 
 ```mermaid
 flowchart LR

@@ -7,7 +7,7 @@ invariants: ["INV-2", "INV-3", "INV-4"]
 sources: ["_bmad-output/program-chaos-simulation/tickets/initiative-chaos-simulation/initiative-chaos-simulation.md", "_bmad-output/program-chaos-simulation/migration-plan-chaos-modules/migration-plan-chaos-modules.md"]
 companions: ["_bmad-output/program-chaos-simulation/arch-spine-chaos-modules/arch-spine-chaos-modules.md", "_bmad-output/program-chaos-simulation/migration-plan-chaos-modules/migration-plan-chaos-modules.md"]
 after: ["epic-shared-migration-verification"]
-refined: false
+refined: true
 risk: medium
 model: "GPT-6.1 Terra (openai/gpt-6.1-terra)"
 ---
@@ -30,6 +30,21 @@ No target OKRs are specified.
 - **INV-2 — Moving first point:** The first point shall start at the origin and move along +x at AV times the expansion rate.
 - **INV-3 — Distance as delay:** The simulation shall represent distance reached through sphere radius as time advances.
 - **INV-4 — Fixed run length:** The run shall hold at t = 10 until Stop or a new run.
+
+## Requirements
+
+- **REQ-01 — Definitions:** Simulation shall expose parameter definitions through its operational API.
+- **REQ-02 — Metadata:** Each definition shall include a stable key, type, unit, domain, scope and catalogue version.
+- **REQ-03 — Defaults:** Each applicable definition shall identify the shipped value and fallback.
+- **REQ-04 — Consistency:** Definitions shall agree with existing validation and startup behavior.
+- **REQ-05 — Isolation:** The definition query shall perform no I/O and shall not introduce a second validation policy.
+- **REQ-06 — Handoff:** The Simulation owner shall record the accepted definitions and verification evidence for T3.
+
+## Story Coverage Matrix
+
+| Story | Requirements Covered | Binding Invariants |
+| --- | --- | --- |
+| Publish authoritative parameter definitions | REQ-01, REQ-02, REQ-03, REQ-04, REQ-05, REQ-06 | INV-2, INV-3, INV-4 |
 
 ## Done when
 

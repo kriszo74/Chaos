@@ -40,6 +40,7 @@ Switch the live desktop and probe together; a person inspects native GUI behavio
 | REQ-01, REQ-03, REQ-05 | S0 lifecycle cases and I2 replay | Desktop integration covers startup, real timer delivery, signals, paint acknowledgement and load in both modes | Record each Qt-specific failure alongside the corresponding virtual-time check. Put new lifecycle checks in a dedicated test source. |
 | REQ-01, REQ-02, REQ-04 | App and probe; lifecycle and same-frame AV/N edits | One writer, coherent phase/frame and unchanged startup behavior | Lifecycle and probe tests. |
 | REQ-03 | Drop and Slowdown with delayed paint and repaint | At most one timer; final Held frame presented | Timing tests. |
+| REQ-02, REQ-03, REQ-04 | Stale keyed wake or paint token; reentrant acknowledgement; same-frame AV/N edits | Invalid callbacks do not mutate the run or duplicate timers; each notification observes the committed coherent view | Instrument the Qt adapter in both timing modes and inspect ordering. |
 | REQ-05 | Native X11 and both DPRs | Existing controls, popups and desktop gate pass | Person performs native gate; run all suites. |
 | REQ-01 | Startup read error with partial bytes | All settings fall back; partial bytes are discarded | Probe and decoder integration test. |
 | REQ-06, REQ-07 | Synthetic frames and isolated prior-green checkout | No live state is modified behind session; fresh build and affected gates pass before switch | Fixture inspection and recorded rehearsal. |

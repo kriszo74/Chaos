@@ -6,7 +6,7 @@ parent: "epic-test-optimization"
 covers: ["REQ-01", "REQ-02", "REQ-03", "REQ-04", "REQ-05", "REQ-06", "REQ-07"]
 invariants: ["INV-1", "INV-2", "INV-3"]
 context: ["_bmad-output/program-chaos-simulation/arch-spine-chaos-modules/arch-spine-chaos-modules.md", "_bmad-output/program-chaos-simulation/migration-plan-chaos-modules/migration-plan-chaos-modules.md", "_bmad-output/program-chaos-simulation/program-chaos-simulation.md", "_bmad-output/program-chaos-simulation/tickets/initiative-chaos-simulation/tickets/epic-s0-baseline/tickets/story-capture-the-green-desktop-baseline.md", "TESTING.md", "REVIEW.md"]
-after: ["epic-g3-cleanup"]
+after: ["epic-gui-source-relocation"]
 refined: true
 hitl: true
 risk: high
@@ -23,7 +23,7 @@ Split the legacy desktop suite into independently runnable tests. Use the S0 inv
 
 - **REQ-01 — Traceability:** The owner shall record each original case, behavior, primary module, successor test and reason for any overlap.
 - **REQ-02 — Topics:** The build shall compile separate GUI test sources for rendering, input, popups and run lifecycle.
-- **REQ-02 — Module boundaries:** Simulation, interaction and tools shall each run their rule tests without Qt.
+- **REQ-02 — Module boundaries:** Simulation, interaction, tools and source interaction shall each run their rule tests without Qt.
 - **REQ-03 — Focus:** The maintainer shall document working commands for module, topic and single-case runs.
 - **REQ-03 — Compatibility:** The desktop test runner shall preserve the existing focused Qt function commands.
 - **REQ-04 — Removal:** The owner shall remove only checks with a passing replacement for the same failure, inputs, tolerance and relevant environment.

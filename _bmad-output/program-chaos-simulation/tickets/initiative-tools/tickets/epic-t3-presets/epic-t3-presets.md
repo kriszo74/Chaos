@@ -40,17 +40,20 @@ No target OKRs are specified.
 - **REQ-05 — Atomicity:** The tools shall publish a complete revision atomically and preserve the previous revision on interrupted writes.
 - **REQ-06 — Replay:** The tools shall export, import and replay the exact referenced revision in a fresh process.
 - **REQ-07 — Recovery:** The owner shall rehearse storage recovery and retain a compatible reader and restorable copy.
+- **REQ-08 — Definition provenance:** The catalogue shall derive its domain definitions from the accepted Simulation D1 API.
+- **REQ-09 — Encapsulation:** The Tools public API shall not expose storage handles, parser internals or runner internals.
 
 ## Story Coverage Matrix
 
 | Story | Requirements Covered | Binding Invariants | OKRs Moved |
 | --- | --- | --- | --- |
-| Save and replay immutable presets | REQ-01, REQ-02, REQ-03, REQ-04, REQ-05, REQ-06, REQ-07 | INV-1, INV-2, INV-3 | - |
+| Save and replay immutable presets | REQ-01, REQ-02, REQ-03, REQ-04, REQ-05, REQ-06, REQ-07, REQ-08, REQ-09 | INV-1, INV-2, INV-3 | - |
 
 ## Done when
 
 - SQLite transaction recovery and versioned TOML round trips pass, including replay from a fresh database and rejection of unsupported versions without writes.
 - Local T3 can close independently; the program owns the later joint G3/T3 proof after both local gates.
+- A direct caller uses the catalogue and preset API without access to storage or parser internals.
 
 ## Boundaries
 
@@ -64,3 +67,4 @@ No target OKRs are specified.
 ## Notes
 
 - Decision (2026-12-27): The author chose SQLite for local storage and versioned TOML for preset interchange. This resolves both format prerequisites. T3 starts after T2 because replay verifies the stored revision.
+- Decision (2026-12-29): T3 additionally waits for the accepted D1 definitions and evidence; it does not wait for GUI closure.

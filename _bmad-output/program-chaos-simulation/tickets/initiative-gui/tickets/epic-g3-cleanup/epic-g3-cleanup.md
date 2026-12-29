@@ -19,7 +19,7 @@ Remove compatibility writers only after consumers and synthetic test setups use 
 
 ## Outcome
 
-The final desktop follows the four-module dependency graph with preserved behavior.
+The desktop follows the five-module dependency graph with preserved behavior.
 
 ## OKRs
 

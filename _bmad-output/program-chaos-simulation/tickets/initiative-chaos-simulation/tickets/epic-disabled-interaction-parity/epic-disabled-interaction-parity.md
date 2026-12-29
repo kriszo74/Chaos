@@ -7,7 +7,7 @@ invariants: ["INV-2", "INV-3", "INV-4"]
 sources: ["_bmad-output/program-chaos-simulation/tickets/initiative-chaos-simulation/initiative-chaos-simulation.md", "_bmad-output/program-chaos-simulation/migration-plan-chaos-modules/migration-plan-chaos-modules.md"]
 companions: ["_bmad-output/program-chaos-simulation/arch-spine-chaos-modules/arch-spine-chaos-modules.md", "_bmad-output/program-chaos-simulation/migration-plan-chaos-modules/migration-plan-chaos-modules.md"]
 after: ["epic-shared-migration-verification"]
-refined: false
+refined: true
 risk: high
 model: "GPT-6.1 Terra (openai/gpt-6.1-terra)"
 ---
@@ -30,6 +30,20 @@ No target OKRs are specified.
 - **INV-2 — Moving first point:** The first point shall start at the origin and move along +x at AV times the expansion rate.
 - **INV-3 — Distance as delay:** The simulation shall represent distance reached through sphere radius as time advances.
 - **INV-4 — Fixed run length:** The run shall hold at t = 10 until Stop or a new run.
+
+## Requirements
+
+- **REQ-01 — Disabled path:** Simulation shall skip model evaluation when source interactions are disabled.
+- **REQ-02 — Reference parity:** The disabled path shall preserve phases, frames, revisions, source, ordered waves and roles against S4.
+- **REQ-03 — Session parity:** The disabled path shall preserve the I2 replay including the initial `SetAv(0.5)` revision offset.
+- **REQ-04 — Acceptance:** The Simulation owner shall record independent matrix and replay evidence before joint migration acceptance.
+- **REQ-05 — Failure:** IF parity fails, THEN the owner shall retain or restore the green single-source path.
+
+## Story Coverage Matrix
+
+| Story | Requirements Covered | Binding Invariants |
+| --- | --- | --- |
+| Preserve the disabled-interaction reference run | REQ-01, REQ-02, REQ-03, REQ-04, REQ-05 | INV-2, INV-3, INV-4 |
 
 ## Done when
 
