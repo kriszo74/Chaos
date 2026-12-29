@@ -15,7 +15,7 @@ model: "GPT-6.1 Terra (openai/gpt-6.1-terra)"
 
 ## Description
 
-Provide a standalone CLI and in-memory runner over S4.
+Provide a typed Tools library and a thin CLI over S4.
 
 ## Outcome
 
@@ -37,16 +37,19 @@ No target OKRs are specified.
 - **REQ-03 — Invalid input:** IF the case is invalid, THEN the CLI shall report an error and exit 2 without running it.
 - **REQ-04 — Independent build:** The CLI shall build and run with GUI disabled and with testing both enabled and disabled.
 - **REQ-05 — Compatibility:** The owner shall pass the desktop and Qt-free tools gates before promotion.
+- **REQ-06 — Library:** The Tools library shall accept an explicit typed case and return a typed result or diagnostics without invoking the CLI.
+- **REQ-07 — Adapter:** The CLI shall translate input and serialize the library result without implementing a second runner.
 
 ## Story Coverage Matrix
 
 | Story | Requirements Covered | Binding Invariants | OKRs Moved |
 | --- | --- | --- | --- |
-| Run one explicit headless case | REQ-01, REQ-02, REQ-03, REQ-04, REQ-05 | INV-1, INV-2 | - |
+| Run one explicit headless case | REQ-01, REQ-02, REQ-03, REQ-04, REQ-05, REQ-06, REQ-07 | INV-1, INV-2 | - |
 
 ## Done when
 
 - The reference case runs without Qt, display or desktop config and returns 0; invalid input returns 2.
+- A direct C++ caller and the CLI agree on the reference case with testing enabled and disabled.
 
 ## Boundaries
 
@@ -60,3 +63,4 @@ No target OKRs are specified.
 ## Notes
 
 - Decision (2026-12-27): T1 starts after S4 and may run in parallel with I1.
+- Decision (2026-12-28): P4 additionally gates T1; the typed library is shared by the CLI and future GUI adapters.

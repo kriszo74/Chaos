@@ -3,7 +3,7 @@ id: 1
 type: story
 title: "Save and replay immutable presets"
 parent: "epic-t3-presets"
-covers: ["REQ-01", "REQ-02", "REQ-03", "REQ-04", "REQ-05", "REQ-06", "REQ-07"]
+covers: ["REQ-01", "REQ-02", "REQ-03", "REQ-04", "REQ-05", "REQ-06", "REQ-07", "REQ-08", "REQ-09"]
 invariants: ["INV-1", "INV-2", "INV-3"]
 context: ["_bmad-output/program-chaos-simulation/arch-spine-chaos-modules/arch-spine-chaos-modules.md", "_bmad-output/program-chaos-simulation/migration-plan-chaos-modules/migration-plan-chaos-modules.md"]
 after: ["epic-t2-scenarios"]
@@ -31,7 +31,10 @@ A researcher saves immutable preset revisions in SQLite, exports a selected revi
 - **REQ-06 — Replay:** The tools shall replay the exact revision in a fresh process.
 - **REQ-07 — Recovery:** The owner shall rehearse recovery before durable publication.
 - **REQ-07 — Reader:** The tools shall retain a compatible reader after publication.
+- **REQ-07 — Exporter:** The tools shall retain a compatible exporter after publication.
 - **REQ-07 — Backup:** The tools shall retain a restorable copy after publication.
+- **REQ-08 — Provenance:** The catalogue shall derive domain definitions from the accepted Simulation D1 API.
+- **REQ-09 — Encapsulation:** The Tools public API shall not expose storage handles, parser internals or runner internals.
 
 ## Invariants & Boundaries
 
@@ -44,9 +47,11 @@ A researcher saves immutable preset revisions in SQLite, exports a selected revi
 | --- | --- | --- | --- |
 | REQ-02, REQ-05, REQ-06, REQ-07 | Fresh stores and replay processes | The independent storage suite owns persistence and recovery; its replay checks detect wrong revision selection or lost values | Record per-case writable resources and replay evidence for joint verification and later parallel runs. No shared writable store across cases. |
 | REQ-01, REQ-02, REQ-06 | Save two revisions, export the earlier one as TOML, import into empty SQLite and replay | Format and catalogue versions, preset identity, typed values and deterministic report match the selected revision | Reopen in a fresh process and compare against the original. |
+| REQ-08, REQ-09 | Direct typed consumer enumerates the catalogue and saves a revision | Definitions match the accepted D1 revision and evidence; storage and parser internals remain inaccessible | Compare the catalogue with the recorded D1 handoff and independent examples; compile a public-only consumer. |
 | REQ-03 | Malformed TOML, missing or unsupported versions, missing, duplicate, unknown or invalid fields | Explicit input error, exit 2, no writes or fallback to desktop settings | Compare stored revisions before and after each rejection. |
 | REQ-04 | Reimport with comments and reordered keys, then change a value under the same identity | Equivalent data produces one revision; conflicting data fails without overwrite | Compare decoded records and revision counts. |
 | REQ-05, REQ-07 | Interrupt the SQLite transaction before commit, reopen after commit and attempt a read-only write | No partial records; prior revisions survive; committed data is complete; write error reported | Fault injection and recovery rehearsal using a restorable copy. |
+| REQ-07 | Verified backup and additional readable revisions after a simulated storage failure | Fresh restored store preserves identities, revisions, versions, typed values and deterministic replay results | Restore the backup to a fresh SQLite database, import additional readable revisions with the retained compatible exporter, and compare records and replay reports before resuming writes. |
 | INV-1 | Build with tools disabled and SQLite unavailable; build tools with Qt disabled | The first build needs no preset dependencies; the second runs storage tests without Qt | Use fresh build directories and inspect target dependencies. |
 | INV-1, INV-2 | No Qt, display or desktop configuration | The catalogue, transfer and replay succeed using only explicit inputs; desktop settings stay unchanged | Isolated process and byte comparison. |
 

@@ -15,7 +15,7 @@ model: "GPT-6.1 Terra (openai/gpt-6.1-terra); GPT-6.3 Astra (openai/gpt-6.3-astr
 
 ## Description
 
-Build a Qt-free scenario test engine, parameter catalogue and immutable preset revisions against the S4 simulation API.
+Build a Qt-free shared Tools library, thin CLI, scenario test engine, parameter catalogue and immutable preset revisions against the Simulation API.
 
 ## Outcome
 
@@ -44,6 +44,7 @@ No target OKRs are specified.
 - Headless replay and reports pass the migration tools gate in fresh processes.
 - SQLite revisions survive versioned TOML export, import into a fresh database, replay, interrupted writes and recovery.
 - The program-level G3/T3 comparison passes once both local gates pass on the same revision; neither local epic's closure waits on the other.
+- A typed C++ consumer and the CLI obtain matching deterministic results from the same Tools API.
 
 ## Boundaries
 
@@ -64,3 +65,4 @@ No target OKRs are specified.
 - Priority (2026-12-27): Finish the planned capabilities first. Use the [T2 input limits](tickets/epic-t2-scenarios/epic-t2-scenarios.md#requirements) for sequential CPU replay and stream results in case order.
 - Parked: The author wants to screen a million parameter combinations overnight and retrieve the ones that form time loops. Revisit automated searches once the scientific rules and loop detection criteria exist. Consider GPU acceleration only if measured CPU throughput warrants it. This goal adds no migration milestone or overnight performance guarantee.
 - Model assignment: Astra 6.3 for architecture and decisive review; Terra 6.1 for medium-risk implementation and review; DeepSeek V4.1 Flash for bounded bulk implementation and tests. Sol is excluded, including fallback.
+- Decision (2026-12-29): The approved five-module replan adds P4 as the T1 start gate and accepted D1 definitions as the T3 gate. T1 and T2 remain independent of GUI; the shared Tools API is available directly to C++ callers.
