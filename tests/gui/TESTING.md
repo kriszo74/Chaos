@@ -2,7 +2,7 @@
 title: "GUI testing guide"
 owner: gui
 status: active
-model: "DeepSeek V4.1 Flash 1214 (opencode-go/deepseek-v4.1-flash)"
+model: "DeepSeek V4.1 Flash 1214 (opencode-go/deepseek-v4.1-flash); GPT-6.1 Terra (openai/gpt-6.1-terra)"
 ---
 
 # GUI testing guide
@@ -16,6 +16,7 @@ GUI owns the app, startup I/O, Qt events, hit testing, controls, focus, popups, 
 Current GUI test files and entry points:
 
 - `src/space-view-test.cpp` — the current desktop Qt `QTest` suite.
+- `src/session-driver-test.cpp` — dedicated Qt session-driver and desktop lifecycle checks, invoked by selectors in `space-view-test`.
 - `src/main.cpp` — the `chaos` app and test-only `chaos-session-probe` entry (`CHAOS_SESSION_PROBE=1`).
 - `src/gui/CMakeLists.txt` — registers `space-view`, `chaos`, and under `BUILD_TESTING` `space-view-test`, `chaos-session-probe`, `space-view` and `space-view-dpr2`.
 
@@ -24,12 +25,13 @@ Current GUI test files and entry points:
 - `space-view-test` is the desktop Qt `QTest` executable registered as `space-view` and `space-view-dpr2` (`QT_SCALE_FACTOR=2`). It covers geometry/config/color, popup/preview/motion/run-control/held-endpoint behavior and `chaos-session-probe` process wiring. `chaos-session-probe` is built from `src/main.cpp` with `CHAOS_SESSION_PROBE=1`.
 - Build all targets with `cmake --build build/space-view --parallel 3`.
 - Run one desktop test function with `./build/space-view/space-view-test <function> [-platform offscreen]`; prefix `QT_SCALE_FACTOR=2` for DPR 2. For example, `./build/space-view/space-view-test geometryDesktopHelperForwardsCore -platform offscreen` and `QT_SCALE_FACTOR=2 ./build/space-view/space-view-test geometryDesktopHelperForwardsCore -platform offscreen`.
+- Session adapter selectors: `sessionDriverLifecycleTest`, `sessionDesktopLifecycleTest`, `sessionDesktopDraftInputTest`, `sessionDriverDelayedPaintAndReadErrorTest`, `sessionDriverReentrantCancellationTest`, `sessionDriverStalePaintTokenTest`, `sessionDriverStaleWakeTokenTest`, `sessionDriverHeldEndpointTest` and `sessionDesktopHeldEndpointTest`. Run them at both DPRs; each endpoint selector runs both timing modes through frame 600 and takes at least 20 seconds.
 - The canonical full desktop run is `ctest --test-dir build/space-view --output-on-failure` from the central index; it runs both offscreen DPR suites and the ten Qt-free suites sequentially. Use `ctest --test-dir build/space-view -R '^space-view(-dpr2)?$' --output-on-failure` only for focused desktop registration checks, never to replace the full gate on the final code state.
 
 ## Legacy Qt checks
 
 - Geometry, roles and startup rules are owned by their pure suites; Qt tests retain legacy classification/adapter checks (`geometryDesktopHelperForwardsCore`, `roleAdapterColorMapping`, `startupDecoderLegacyParity`, `startupDecoderProbeWiring`) and rendered-surface coverage.
-- AD-18 ownership: `geometry-test`, `roles-test`, `startup-test`, `state-test`, `snapshot-test` and `schedule-test` own the simulation core; the desktop `FrameSchedule` adapter, `EmissionClock` and real-timer checks stay in `space-view-test`. `space-view-test` retains the live Qt gestures, `cameraEngineParity` (the only Qt test consumer of the pure camera API, under its named test-only exception) and real timer/paint/DPR checks; `SpaceView` and `EmissionClock` remain the live desktop path until G1/G2.
+- AD-18 ownership: `geometry-test`, `roles-test`, `startup-test`, `state-test`, `snapshot-test` and `schedule-test` own the simulation core; the desktop `FrameSchedule` adapter and real-timer checks stay in `space-view-test`. The G1 desktop and probe use `EmissionClock` as a Qt adapter for one Interaction session; legacy fixture clocks remain in existing tests. `space-view-test` retains the live Qt gestures, `cameraEngineParity` (the only Qt test consumer of the pure camera API, under its named test-only exception) and real timer/paint/DPR checks.
 - Named test-only exceptions for legacy Simulation imports/references, private camera/input parity access and the desktop test link live in [tests/architecture/inventory.md](../architecture/inventory.md); keep those selectors and exceptions intact until their recorded triggers.
 
 ## Native X11 check
@@ -40,7 +42,7 @@ Current GUI test files and entry points:
 ## Coverage boundary
 
 - GUI owns the current desktop Qt suite (`src/space-view-test.cpp`), rendered-surface checks, Qt event conversion, popup/focus/accessibility/layout, native X11 checks, real timer/paint observations, DPR 2 and `chaos-session-probe` process wiring until the final test optimization.
-- GUI does not own primary pure Simulation or Interaction rules; those belong to the module guides. `EmissionClock` remains the only live run owner and `SpaceView` keeps its Qt gesture handler until G1/G2. This guide does not invent Tools or Source Interaction suites.
+- GUI does not own primary pure Simulation or Interaction rules; those belong to the module guides. The session owns the live run; `SpaceView` keeps its Qt gesture handler until G2. This guide does not invent Tools or Source Interaction suites.
 
 ## Outside-module checks
 

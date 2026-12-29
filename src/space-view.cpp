@@ -2,6 +2,7 @@
 #include "space-view.h"
 #include "colors.h"
 #include "emission.h"
+#include "gui/session-driver.h"
 #include "chaos/simulation/roles.h"
 
 #include <QMouseEvent>
@@ -880,6 +881,8 @@ SpaceView::SpaceView(QWidget *parent)
 
 void SpaceView::setPreviewCount(int count)
 {
+    if (sessionDriver_)
+        return;
     previewCount_ = count >= 3 && count <= 5 ? count : 4;
     update();
 }
@@ -901,6 +904,9 @@ QColor SpaceView::complementaryColor() const
 
 QColor SpaceView::jelenpontColor() const
 {
+    if (sessionView_)
+        return sessionView_->roles.source == chaos::interaction::SourceRole::Chosen
+            ? chosenColor() : complementaryColor();
     const auto role = chaos::simulation::sourceRole(
         static_cast<chaos::simulation::Frame>(simulationFrame_), alternatingEnabled_);
     return role == chaos::simulation::SourceRole::Chosen ? chosenColor() : complementaryColor();
@@ -908,6 +914,10 @@ QColor SpaceView::jelenpontColor() const
 
 void SpaceView::setResolution(int resolution)
 {
+    if (sessionDriver_) {
+        sessionDriver_->setResolution(resolution);
+        return;
+    }
     const bool offered = resolution == 1 || resolution == 2 || resolution == 5 || resolution == 10;
     const int normalized = offered ? resolution : 1;
     if (resolution_ == normalized)
@@ -923,6 +933,8 @@ void SpaceView::setResolution(int resolution)
 
 void SpaceView::setAlternatingEnabled(bool enabled)
 {
+    if (sessionDriver_)
+        return;
     if (alternatingEnabled_ == enabled)
         return;
     alternatingEnabled_ = enabled;
@@ -931,6 +943,8 @@ void SpaceView::setAlternatingEnabled(bool enabled)
 
 void SpaceView::setComplementaryDisplayEnabled(bool enabled)
 {
+    if (sessionDriver_)
+        return;
     if (complementaryDisplayEnabled_ == enabled)
         return;
     complementaryDisplayEnabled_ = enabled;
@@ -950,6 +964,10 @@ void SpaceView::setChosenColorIndex(int index)
 
 void SpaceView::setAv(double value)
 {
+    if (sessionDriver_) {
+        sessionDriver_->setAv(value);
+        return;
+    }
     if (!std::isfinite(value) || value < 0)
         return;
     av_ = value;
@@ -960,12 +978,50 @@ void SpaceView::setAv(double value)
 
 void SpaceView::setPhase(RunPhase phase)
 {
+    if (sessionDriver_)
+        return;
     if (phase_ == phase)
         return;
     phase_ = phase;
     if (phase != RunPhase::Held) {
         closeSourcePopup();
         closeResolutionPopup();
+    }
+    update();
+}
+
+void SpaceView::attachSession(SessionDriver *driver)
+{
+    sessionDriver_ = driver;
+    if (driver)
+        publishSessionView(driver->view());
+    else
+        sessionView_.reset();
+}
+
+void SpaceView::publishSessionView(const chaos::interaction::FrameView &view)
+{
+    const auto previousPhase = phase_;
+    const int previousResolution = resolution_;
+    const double previousAv = av_;
+    sessionView_ = view;
+    phase_ = view.snapshot.phase;
+    simulationFrame_ = view.snapshot.frame;
+    av_ = view.snapshot.av;
+    resolution_ = view.snapshot.resolution;
+    alternatingEnabled_ = view.snapshot.alternating;
+    complementaryDisplayEnabled_ = view.complementaryDisplay;
+    previewCount_ = view.previewCount;
+    if (phase_ != previousPhase && phase_ != RunPhase::Held) {
+        closeSourcePopup();
+        closeResolutionPopup();
+    }
+    if (av_ != previousAv && popup_ && popup_->isVisible())
+        popup_->sync();
+    if (resolutionPopup_ && resolution_ != previousResolution) {
+        resolutionPopup_->sync();
+        if (resolutionPopup_->isVisible())
+            resolutionPopup_->announceResolution();
     }
     update();
 }
@@ -1482,13 +1538,16 @@ std::optional<SpaceFrame> SpaceView::frame() const
     const float halfWidth = 0.5f * width() / pixelsPerUnit;
     const float halfHeight = 0.5f * height() / pixelsPerUnit;
     scene.projection.ortho(-halfWidth, halfWidth, -halfHeight, halfHeight, 0.0f, 20.0f);
-    const auto geometry = simulationGeometry(simulationFrame_, av_, resolution_);
-    scene.pointPositionWorld = QVector3D(static_cast<float>(geometry.sourceX), 0.0f, 0.0f);
+    const double sourceX = sessionView_ ? sessionView_->snapshot.sourceX
+                                        : simulationGeometry(simulationFrame_, av_, resolution_).sourceX;
+    scene.pointPositionWorld = QVector3D(static_cast<float>(sourceX), 0.0f, 0.0f);
     return scene;
 }
 
 void SpaceView::setSimulationFrame(qint64 frame)
 {
+    if (sessionDriver_)
+        return;
     simulationFrame_ = frame;
     update();
 }
@@ -1514,6 +1573,8 @@ QList<PreviewCircle> SpaceView::previewCircles() const
 
 void SpaceView::paintEvent(QPaintEvent *)
 {
+    const auto paintToken = sessionDriver_ ? sessionDriver_->pendingPaintToken()
+                                           : std::nullopt;
     const auto scene = frame();
     if (!scene)
         return;
@@ -1528,7 +1589,8 @@ void SpaceView::paintEvent(QPaintEvent *)
     const QColor complementary = complementaryColor();
     const QColor pointColor = jelenpontColor();
     const double scale = devicePixelRatioF();
-    const auto geometry = simulationGeometry(simulationFrame_, av_, resolution_);
+    const auto geometry = sessionView_ ? SimulationGeometry{} : simulationGeometry(simulationFrame_, av_, resolution_);
+    const auto &waves = sessionView_ ? sessionView_->snapshot.waves : geometry.waves;
     const double logicalPixelsPerWorld = 60.0 * std::exp2(log2Zoom_) / scale;
 
     if (shadingOrientation_ != orientation_ || shadingAv_ != av_ ||
@@ -1551,9 +1613,18 @@ void SpaceView::paintEvent(QPaintEvent *)
         return image;
     };
 
-    for (auto it = geometry.waves.crbegin(); it != geometry.waves.crend(); ++it) {
-        const ImpulseRendering rendering =
-            impulseRendering(*it, alternatingEnabled_, chosenColorIndex_, complementaryDisplayEnabled_);
+    for (auto it = waves.crbegin(); it != waves.crend(); ++it) {
+        ImpulseRendering rendering;
+        if (sessionView_) {
+            const auto index = static_cast<std::size_t>(std::distance(it, waves.crend()) - 1);
+            const auto role = sessionView_->roles.shells.at(index);
+            if (role == chaos::interaction::ShellRole::Chosen)
+                rendering = {true, chosen};
+            else if (role == chaos::interaction::ShellRole::Paired)
+                rendering = {true, complementary};
+        } else {
+            rendering = impulseRendering(*it, alternatingEnabled_, chosenColorIndex_, complementaryDisplayEnabled_);
+        }
         if (!rendering.rendered)
             continue;
         const double r = it->radius * logicalPixelsPerWorld;
@@ -1606,6 +1677,8 @@ void SpaceView::paintEvent(QPaintEvent *)
     painter.setBrush(surface);
     painter.drawEllipse(source, pointRadius, pointRadius);
     painter.end();
+    if (sessionDriver_ && paintToken)
+        sessionDriver_->painted(*paintToken);
     emit framePainted();
 }
 

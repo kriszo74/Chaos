@@ -12,9 +12,13 @@
 #include <QObject>
 
 #include <chrono>
+#include <memory>
+#include <string_view>
 #include <vector>
 
 class SpaceView;
+class SessionDriver;
+namespace chaos::interaction { struct Session; }
 
 constexpr qint64 framesPerSecond = chaos::simulation::framesPerSecond;
 constexpr qint64 finalFrame = chaos::simulation::finalFrame;
@@ -65,6 +69,10 @@ class EmissionClock : public QObject
 
 public:
     EmissionClock(SpaceView &view, FrameHandling handling);
+    EmissionClock(SpaceView &view, FrameHandling handling, chaos::interaction::Session session);
+    static std::unique_ptr<EmissionClock> open(SpaceView &view, std::string_view bytes,
+                                               bool readFailed = false);
+    ~EmissionClock() override;
     RunPhase phase() const { return phase_; }
     FrameHandling handling() const { return handling_; }
     bool isRunning() const { return phase_ == RunPhase::Running; }
@@ -93,4 +101,5 @@ private:
     std::chrono::nanoseconds accumulated_{0};
     QChronoTimer timer_;
     FrameSchedule frames_;
+    std::unique_ptr<SessionDriver> sessionDriver_;
 };

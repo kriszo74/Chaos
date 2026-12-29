@@ -634,11 +634,60 @@ void checkRadialShellParity(const QImage &pairedImage, const QImage &chosenImage
 }
 } // namespace
 
+void sessionDriverLifecycle();
+void sessionDesktopLifecycle(SpaceView &, EmissionClock &);
+void sessionDriverDelayedPaintAndReadError();
+void sessionDriverHeldEndpoint();
+void sessionDriverReentrantCancellation();
+void sessionDesktopHeldEndpoint(SpaceView &, EmissionClock &);
+void sessionDriverStalePaintToken();
+void sessionDesktopDraftInput(SpaceView &, EmissionClock &);
+void sessionDriverStaleWakeToken();
+
 class SpaceViewTest : public QObject
 {
     Q_OBJECT
 
 private slots:
+    void sessionDriverLifecycleTest() { sessionDriverLifecycle(); }
+    void sessionDriverDelayedPaintAndReadErrorTest() { sessionDriverDelayedPaintAndReadError(); }
+    void sessionDriverHeldEndpointTest() { sessionDriverHeldEndpoint(); }
+    void sessionDriverReentrantCancellationTest() { sessionDriverReentrantCancellation(); }
+    void sessionDriverStalePaintTokenTest() { sessionDriverStalePaintToken(); }
+    void sessionDriverStaleWakeTokenTest() { sessionDriverStaleWakeToken(); }
+    void sessionDesktopDraftInputTest()
+    {
+        for (auto mode : {FrameHandling::Drop, FrameHandling::Slowdown}) {
+            const auto bytes = mode == FrameHandling::Drop ? "frame_handling = \"drop\""
+                                                           : "frame_handling = \"slowdown\"";
+            SpaceView view;
+            auto clock = EmissionClock::open(view, bytes);
+            QVERIFY(clock);
+            sessionDesktopDraftInput(view, *clock);
+        }
+    }
+    void sessionDesktopHeldEndpointTest()
+    {
+        for (auto mode : {FrameHandling::Drop, FrameHandling::Slowdown}) {
+            const auto bytes = mode == FrameHandling::Drop ? "frame_handling = \"drop\""
+                                                           : "frame_handling = \"slowdown\"";
+            SpaceView view;
+            auto clock = EmissionClock::open(view, bytes);
+            QVERIFY(clock);
+            sessionDesktopHeldEndpoint(view, *clock);
+        }
+    }
+    void sessionDesktopLifecycleTest()
+    {
+        for (auto mode : {FrameHandling::Drop, FrameHandling::Slowdown}) {
+            const auto bytes = mode == FrameHandling::Drop ? "frame_handling = \"drop\""
+                                                           : "frame_handling = \"slowdown\"";
+            SpaceView view;
+            auto clock = EmissionClock::open(view, bytes);
+            QVERIFY(clock);
+            sessionDesktopLifecycle(view, *clock);
+        }
+    }
     void geometryDerivation()
     {
         for (double av : {0.0, 0.5, 1.0, 2.0}) {
@@ -2292,6 +2341,14 @@ private slots:
         QCOMPARE(suppliedStartup,
                  QByteArray("frame_handling=slowdown\npreview_count=5\nresolution=10\n"
                             "alternating=true\ncomplementary=true"));
+
+        // A read failure after valid partial bytes must discard all settings.
+        QByteArray partialReadFailure;
+        QVERIFY(runProbe({"--session-probe-startup", "--session-probe-config=" + path,
+                          "--session-probe-read-error-after=55"}, partialReadFailure));
+        QCOMPARE(partialReadFailure,
+                 QByteArray("frame_handling=drop\npreview_count=4\nresolution=1\n"
+                            "alternating=false\ncomplementary=false"));
 
         // Per-key fallback through the real startup path: invalid resolution
         // does not change valid handling, preview, alternating or display.
