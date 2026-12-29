@@ -1,0 +1,61 @@
+---
+title: "Simulation testing guide"
+owner: simulation
+status: active
+model: "DeepSeek V4.1 Flash 1214 (opencode-go/deepseek-v4.1-flash)"
+---
+
+# Simulation testing guide
+
+**Owner:** Simulation module owner. This guide is subordinate to the Integration-owned [central index](../../TESTING.md) and references its shared rules instead of overriding them.
+
+## Owned behaviors and files
+
+Simulation owns space, logical time, sources, waves, run phase, AV, global N, alternation, geometry, cadence, classification, domain validation, startup decoding and application of model results. Source layout: public headers in `src/simulation/include`, approved data values in `src/simulation/values/include`, implementations in `src/simulation/internal/`; `chaos-simulation` exports only `src/simulation/include` and `src/simulation/values/include`.
+
+Owned test files are the six suites and shared fixture under `tests/simulation/`; `tests/simulation/CMakeLists.txt` registers the suite targets and CTest names.
+
+## Suites and commands
+
+| Executable | CTest case | Owned test file and scope |
+| --- | --- | --- |
+| `geometry-test` | `chaos-simulation` | `tests/simulation/geometry-test.cpp`: geometry matrix, clamping and oracle. |
+| `roles-test` | `chaos-simulation-roles` | `tests/simulation/roles-test.cpp`: source/shell classification and independent oracles. |
+| `startup-test` | `chaos-simulation-startup` | `tests/simulation/startup-test.cpp`: `parseStartup` rules, fallbacks and diagnostics. |
+| `schedule-test` | `chaos-simulation-schedule` | `tests/simulation/schedule-test.cpp`: `FrameSchedule` deadlines and virtual-time trace. |
+| `state-test` | `chaos-simulation-state` | `tests/simulation/state-test.cpp`: `Simulation` lifecycle, validation, commands and immutability. |
+| `snapshot-test` | `chaos-simulation-snapshot` | `tests/simulation/snapshot-test.cpp`: owned snapshots and `classify`. |
+
+Direct and focused commands after the Qt-free build (`build/chaos-core`, or `build/space-view` for the desktop build):
+
+- `./build/chaos-core/geometry-test`, `./build/chaos-core/roles-test`, `./build/chaos-core/startup-test`, `./build/chaos-core/schedule-test`, `./build/chaos-core/state-test`, `./build/chaos-core/snapshot-test` — each plain C++ executable runs all checks in its own test file.
+- `ctest --test-dir build/chaos-core -R '^chaos-simulation$' --output-on-failure` (and the matching `^chaos-simulation-roles$`, `^chaos-simulation-startup$`, `^chaos-simulation-schedule$`, `^chaos-simulation-state$`, `^chaos-simulation-snapshot$` selectors) runs one owned suite.
+- During iteration, run the shared Qt-free core gate or `ctest --test-dir build/space-view -R '^chaos-' --output-on-failure` from the central index; the full desktop and Qt-free gates remain governed by the central index.
+
+## Fixture use
+
+- The shared fixture is `tests/simulation/fixtures.h`, owned by the Simulation test owner. Same-directory Simulation suites include it as `"fixtures.h"`; downstream interaction consumers include it as `../simulation/fixtures.h` and map its phase/role/outcome types to their aliases. It is test-only, repo-relative and calls no production helper or production include.
+- Its reference trace, frame-600 endpoint counts, shell-role samples, schedule deadlines/cases, source boundaries, validation/rejection cases and reason codes are independent golden expectations; add new fixture rows only in coordination with consuming guides under the central shared-fixture gate rule.
+- `schedule-test`, `state-test` and `snapshot-test` consume the shared fixture; `geometry-test`, `roles-test` and `startup-test` derive expectations independently from the specification.
+
+## Coverage boundary
+
+- The six Simulation suites own pure simulation rules, cadence, owned snapshots, `classify`, `parseStartup`, validation, commands and immutability. Geometry, roles and startup rules are owned by their pure suites.
+- Simulation tests are Qt-free plain C++ suites. They do not cover Qt event conversion, popups, painting, camera/gesture policy, the live desktop `FrameSchedule` adapter, `EmissionClock` real-timer behavior or desktop `SpaceView` wiring; those residuals stay under the GUI and Interaction guides until G1/G2.
+- Retained Qt legacy adapter/render checks (`geometryDesktopHelperForwardsCore`, `roleAdapterColorMapping`, `startupDecoderLegacyParity`, `startupDecoderProbeWiring`) stay in `src/space-view-test.cpp` under the GUI guide.
+
+## Outside-module checks
+
+- Changing public/value headers under `src/simulation/include` or `src/simulation/values/include` requires the affected Interaction suites from [tests/interaction/TESTING.md](../interaction/TESTING.md) and an Integration decision under the central shared gate rule.
+- Changing `tests/simulation/fixtures.h` requires the consuming Interaction suites and an Integration decision; the fixture owner is the Simulation test owner.
+- Guard policy, exception ownership/triggers and receipts live in [tests/architecture/inventory.md](../architecture/inventory.md); run the guard entry from the central index. Do not edit the central `TESTING.md`, `tests/architecture/allowlist.json`, `tests/architecture/inventory.md` or global shared files from this guide.
+
+## When to run
+
+| Change type | Required suites or decision |
+| --- | --- |
+| Module-private Simulation change (for example `src/simulation/internal/`, a Simulation test file or this guide) | All six owned Simulation suites (`chaos-simulation`, `chaos-simulation-roles`, `chaos-simulation-startup`, `chaos-simulation-schedule`, `chaos-simulation-state`, `chaos-simulation-snapshot`) or the affected focused suites; run the guard entry and final gates per the central index. |
+| Shared Simulation API/value change (`src/simulation/include/**`, `src/simulation/values/include/**`) | All six Simulation suites, Interaction suites in [tests/interaction/TESTING.md](../interaction/TESTING.md), the guard entry and an Integration decision. |
+| Shared-fixture change (`tests/simulation/fixtures.h`) | Simulation test owner updates the fixture, all six Simulation suites, consuming Interaction suites and an Integration decision. |
+| Global shared-file change (`TESTING.md`, root CMake, `AGENTS.md`, `tests/architecture/allowlist.json`, `tests/architecture/inventory.md`, shared scripts) | Do not edit here; requires an Integration decision and central gates. |
+| Documentation-only change to this guide | No runtime suite rerun is required; run the documentation parity/scope check and request an Integration decision for any shared-index change. |

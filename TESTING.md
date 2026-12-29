@@ -1,8 +1,19 @@
 ---
+title: "Testing"
+owner: integration
+status: active
 model: "DeepSeek V4.1 Flash 1214 (opencode-go/deepseek-v4.1-flash)"
 ---
 
 # Testing
+
+Integration-owned central index and shared test contract for Chaos. Each module owns one guide and references these shared rules instead of overriding them:
+
+- Simulation: [tests/simulation/TESTING.md](tests/simulation/TESTING.md)
+- Interaction: [tests/interaction/TESTING.md](tests/interaction/TESTING.md)
+- GUI: [tests/gui/TESTING.md](tests/gui/TESTING.md)
+- Tools: [tests/tools/TESTING.md](tests/tools/TESTING.md)
+- Source Interaction: [tests/source-interaction/TESTING.md](tests/source-interaction/TESTING.md)
 
 ## Build options
 
@@ -15,7 +26,7 @@ model: "DeepSeek V4.1 Flash 1214 (opencode-go/deepseek-v4.1-flash)"
 - Full desktop suite (once, on the final code state): `ctest --test-dir build/space-view --output-on-failure` runs the two offscreen Qt suites and the ten Qt-free suites (12 total). It takes about 8–9 minutes, must run sequentially, and uses a 600000 ms foreground timeout with background continuation if it exceeds the cap. Do not rerun it for receipt-only or documentation-only commits.
 - Iteration selector: `ctest --test-dir build/space-view -R '^chaos-' --output-on-failure` (the ten Qt-free suites, about 1 minute), plus focused test functions.
 - Qt-free core gate: `cmake -S . -B build/chaos-core -DCHAOS_BUILD_GUI=OFF -DBUILD_TESTING=ON -DCMAKE_DISABLE_FIND_PACKAGE_Qt6=ON && cmake --build build/chaos-core --parallel 3 && ctest --test-dir build/chaos-core --output-on-failure --no-tests=error`. It must succeed without Qt discovery.
-- Architecture/task-scope guards: policy is `tests/architecture/allowlist.json`; `guard.py` checks graph/exports/includes/closures/references and git scope; `test_guards.py` (`chaos-architecture-guards`) runs positive/negative fixtures and the live reader/negative compile checks. Run `python3 tests/architecture/test_guards.py --root .`. Local verification is `tests/architecture/run-local-verification.sh <scope.json>`; integration is `tests/architecture/run-integration-check.sh <scope.json>` (also runs the isolation matrix). On a clean candidate, commit code and the trusted scope record first, run local verification and integration once, then make receipt/inventory/result updates as a record-only commit; do not rerun the full desktop suite or integration for that record-only commit. Detailed rules, reader/negative fixtures and receipts are in `tests/architecture/inventory.md`.
+- Architecture/task-scope guards: policy is `tests/architecture/allowlist.json`; `guard.py` checks graph/exports/includes/closures/references and git scope; `test_guards.py` (`chaos-architecture-guards`) runs positive/negative fixtures and the live reader/negative compile checks. Run `python3 tests/architecture/test_guards.py --root .`. Local verification is `tests/architecture/run-local-verification.sh <scope.json>`; integration is `tests/architecture/run-integration-check.sh <scope.json>` (also runs the isolation matrix); the standalone matrix is `tests/architecture/run-isolation-matrix.sh`. On a clean candidate, commit code and the trusted scope record first, run local verification and integration once, then make receipt/inventory/result updates as a record-only commit; do not rerun the full desktop suite or integration for that record-only commit. Detailed rules, reader/negative fixtures and receipts are in [tests/architecture/inventory.md](tests/architecture/inventory.md).
 - Run a suite directly as `./build/chaos-core/<exe>` (or `./build/space-view/<exe>`), or via `ctest --test-dir build/chaos-core -R '^<ctest-name>$' --output-on-failure`.
 
 | Executable | CTest case | Owner / scope |
@@ -34,40 +45,48 @@ model: "DeepSeek V4.1 Flash 1214 (opencode-go/deepseek-v4.1-flash)"
 - Run one desktop test function with `./build/space-view/space-view-test <function> [-platform offscreen]`; prefix `QT_SCALE_FACTOR=2` for DPR 2. Build all targets with `cmake --build build/space-view --parallel 3`.
 - Native GUI checks use `DISPLAY=:0 QT_QPA_PLATFORM=xcb ./src/run.sh`; run native GUI tests sequentially on `DISPLAY=:0`, never concurrently with another app window.
 
-## Evidence mappings
+## Test file layout
+
+The central index stays at repository root; each module guide lives beside its owned suites and source layout:
+
+- Simulation guide `tests/simulation/TESTING.md`: suites `tests/simulation/geometry-test.cpp`, `tests/simulation/roles-test.cpp`, `tests/simulation/startup-test.cpp`, `tests/simulation/schedule-test.cpp`, `tests/simulation/state-test.cpp` and `tests/simulation/snapshot-test.cpp`; shared fixture `tests/simulation/fixtures.h`; CMake `tests/simulation/CMakeLists.txt`.
+- Interaction guide `tests/interaction/TESTING.md`: suites `tests/interaction/camera-test.cpp`, `tests/interaction/input-test.cpp` and `tests/interaction/session-test.cpp`; CMake `tests/interaction/CMakeLists.txt`.
+- GUI guide `tests/gui/TESTING.md`: current desktop Qt suite `src/space-view-test.cpp`, app/probe entry `src/main.cpp`, GUI CMake `src/gui/CMakeLists.txt`.
+- Tools guide `tests/tools/TESTING.md`: placeholder `tests/tools/CMakeLists.txt`; no registered Tools suites yet.
+- Source Interaction guide `tests/source-interaction/TESTING.md`: planned module; no registered suites or source paths exist yet.
+- Architecture guards and receipts: `tests/architecture/allowlist.json`, `tests/architecture/guard.py`, `tests/architecture/test_guards.py`, `tests/architecture/inventory.md` and `tests/architecture/scopes/`; architecture guide details stay in `tests/architecture/inventory.md`, not in a separate `tests/architecture/TESTING.md`.
+
+## Shared fixtures
 
 - `tests/simulation/fixtures.h` is a test-only, repo-relative shared fixture header (same-directory suites use `"fixtures.h"`; interaction uses `../simulation/fixtures.h`). It provides the reference trace, frame-600 endpoint counts, shell-role samples, schedule deadlines/cases, source boundaries, validation/rejection cases and reason codes, with no production includes or helper calls. Interaction consumers map its phase/role/outcome types to Interaction aliases.
-- I1 S0-intent replay mapping:
 
-  | S0 intent | Pure replay coverage | Qt-only residual checks |
-  |---|---|---|
-  | background drag | `camera-test` `checkBackgroundDragGolden`; `input-test` `checkBackgroundDragReplay` | Qt event conversion and live orbit parity (`liveInputAndBackground`, `cameraEngineParity`) |
-  | diagonal coalescing | `camera-test` `checkDiagonalSplitGolden`, `checkOrbitMatrixAndOracle` | Qt event coalescing (`diagonalOrbitIgnoresEventCoalescing`) and live parity |
-  | vertical crossing/reversal | `camera-test` `checkVerticalReversalGolden`, `checkOrbitMatrixAndOracle` | live restart path (`orbitThroughVerticalAndRestart`) and parity |
-  | wheel/fallback/limits | `camera-test` `checkWheelGoldenAndMatrix`; `input-test` `exercisePhaseIsolation` wheel dispatch | Qt wheel conversion/limits (`wheelDirectionAndLimits`) and parity |
-  | source click/threshold | `input-test` `checkSourceClickAndThreshold`, `checkSourceDragAnchor`, custom 50/4 thresholds, diagonal Manhattan cases; S0 golden axis values in `camera-test`/`input-test` | 24x24 source hit box, Qt event conversion, `QApplication::startDragDistance` default, popup routing/consumption and live threshold parity (`cameraEngineParity`) |
-  | cancellation | `input-test` `checkCancellation` | live event routing/consumption remains Qt-only |
-  | right press | `input-test` `checkRightPressAndOverlay` | popup placement/geometry, control-bar/popup ignore rules and overlay routing/consumption (`resolutionPopupRightClickPlacement` and related Qt popup checks) |
-  | overlay | `input-test` `checkRightPressAndOverlay` (ignored targets and Left release clearing) | live overlay press routing/consumption and popup coexistence routing (`space-view-test` popup checks) |
-  | phase isolation | `input-test` `checkPhaseIsolationWithS4Fixtures` | live Qt timer/paint ownership and phase presentation remain in Qt suites until G1/G2 |
+## Shared gate rule
 
-- I2 S0/S4 evidence mapping (pure `chaos-interaction-session`; no desktop wiring):
+- Module-private changes run the owning module guide's "When to run" required suites (focused selectors are allowed during iteration) and the architecture guard entry `python3 tests/architecture/test_guards.py --root .` as applicable.
+- Shared API/value changes (public or value headers under `src/<module>/include` or `src/<module>/values/include`) require the provider module's required suites, every affected consumer module guide's required suites and an Integration decision on cross-module gates and dependency isolation.
+- Shared-fixture changes (`tests/simulation/fixtures.h`) are assigned to the Simulation test owner: run the Simulation suites, any consuming module guide's required suites and an Integration decision before release.
+- Global shared-file changes (`TESTING.md`, root CMake files, `AGENTS.md`, `tests/architecture/allowlist.json`, `tests/architecture/inventory.md` and shared verification scripts) require an Integration decision; only Integration serializes them and no module guide overrides this central contract. Architecture guard details stay in `tests/architecture/inventory.md`; do not add `tests/architecture/TESTING.md`.
+- The full desktop suite (`ctest --test-dir build/space-view --output-on-failure`) and Qt-free core gate remain mandatory until separate test-optimization acceptance; module guides may not narrow, weaken or waive them. On the final code state they are required for code, CMake or test-command changes; documentation-only or receipt-only commits do not rerun the full desktop suite or integration, per the clean-candidate sequence above.
 
-  | S0/S4 evidence | Pure session coverage | Retained Qt live-owner residual checks |
-  |---|---|---|
-  | S4 reference trace (`Start`/`Pause`/edits/`Resume`/`Held`/`Stop`; trace starts at AV 0.5, preconditioned by `SetAv(0.5)` from session AV 0.0 with +1 revision offset) | `runReferenceTrace(false/true)` across both display flags plus `checkDispatchOrderCoherenceAndValidation` | Desktop `SpaceView`/`EmissionClock` lifecycle remains unchanged until G1 |
-  | session-reachable frame deadlines, early wake, Drop/Slowdown due frames and 600 cap | `checkDropDeadlinesEarlyWakeDelayedAndCap`, `checkSlowdownPaintAndArming`, `checkPauseResumeFractionalSlot`, `checkTimeArithmeticEdges` | Real timer deadlines and delayed rendering remain in `space-view-test` (`frameDeadlines`, `delayedRendering`, timing-mode checks) |
-  | delayed rendering and paint acknowledgement | `checkSlowdownPaintAndArming`, `checkSlowdownFullRunAndResume` | Real `framePainted` delivery, paint timing and rendering remain Qt-owned until G1/G2 |
-  | pause/held/fractional slot and restart reset | `checkPauseResumeFractionalSlot`, `checkSlowdownFullRunAndResume`, `checkTokenLifecycleAndInvalidation` | Live pause/held timers and run-control presentation remain in `space-view-test` |
-  | stale, repeated, wrong-kind, prior-generation/run/frame callbacks and same-frame edits | `checkTokenLifecycleAndInvalidation`, `checkSlowdownPaintAndArming`, `checkCameraInEveryPhaseAndPendingPaint` | Real reentrant paint/timer delivery and DPR 2 behavior remain in `space-view-test` |
-  | startup bytes/read error/invalid config | `checkOpenDiagnosticsAndInitialView` | `QFile`/probe lookup stays in `main.cpp` and `space-view-test` until G1 |
-  | camera/zoom in every phase | `checkCameraInEveryPhaseAndPendingPaint` | Live `SpaceView` gestures and `cameraEngineParity` remain in `space-view-test` until G2 |
+## Ownership and hotspot map
 
-  The session suite deliberately does not switch the desktop: `EmissionClock` remains the only live run owner, `SpaceView` keeps its Qt gesture handler, and both offscreen DPR suites must pass unchanged.
+Each document has one owner and is changed only by its owner; changing another owner's document requires that owner's approval. Module guides are subordinate to this Integration-owned index and never override the shared rules above.
+
+| Document / hotspot | Owner | Scope and change rule |
+| --- | --- | --- |
+| `TESTING.md` (this central index) | Integration | Build options, canonical gates, suite/command roster, shared fixtures, conventions, ownership map, shared gate rule and guide links. Integration serializes edits; module owners propose changes. |
+| `tests/simulation/TESTING.md` | Simulation | Simulation-owned suites, files, commands, fixture use, coverage boundary and "When to run" table. |
+| `tests/interaction/TESTING.md` | Interaction | Interaction-owned suites, files, commands, I1/I2 evidence mappings with Qt residuals, coverage boundary and "When to run" table. |
+| `tests/gui/TESTING.md` | GUI | Current desktop Qt suite in `src/space-view-test.cpp`, legacy checks, focused/DPR 2 commands, native X11 check and layout/native-change convention. |
+| `tests/tools/TESTING.md` | Tools | Planned Tools coverage boundary, gates and "When to run" table; no registered suites yet. |
+| `tests/source-interaction/TESTING.md` | Source Interaction | Planned leaf coverage boundary, gates and "When to run" table; no registered suites yet. |
+| [tests/architecture/inventory.md](tests/architecture/inventory.md) | Integration | Authoritative guard details, exception owners/triggers and receipts; link only, never edit from a module guide. |
+| `tests/simulation/fixtures.h` | Simulation test owner | Shared test-only fixture header; changes follow the shared-fixture gate rule and require rerunning consuming guides' suites. |
+| `src/space-view-test.cpp` | GUI | Current desktop Qt suite and retained live Qt residuals until the final optimization story. |
 
 ## Conventions
 
 - Test oracles derive expected values from the specification formulas or predicates, not by repeating production expressions or calling production helpers; use production helpers only for explicit adapter-parity and legacy regression checks.
 - Geometry, roles and startup rules are owned by their pure suites; Qt tests retain legacy classification/adapter checks (`geometryDesktopHelperForwardsCore`, `roleAdapterColorMapping`, `startupDecoderLegacyParity`, `startupDecoderProbeWiring`) and rendered-surface coverage.
 - AD-18 ownership: `geometry-test`, `roles-test`, `startup-test`, `state-test`, `snapshot-test` and `schedule-test` own the simulation core; the desktop `FrameSchedule` adapter, `EmissionClock` and real-timer checks stay in `space-view-test`. `camera-test` and `input-test` include the private Interaction policy headers; `session-test` and production consumers use the public façade only. `space-view-test` retains the live Qt gestures, `cameraEngineParity` (the only Qt test consumer of the pure camera API, under its named test-only exception) and real timer/paint/DPR checks; `SpaceView` and `EmissionClock` remain the live desktop path until G1/G2.
-- Add new tests next to their topic group in `src/space-view-test.cpp` and keep existing tests green; when a UI layout or minimum view size changes, update geometry expectations in the same change. For popup, overlay or minimum-size changes, follow `REVIEW.md` and run the native X11 check, not only the offscreen suites.
+- GUI layout and native-change conventions live in `tests/gui/TESTING.md`.

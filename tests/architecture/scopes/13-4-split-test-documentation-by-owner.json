@@ -1,0 +1,18 @@
+{
+  "ticket": "13.4",
+  "title": "Split test documentation by owner",
+  "base": "ef820a948222272270ad998d110f1bac3b82a6b2",
+  "owner": "Integration",
+  "approved_by": "Integration module owner (story 13.4; documentation-only test split scope)",
+  "allowed_paths": [
+    "TESTING.md",
+    "tests/simulation/TESTING.md",
+    "tests/interaction/TESTING.md",
+    "tests/gui/TESTING.md",
+    "tests/tools/TESTING.md",
+    "tests/source-interaction/TESTING.md",
+    "tests/architecture/scopes/13-4-split-test-documentation-by-owner.json",
+    "_bmad-output/program-chaos-simulation/tickets/initiative-chaos-simulation/tickets/epic-shared-migration-verification/tickets/story-split-test-documentation-by-owner-result.md"
+  ],
+  "notes": "Integration-owned documentation-only 13.4 scope: the central index TESTING.md, the five module-owned guides, the trusted scope record and this story's result evidence. Production sources, test sources, CMake files, allowlist, inventory, AGENTS.md, shared scripts, ticket plan files and tests/architecture/TESTING.md remain unchanged."
+}

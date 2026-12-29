@@ -1,0 +1,63 @@
+---
+title: "GUI testing guide"
+owner: gui
+status: active
+model: "DeepSeek V4.1 Flash 1214 (opencode-go/deepseek-v4.1-flash)"
+---
+
+# GUI testing guide
+
+**Owner:** GUI module owner. This guide is subordinate to the Integration-owned [central index](../../TESTING.md) and references its shared rules instead of overriding them.
+
+## Owned behaviors and files
+
+GUI owns the app, startup I/O, Qt events, hit testing, controls, focus, popups, palette (`src/colors.cpp`), preview, projection, shading, timer and paint adapters. The desktop sources and Qt suite remain in `src/` until the file-move story; `src/gui/CMakeLists.txt` owns the GUI targets.
+
+Current GUI test files and entry points:
+
+- `src/space-view-test.cpp` — the current desktop Qt `QTest` suite.
+- `src/main.cpp` — the `chaos` app and test-only `chaos-session-probe` entry (`CHAOS_SESSION_PROBE=1`).
+- `src/gui/CMakeLists.txt` — registers `space-view`, `chaos`, and under `BUILD_TESTING` `space-view-test`, `chaos-session-probe`, `space-view` and `space-view-dpr2`.
+
+## Current desktop Qt suite
+
+- `space-view-test` is the desktop Qt `QTest` executable registered as `space-view` and `space-view-dpr2` (`QT_SCALE_FACTOR=2`). It covers geometry/config/color, popup/preview/motion/run-control/held-endpoint behavior and `chaos-session-probe` process wiring. `chaos-session-probe` is built from `src/main.cpp` with `CHAOS_SESSION_PROBE=1`.
+- Build all targets with `cmake --build build/space-view --parallel 3`.
+- Run one desktop test function with `./build/space-view/space-view-test <function> [-platform offscreen]`; prefix `QT_SCALE_FACTOR=2` for DPR 2. For example, `./build/space-view/space-view-test geometryDesktopHelperForwardsCore -platform offscreen` and `QT_SCALE_FACTOR=2 ./build/space-view/space-view-test geometryDesktopHelperForwardsCore -platform offscreen`.
+- The canonical full desktop run is `ctest --test-dir build/space-view --output-on-failure` from the central index; it runs both offscreen DPR suites and the ten Qt-free suites sequentially. Use `ctest --test-dir build/space-view -R '^space-view(-dpr2)?$' --output-on-failure` only for focused desktop registration checks, never to replace the full gate on the final code state.
+
+## Legacy Qt checks
+
+- Geometry, roles and startup rules are owned by their pure suites; Qt tests retain legacy classification/adapter checks (`geometryDesktopHelperForwardsCore`, `roleAdapterColorMapping`, `startupDecoderLegacyParity`, `startupDecoderProbeWiring`) and rendered-surface coverage.
+- AD-18 ownership: `geometry-test`, `roles-test`, `startup-test`, `state-test`, `snapshot-test` and `schedule-test` own the simulation core; the desktop `FrameSchedule` adapter, `EmissionClock` and real-timer checks stay in `space-view-test`. `space-view-test` retains the live Qt gestures, `cameraEngineParity` (the only Qt test consumer of the pure camera API, under its named test-only exception) and real timer/paint/DPR checks; `SpaceView` and `EmissionClock` remain the live desktop path until G1/G2.
+- Named test-only exceptions for legacy Simulation imports/references, private camera/input parity access and the desktop test link live in [tests/architecture/inventory.md](../architecture/inventory.md); keep those selectors and exceptions intact until their recorded triggers.
+
+## Native X11 check
+
+- Native GUI checks use `DISPLAY=:0 QT_QPA_PLATFORM=xcb ./src/run.sh`; run native GUI tests sequentially on `DISPLAY=:0`, never concurrently with another app window. The central index owns this cross-worktree display serialization rule.
+- For popup, overlay, input, layout or minimum-size changes, follow `REVIEW.md` and run the native X11 check, not only the offscreen suites. Run the affected native selectors sequentially after the manual check, for example `DISPLAY=:0 QT_QPA_PLATFORM=xcb ./build/space-view/space-view-test resolutionPopupLayoutAndAccessibility resolutionPopupCoexistence resolutionPopupControlsAndMinimumView resolutionPopupKeyboardAndDismissal resizeKeepsSourceAndControlsAccessible colorControlKeyboardAndDirtyAv`.
+
+## Coverage boundary
+
+- GUI owns the current desktop Qt suite (`src/space-view-test.cpp`), rendered-surface checks, Qt event conversion, popup/focus/accessibility/layout, native X11 checks, real timer/paint observations, DPR 2 and `chaos-session-probe` process wiring until the final test optimization.
+- GUI does not own primary pure Simulation or Interaction rules; those belong to the module guides. `EmissionClock` remains the only live run owner and `SpaceView` keeps its Qt gesture handler until G1/G2. This guide does not invent Tools or Source Interaction suites.
+
+## Outside-module checks
+
+- Changes to shared Simulation or Interaction public/value headers require the provider suites, affected GUI parity selectors, the full desktop suite and the Qt-free core gate per the central index, and an Integration decision.
+- Changes to the Simulation-owned shared fixture `tests/simulation/fixtures.h` require the central shared-fixture gate rule and an Integration decision; no GUI suite includes it directly, so rerun affected GUI parity checks only when Interaction/Simulation behavior or fixtures change.
+- Guard details and exception ownership are in [tests/architecture/inventory.md](../architecture/inventory.md); do not edit central `TESTING.md`, allowlist, inventory, global shared files or add `tests/architecture/TESTING.md` from this guide.
+
+## Conventions
+
+- Add new tests next to their topic group in `src/space-view-test.cpp` and keep existing tests green; when a UI layout or minimum view size changes, update geometry expectations in the same change. For popup, overlay or minimum-size changes, follow `REVIEW.md` and run the native X11 check, not only the offscreen suites.
+
+## When to run
+
+| Change type | Required suites or decision |
+| --- | --- |
+| Module-private GUI change (`src/space-view-test.cpp`, current desktop `src/` sources, popup/layout/rendering changes) | Focused `space-view-test <function> -platform offscreen` at default DPR and with `QT_SCALE_FACTOR=2` for iteration; the full desktop suite and Qt-free core gate once on the final code state per the central index; run the native X11 check for popup, overlay, input, layout or minimum-size changes. |
+| Shared public API or value change affecting GUI (Simulation or Interaction headers under `src/*/include` or `src/*/values/include`) | Provider module suites, affected GUI parity selectors at both DPRs, the full desktop suite and the Qt-free core gate on the final code state per the central index, and an Integration decision. |
+| Shared-fixture change (`tests/simulation/fixtures.h`) | No GUI suite consumes the fixture directly; Integration decides whether GUI parity selectors need a rerun, and the Simulation fixture owner runs the shared gate rule. |
+| Global shared-file change (`TESTING.md`, root CMake, `AGENTS.md`, `tests/architecture/allowlist.json`, `tests/architecture/inventory.md`, shared scripts) | Do not edit here; requires an Integration decision and central gates. |
+| Documentation-only change to this guide | No runtime suite rerun is required; run the documentation parity/scope check and request an Integration decision for any shared-index change. |
