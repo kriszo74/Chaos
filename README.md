@@ -17,7 +17,6 @@ _bmad-output/         planning artifacts, tickets and generated test artifacts
 .agents/skills/       installed BMad skills (gitignored, restored from skills-lock.json)
 skills-lock.json      pins the installed skills to their upstream repos and commits
 AGENTS.md             agent-facing rules and conventions for this repository
-bmad-maintenance.md   maintenance notes that do not belong in the README
 ```
 
 ## Installation steps
