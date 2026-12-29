@@ -12,3 +12,11 @@ title = "I2 — Publish a coherent session"
 description = "The session maps commands and virtual-time callbacks to coherent views and effects."
 covers = ["CAP-2"]
 after = [{ epic = 1, needs = "normalized inputs and camera policy" }]
+
+[[epic]]
+id = 3
+slug = "epic-session-facade-isolation"
+title = "Isolate the session facade"
+description = "Interaction publishes a session facade that exposes only approved observation values to consumers."
+covers = ["CAP-3"]
+after = [{ epic = 2, needs = "the accepted I2 session and camera" }]
