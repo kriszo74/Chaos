@@ -33,19 +33,21 @@ The long-term development goal is to run up to four independent workstreams over
 | INIT-02 | Interaction module: input, camera, scheduling orchestration and session façade | initiative-interaction-engine | - |
 | INIT-03 | Tools module: headless scenarios, parameter catalogue and preset revisions | initiative-tools | - |
 | INIT-04 | GUI module: existing desktop through the interaction façade | initiative-gui | - |
+| INIT-05 | Source Interaction module: independent scientific-calculation boundary, consumed only by Simulation | initiative-source-interaction | - |
 
 ## Done when
 
 - `tickets.py status` on the program reports every child's state, and no work sits outside the tree.
 - Each started module names its outcome and keeps its decision record.
 - Every ticket in the tree names its source.
-- Once the G3 and T3 local gates pass on the same revision, the GUI and tools owners jointly compare the real desktop session against the CLI report at frames 60 and 61, after each paused AV/N edit and at Held/600, including phase, parameters, source, ordered shells and roles with the migration plan's tolerances. Record the shared evidence before closing the program's migration; local epic closure does not wait on the other epic.
+- After L2 no-interaction parity and M1 GUI relocation, run G3 and T3 local gates on the same revision. The GUI and tools owners jointly compare the real desktop session against the CLI report at frames 60 and 61, after each paused AV/N edit and at Held/600, including phase, parameters, source, ordered shells and roles with the migration plan's tolerances. Record the shared evidence before closing the program's migration; local epic closure does not wait on the other epic.
 - After that comparison, complete the [test optimization story](tickets/initiative-gui/tickets/epic-test-optimization/tickets/story-optimize-cross-module-test-coverage-and-execution.md). Verify the physical split of the desktop suite, coverage of every baseline behavior and measured runtime changes. Repeat G3, T3 and the joint comparison on the same optimized revision before closing the migration.
 
 ## Boundaries
 
 - Non-goal: deciding a child's requirements before its own discovery or PRD.
 - Non-goal: scientific interaction laws, new UI screens and Step behavior; these remain separate discovery.
+- The permitted module dependencies, shared prerequisites and local closure gates follow the [five-module architecture](arch-spine-chaos-modules/arch-spine-chaos-modules.md#design-paradigm-and-boundaries) and [migration plan](migration-plan-chaos-modules/migration-plan-chaos-modules.md#initiative-order).
 
 ## References
 
@@ -64,3 +66,4 @@ The long-term development goal is to run up to four independent workstreams over
 - Decision (2026-12-27): The author approved one primary test owner per behavior across the 13 migration stories and one final optimization story. GUI maintains the legacy suite and coordinates the split. Record the date, revision and first passing joint result before clearing that story's entry and file gates.
 - Decision (2026-12-28): The owner [accepted S4 closure](tickets/initiative-chaos-simulation/tickets/epic-s4-simulation/epic-s4-simulation.md#notes) after the [retrospective](tickets/initiative-chaos-simulation/tickets/epic-s4-simulation/epic-s4-simulation-retrospective.md#verdict) (`accepted-with-open-items`; DW-6 subsequently resolved). [Story 12.1 verification](tickets/initiative-chaos-simulation/tickets/epic-s4-simulation/tickets/story-run-deterministic-state-and-retain-snapshots-result.md#verification-performed) at `f4e6871` confirmed the simulation API and independent fixtures: Qt-free 6/6, desktop 8/8 and focused desktop 7/7 passed. Removed both simulation `after` edges and cleared the I1 and T1 Unknown gates. Interaction and tools can start independently. `initiative-chaos-simulation` remains `in-progress` as simulation-module owner.
 - Decision (2026-12-28): The owner [accepted I2 closure](tickets/initiative-interaction-engine/tickets/epic-i2-session/epic-i2-session.md#notes) at `60a32ae` on `main`. [Story 2.1 verification](tickets/initiative-interaction-engine/tickets/epic-i2-session/tickets/story-drive-a-coherent-session-with-virtual-time-result.md#verification) at `19ffa4c` recorded 9/9 Qt-free and 11/11 desktop suites passing. All nine Qt-free suites passed again on `main`, including camera, input and session. The tested session and camera values satisfy the G1 prerequisite. Cleared the GUI initiative dependency and the G1 story and entry blockers. G1 still requires a recovery rehearsal and human verification of the native desktop.
+- Decision (2026-12-28): The author approved the five-module migration replan. P1–P4 gate T1 and G1; D1 gates T3; L1–L2 and M1 precede the same-revision joint proof. G3 and T3 retain independent local closures. The P4 gate supersedes the earlier G1 and T1 start clearances without reinstating the accepted S4 or I2 prerequisites.

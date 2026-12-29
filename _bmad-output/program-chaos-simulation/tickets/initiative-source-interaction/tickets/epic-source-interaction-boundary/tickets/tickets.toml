@@ -1,0 +1,14 @@
+[[entry]]
+id = 1
+type = "story"
+title = "Establish an independent model boundary"
+description = "Source Interaction supplies a Qt-free independent target, minimal boundary and module test without choosing a scientific law."
+verify = "Build the target and public boundary without other Chaos modules; run its test and reject a reverse dependency."
+covers = ["REQ-01", "REQ-02", "REQ-03", "REQ-04", "REQ-05", "REQ-06"]
+invariants = ["INV-1", "INV-2"]
+context = ["_bmad-output/program-chaos-simulation/arch-spine-chaos-modules/arch-spine-chaos-modules.md", "_bmad-output/program-chaos-simulation/migration-plan-chaos-modules/migration-plan-chaos-modules.md"]
+after = []
+unknown = "The program owner must record P4 integrated shared-prerequisite proof before L1 starts."
+hitl = false
+risk = "high"
+refine = true
