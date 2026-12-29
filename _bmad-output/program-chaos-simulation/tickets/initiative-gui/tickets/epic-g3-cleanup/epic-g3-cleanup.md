@@ -62,3 +62,4 @@ No target OKRs are specified.
 ## Notes
 
 - Decision (2026-12-27): G3 follows G2; the joint comparison belongs to program acceptance after both local gates on the same revision. This supersedes draft REQ-06 and avoids a circular closure or GUI-to-tools dependency.
+- Decision (2026-12-29): The owner waives separate human native observations for the story, including the recovery rehearsal; automated native and other gates remain required. Record the waiver and unverified observations in the result before closure.

@@ -2,12 +2,12 @@
 id = 1
 type = "story"
 title = "Route input and paint through one view"
-description = "The existing GUI consumes interaction input and one frame view; a person verifies native parity."
+description = "The existing GUI consumes interaction input and one frame view; automated native checks exercise parity."
 verify = "Replay camera, popup and rendering matrices and perform the native GUI gate."
 covers = ["REQ-01", "REQ-02", "REQ-03", "REQ-04", "REQ-05"]
 invariants = ["INV-1", "INV-2", "INV-3"]
 context = ["_bmad-output/program-chaos-simulation/arch-spine-chaos-modules/arch-spine-chaos-modules.md", "_bmad-output/program-chaos-simulation/migration-plan-chaos-modules/migration-plan-chaos-modules.md", "_bmad-output/program-chaos-simulation/tickets/initiative-chaos-simulation/ux-source-preview.md", "_bmad-output/program-chaos-simulation/tickets/initiative-chaos-simulation/ux-resolution-increase.md", "_bmad-output/program-chaos-simulation/tickets/initiative-chaos-simulation/ux-colors.md", "_bmad-output/program-chaos-simulation/tickets/initiative-chaos-simulation/ux-alternating-existence.md", "_bmad-output/program-chaos-simulation/tickets/initiative-chaos-simulation/ux-source-preview-states.svg", "_bmad-output/program-chaos-simulation/tickets/initiative-chaos-simulation/ux-resolution-increase-states.svg", "_bmad-output/program-chaos-simulation/tickets/initiative-chaos-simulation/ux-colors-states.svg", "_bmad-output/program-chaos-simulation/tickets/initiative-chaos-simulation/ux-alternating-existence-states.svg"]
 after = ["epic-g1-session-switch"]
-hitl = true
+hitl = false
 risk = "high"
 refine = true

@@ -8,7 +8,7 @@ invariants: ["INV-1", "INV-2", "INV-3"]
 context: ["_bmad-output/program-chaos-simulation/arch-spine-chaos-modules/arch-spine-chaos-modules.md", "_bmad-output/program-chaos-simulation/migration-plan-chaos-modules/migration-plan-chaos-modules.md", "_bmad-output/program-chaos-simulation/tickets/initiative-chaos-simulation/ux-source-preview.md", "_bmad-output/program-chaos-simulation/tickets/initiative-chaos-simulation/ux-resolution-increase.md", "_bmad-output/program-chaos-simulation/tickets/initiative-chaos-simulation/ux-colors.md", "_bmad-output/program-chaos-simulation/tickets/initiative-chaos-simulation/ux-alternating-existence.md", "_bmad-output/program-chaos-simulation/tickets/initiative-chaos-simulation/ux-source-preview-states.svg", "_bmad-output/program-chaos-simulation/tickets/initiative-chaos-simulation/ux-resolution-increase-states.svg", "_bmad-output/program-chaos-simulation/tickets/initiative-chaos-simulation/ux-colors-states.svg", "_bmad-output/program-chaos-simulation/tickets/initiative-chaos-simulation/ux-alternating-existence-states.svg"]
 after: ["epic-g1-session-switch"]
 refined: true
-hitl: true
+hitl: false
 risk: high
 model: "GPT-6.1 Terra (openai/gpt-6.1-terra); GPT-6.3 Astra (openai/gpt-6.3-astra)"
 ---
@@ -16,7 +16,7 @@ model: "GPT-6.1 Terra (openai/gpt-6.1-terra); GPT-6.3 Astra (openai/gpt-6.3-astr
 
 ## Description
 
-Route Qt input and rendering through the session; a person checks popup and desktop behavior natively.
+Route Qt input and rendering through the session; run the applicable automated native popup and desktop checks.
 
 ## Requirements
 
@@ -49,7 +49,7 @@ Route Qt input and rendering through the session; a person checks popup and desk
 | REQ-03, REQ-04 | AV, N, palette and phase changes; covering surfaces | Matching hit, preview and pixels with independent geometry and role expectations | DPR 1/2 rendering checks. |
 | REQ-04, INV-1 | N 1/2/5/10, flags and frame 600 | Orthographic, no shadows; shell categories follow endpoint matrix; 20% opacity and fixed light preserved | Independent role and pixel oracle at DPR 1/2. |
 | REQ-02, INV-3 | Orbit and zoom while stopped, running, paused and held | Camera and zoom respond in every phase without advancing the simulation | Camera gate. |
-| REQ-04, REQ-05 | Both popups, minimum resize, keyboard and accessibility | 244×184 and 244×136 popups remain inside 8 px inset; controls reachable; focused control's ring returns; accessible names and selection states match UX | Person runs native gate sequentially. |
+| REQ-04, REQ-05 | Both popups, minimum resize, keyboard and accessibility | 244×184 and 244×136 popups remain inside 8 px inset; controls reachable; focused control's ring returns; accessible names and selection states match UX | Run applicable automated native checks sequentially; record unverified human observations. |
 
 Verify: Run rendering, camera, popup, session, native, Qt-free and desktop gates.
 
@@ -69,3 +69,4 @@ Verify: Run rendering, camera, popup, session, native, Qt-free and desktop gates
 ## Notes
 
 - Risk: high — inconsistent input or painting makes the displayed state misleading. Extra check: a separate reviewer audits the projected-geometry oracle and adapter rollback evidence.
+- Decision (2026-12-29): The owner waives separate human native observations for unattended execution. Run automated native and other gates; record this waiver and unverified human observations in the result before closure. A waiver is not a passed observation.

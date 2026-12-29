@@ -10,7 +10,7 @@ companions: ["_bmad-output/program-chaos-simulation/arch-spine-chaos-modules/arc
 after: ["epic-gui-source-relocation"]
 refined: true
 risk: high
-model: "GPT-6.3 Astra (openai/gpt-6.3-astra)"
+model: "GPT-6.3 Astra (openai/gpt-6.3-astra); GPT-6.1 Terra (openai/gpt-6.1-terra)"
 ---
 
 # Optimize cross-module test coverage and execution
@@ -71,3 +71,4 @@ Report measured changes. No test-count ratio or speed target is specified.
 ## Notes
 
 - Decision (2026-12-27): The author approved one final story. G3 supplies the final desktop fixtures. The program owner records the joint result on the same revision as both G3 and T3 checks, then clears the entry and story gates. Neither local epic waits on this work.
+- Decision (2026-12-29): The owner waives separate human native observations for the story; automated native and other gates remain required. Record the waiver and unverified observations in the result before closure. The joint-proof prerequisites remain unchanged.
