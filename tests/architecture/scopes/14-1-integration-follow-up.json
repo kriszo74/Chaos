@@ -1,0 +1,18 @@
+{
+  "ticket": "14.1",
+  "title": "Integrate parameter definitions and automated I/O verification",
+  "base": "95d73b12e023aafe3520e03ee21d4753401d03c7",
+  "owner": "Integration",
+  "approved_by": "human operator: 14.1 Integration decision and retrospective follow-up approved",
+  "allowed_paths": [
+    "AGENTS.md",
+    "TESTING.md",
+    "src/simulation/**",
+    "tests/simulation/**",
+    "tests/gui/TESTING.md",
+    "tests/architecture/scopes/14-1-publish-authoritative-parameter-definitions.json",
+    "tests/architecture/scopes/14-1-integration-follow-up.json",
+    "_bmad-output/program-chaos-simulation/tickets/initiative-chaos-simulation/tickets/epic-parameter-definitions/tickets/story-publish-authoritative-parameter-definitions-result.md"
+  ],
+  "notes": "Integration scope for the 14.1 implementation and approved retrospective follow-up on feature/simulation."
+}
