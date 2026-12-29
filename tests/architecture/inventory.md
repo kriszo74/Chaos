@@ -148,3 +148,16 @@ assigned to that owner.
   A failed required guard/fixture or an unapproved, expired or unused exception
   exits non-zero from local/integration verification and keeps both starts
   blocked.
+- Resumed review verification (2026-12-29, candidate
+  `9daf2950b5426f68f6e98a36433a033c24d1875d`): commit `9daf295` records
+  human-confirmed module-owner approval for every temporary production and
+  test-only exception in `tests/architecture/allowlist.json`, resolving the
+  prior blocked approval condition. Re-ran
+  `tests/architecture/run-local-verification.sh tests/architecture/scopes/13-1-guard-architecture-and-task-scope.json`
+  (aggregate guards, 104/104 fixtures, scope check),
+  `tests/architecture/run-integration-check.sh tests/architecture/scopes/13-1-guard-architecture-and-task-scope.json`
+  in a clean detached worktree at the candidate revision (local verification,
+  active isolation rows `simulation-qt-free` 6 suites, `interaction-qt-free`
+  3 suites and `gui-without-tools` 2 suites; planned rows skipped), and
+  `ctest --test-dir build/chaos-core -R '^chaos-architecture-guards$' --output-on-failure`
+  (1/1 passed); all passed at `9daf295`.

@@ -3,8 +3,8 @@ title: 'Guard architecture and task scope'
 type: feature
 ticket: '1'
 created: '2026-12-28'
-status: blocked
-baseline_revision: '69d0ffcef355d585fede8fb15e40b37c601aed2c'
+status: done
+baseline_revision: 9daf2950b5426f68f6e98a36433a033c24d1875d
 route: oneshot
 route_source: pinned
 risk: high
@@ -12,15 +12,13 @@ review: thorough
 review_source: pinned
 lenses_ran: [blind-hunter, edge-case-hunter, verification-gap, intent-alignment, repo-rules]
 review_loop_iteration: 0
-followup_review_recommended: true
+followup_review_recommended: false
 context:
   - _bmad-output/program-chaos-simulation/arch-spine-chaos-modules/arch-spine-chaos-modules.md
   - _bmad-output/program-chaos-simulation/migration-plan-chaos-modules/migration-plan-chaos-modules.md
 warnings: []
 deferred: []
 model: "DeepSeek V4.1 Flash 1214 (opencode-go/deepseek-v4.1-flash)"
-blocked_at: "2026-12-29"
-blocked_reason: "module-owner approval required for allowlist exceptions (story invariant: module owners approve their scoped exceptions; allowlist currently records only integration owner approval)"
 ---
 
 <intent-contract>
@@ -72,6 +70,8 @@ blocked_reason: "module-owner approval required for allowlist exceptions (story 
   - T1 and G1 ticket entries retain their P4 shared-prerequisite proof gates in `unknown`; failed guards/fixtures or invalid exceptions exit non-zero.
   - Review-patch verification (2026-12-28): reran `python3 tests/architecture/test_guards.py --root .`, `run-local-verification.sh` (104/104 fixtures), `ctest --test-dir build/chaos-core -R '^chaos-architecture-guards$' --output-on-failure` and `run-integration-check.sh` (clean candidate revision; local verification, all active isolation rows and planned-row skip).
   - Follow-up thorough-review pass (2026-12-29): fixed the trusted-scope anchor (first commit in HEAD history adding the scope path), required top-level allowlist keys/types/overlap/exception-kind validation, CMake fail-closed unresolved variables/genex plus foreach/GLOB/aux/ALIAS/IMPORTED/legacy add_test handling, public-edge and production-to-test link checks plus test source ownership, full qualified-reference/alias matching, value-closure callable scanning, read/compiler failure reporting, isolation config schema/coverage validation, active-row CLI fixtures, clean-tree integration check and CMake build of the legal FrameView fixture. Blocked on module-owner approval of the temporary exceptions (see Auto Run Result).
+  - Resumed review pass (2026-12-29): baseline `9daf2950b5426f68f6e98a36433a033c24d1875d` records the human-confirmed module-owner approvals for every scoped exception, resolving the prior blocking condition; reran all verification commands at that candidate and recorded the resumed baseline and results in `tests/architecture/inventory.md`.
+  - Follow-up thorough-review pass (2026-12-29, HEAD `f5249663bc35ccbc88ba9bcb1e089f827fdc020a`): five lenses ran on the follow-up diff (plan/inventory record only); all 15 findings were rejected as plan-only or already-resolved provenance and no code change was required. Reran guards/fixtures (104/104), local verification, integration check in a clean detached worktree at `f524966` with the local Qt prefix, and the Qt-free `chaos-architecture-guards` CTest (1/1); all passed.
 
 ## Plan Change Log
 
@@ -163,6 +163,43 @@ blocked_reason: "module-owner approval required for allowlist exceptions (story 
   - `[low]` `[reject]` (intent-alignment) isolation matrix uses generated staging and skips planned rows — staged subset builds are intentional, planned rows cannot build absent modules and fail activation as soon as targets exist; active rows are verified.
   - `[high]` `[patch]` (intent-alignment) every allowlist exception is approved by integration owner despite the invariant that module owners approve their scoped exceptions — action blocked: recording truthful module-owner approvals requires a human decision; the worker cannot self-approve exceptions or fabricate module-owner sign-off. HALT blocked pending module-owner approvals.
 
+### 2026-12-29 — Review pass
+- verdicts: 14 findings — high 0, medium 0, low 7, false 7, maybe-false 0
+- findings:
+  - `[low]` `[reject]` (blind-hunter) verification record removed without replacement — plan-only mid-review snapshot: this pass reruns verification and step-04 finalization rewrites `## Auto Run Result`; no code defect or deviation.
+  - `[false]` `[reject]` (blind-hunter) unresolved blocking condition silently erased — commit `9daf295` updates every allowlist exception to human-confirmed module-owner approval; the blocking condition is resolved in the classified baseline.
+  - `[false]` `[reject]` (blind-hunter) review audit trail deleted — the historical `## Review Triage Log` and implementation notes remain; only the transient Auto Run Result was removed and it is restored at finalization.
+  - `[low]` `[reject]` (blind-hunter) baseline revision change unexplained and unverified — `9daf295` is current HEAD at the resumed step-03 containing the confirmed approvals; all verification commands were rerun against it and the final result records that; plan-only.
+  - `[low]` `[reject]` (blind-hunter) metadata formatting drift — the unquoted `baseline_revision` hex string parses as a YAML string (it contains letters) and changes no behavior; plan formatting only.
+  - `[low]` `[reject]` (edge-case-hunter) status in-review while implementation notes/triage still say blocked — the prior triage row is historical and retained; commit `9daf295` confirms approvals; the resumed implementation note and final Auto Run Result record resolution; plan-only.
+  - `[low]` `[reject]` (edge-case-hunter) Auto Run Result removed while implementation notes reference it — same transient mid-review state as the first row; finalization restores the section and reference; no code defect.
+  - `[low]` `[patch]` (edge-case-hunter) baseline_revision `9daf295` conflicts with inventory/notes baseline `69d0ffc` — added the resumed 2026-12-29 verification record at `9daf295` to `tests/architecture/inventory.md` and appended a resumed implementation note so both baselines now distinguish initial implementation from the resumed review candidate.
+  - `[false]` `[reject]` (intent-alignment) diff touches only metadata and no checker/policy/fixture tests — expected for a resumed pass: implementation, policy, fixtures and prior review fixes are committed in baseline `9daf295`, and verification reruns all tests against that tree; no code change was needed.
+  - `[false]` `[reject]` (intent-alignment) approval provenance remains an editable allowlist string the checker cannot verify — commit `9daf295` records human-confirmed module-owner approvals for every scoped exception; the checker enforces non-empty/well-formed `approved_by` and rejects malformed or overbroad entries, while identity attestation belongs to version-controlled human review rather than a machine oracle.
+  - `[false]` `[reject]` (intent-alignment) T1/G1 blocking relies on exit codes and P4 gate records rather than a repository hook — carried: prior triage row 160; the story assumes no existing CI workflow, required commands fail non-zero, and the T1/G1 ticket entries retain their verified P4 gate records.
+  - `[low]` `[reject]` (intent-alignment) REQ-01 record-both-runs removed and Implementation Notes line 72 dangles — step-04 finalization restores `## Auto Run Result` with fresh local and integration run records; plan-only transient, no code defect.
+  - `[false]` `[reject]` (intent-alignment) public/value closure proof is fixture-only — carried: prior triage rows 5/34/158; the repository has no public/value roots until P2/P3, P1 records the leak and fixtures prove the closure policy, and P3/P4 prove the live façade.
+  - `[false]` `[reject]` (intent-alignment) baseline shift hides implementation from the diff — baseline `9daf295` is current HEAD for a resumed pass and already contains the implementation and confirmed approvals; the diff records workflow state and verification reran against that baseline, so there is no defect.
+
+### 2026-12-29 — Review pass
+- verdicts: 15 findings — high 0, medium 0, low 10, false 5, maybe-false 0
+- findings:
+  - `[low]` `[reject]` (blind-hunter) verification/Auto Run Result summary missing from the snapshot — carried: plan-only mid-review snapshot; the transient section was reset before this follow-up pass and step-04 finalization rewrites `## Auto Run Result` with this pass's local and integration records; no code defect or deviation.
+  - `[low]` `[reject]` (blind-hunter) Verification section lists only expected outputs and the resumed entry omits direct test_guards/graph/header results — carried: `## Verification` is the tracked command roster by design and the inventory resumed record plus the restored Auto Run Result carry outcomes; this pass reran all four commands (104/104 fixtures, local verification, integration check, chaos-architecture-guards 1/1); no code defect.
+  - `[low]` `[reject]` (blind-hunter) Auto Run Result deletion removed residual risks, files-changed and review-breakdown sections — carried: same transient reset; finalization restores the section including residual risks and this pass's breakdown; historical triage rows and implementation notes remain; no code defect.
+  - `[low]` `[reject]` (blind-hunter) Implementation Notes and Plan Change Log cross-references to Auto Run Result dangle in the snapshot — carried: transient mid-review state; finalization restores `## Auto Run Result`, clearing the dangling reference; plan-only, no code defect.
+  - `[false]` `[reject]` (blind-hunter) human-confirmed approvals lack an approver-exception mapping or evidence — carried from the prior approval-provenance row: `tests/architecture/allowlist.json` records `owner` and `approved_by` per exception (Simulation/Interaction/GUI module owner, human-confirmed 2026-12-29) with removal triggers, and commit `9daf295` records the attestation; personal identity attestation belongs to version-controlled human review, not a machine oracle.
+  - `[low]` `[reject]` (blind-hunter) blocked_at/blocked_reason removed without resolved_at/resolved_by — plan-only metadata with no schema field for resolution markers; git history retains the prior blocked fields and commit `9daf295` plus the inventory resumed record document the resolution; no code defect or deviation.
+  - `[low]` `[reject]` (blind-hunter) historical high-severity blocked triage row is not marked superseded — carried: triage rows are a historical audit log and stay as written; the resumed implementation note, latest triage entry, inventory verification record and Auto Run Result record resolution by commit `9daf295`; plan-only.
+  - `[low]` `[reject]` (blind-hunter) resumed verification entry omits reproducibility environment and Qt settings disappeared — the Qt toolchain path remains documented in the implementation notes and `isolation_matrix.py` applies `CHAOS_QT_PREFIX`/the default `build/toolchain` prefix automatically; the entry ties runs to candidate `9daf295` and exact commands; documentation-only nit with no behavior defect.
+  - `[low]` `[reject]` (edge-case-hunter) unquoted baseline_revision could parse as a number — carried: the current hash `9daf2950b5426f68f6e98a36433a033c24d1875d` contains letters and parses as a YAML string; no behavior change; plan formatting only.
+  - `[low]` `[reject]` (edge-case-hunter) removed Auto Run Result leaves Implementation Notes line 72 reference orphaned — carried: transient mid-review snapshot; finalization restores `## Auto Run Result` with fresh run records; no code defect.
+  - `[false]` `[reject]` (intent-alignment) baseline shift to `9daf295` hides implementation and approval changes from the diff — carried: `9daf295` is the resumed baseline containing the implementation and human-confirmed approvals; this follow-up changes only workflow state and verification reruns against that baseline, so there is no code defect.
+  - `[false]` `[reject]` (intent-alignment) approval provenance remains an editable JSON string the checker cannot verify — carried: commit `9daf295` records human-confirmed module-owner approvals per exception in the allowlist; the checker enforces well-formed `owner`/`approved_by` entries, while identity attestation belongs to version-controlled human review rather than a machine oracle.
+  - `[low]` `[reject]` (intent-alignment) Auto Run Result removal leaves the story artifact less complete in the snapshot — carried: transient reset before the follow-up pass; finalization restores `## Auto Run Result`; plan-only, no code defect.
+  - `[false]` `[reject]` (intent-alignment) this diff does not touch T1/G1 blocking or the guard code; REQ-06 behavior lives in the baseline — carried: required tracked commands fail non-zero and the T1/G1 entries retain their verified P4 gate records; the follow-up pass changes workflow state and re-verifies the baseline; no defect.
+  - `[false]` `[reject]` (intent-alignment) the diff does not itself exercise fixture/test coverage — carried: expected for a follow-up pass; implementation, policy and fixtures are committed in baseline `9daf295` and this pass reran all required verification (104/104 fixtures, local verification, integration check, chaos-architecture-guards 1/1); no defect.
+
 ## Verification
 
 **Commands:**
@@ -173,37 +210,46 @@ blocked_reason: "module-owner approval required for allowlist exceptions (story 
 
 ## Auto Run Result
 
-Status: blocked
-Blocking condition: module-owner approval required for allowlist exceptions (story invariant: module owners approve their scoped exceptions; allowlist currently records only integration owner approval)
+Status: built
 
-Run summary:
-- Completed a thorough review pass (blind-hunter, edge-case-hunter, verification-gap, intent-alignment, repo-rules; 40 findings triaged) and applied the patch findings: trusted scope anchor from the first commit in HEAD history adding the scope path; required top-level allowlist keys, exception kind and overlapping-source-path schema validation; fail-closed CMake unresolved variables/generator expressions plus GLOB/aux_source_directory/ALIAS/IMPORTED/legacy add_test/foreach forms; public-edge visibility, production-to-test link and test-source ownership checks; full qualified-reference/alias matching; value-closure callable scanning; header read/compiler failure reporting; isolation config schema/type/coverage validation and active-row CLI fixtures; clean-tree integration check; CMake C++17 build of the legal FrameView fixture; expanded positive/negative fixtures (104 passing).
-- Blocked before finalization: the allowlist records `approved_by: "integration owner (story 13.1)"` for every exception (production and test-only), while the story invariant requires each module owner to approve its scoped exceptions and the architecture forbids a worker from approving its own exception. Truthful approval cannot be assigned by the build worker; a human/module-owner decision is required to obtain or waive those approvals. Changes remain in the working tree uncommitted pending that decision.
+Summary: Follow-up thorough-review pass on the P1 guard subsystem and plan result at baseline `9daf2950b5426f68f6e98a36433a033c24d1875d` (HEAD `f5249663bc35ccbc88ba9bcb1e089f827fdc020a`). The guard implementation, allowlist, fixtures, tracked invocations, inventory and human-confirmed module-owner exception approvals were already committed in the baseline/prior pass; this pass ran all five review lenses on the follow-up diff, triaged 15 findings as plan-only or already-resolved provenance with no code defect, reran every required verification command successfully, and restored the final result record with `status: built`.
 
 Files changed:
-- `tests/architecture/guard.py` — scope trust anchor, allowlist schema, CMake fail-closed model, graph/header/exception guards and failure reporting.
-- `tests/architecture/test_guards.py` — expanded fixture roster (104 cases), stronger rejection field assertions, CMake legal-fixture build, scope tamper/uncommitted fixtures, active isolation CLI and subcommand fixtures.
-- `tests/architecture/allowlist.json`, `tests/architecture/isolation-matrix.json` — policy/inventory data adjustments from prior review pass.
-- `tests/architecture/isolation_matrix.py` — config schema/coverage validation, shared fixture staging for any test row, robust config load.
-- `tests/architecture/fixtures/legal-frame-view-reader/CMakeLists.txt`, `tests/architecture/fixtures/legal-frame-view-reader/allowlist.json` — C++17 build and required schema keys.
-- `tests/architecture/run-integration-check.sh` — require a clean worktree at the candidate revision.
-- `tests/architecture/inventory.md` — policy schema, scope trust anchor, fixture count and verification record updated.
-- `_bmad-output/program-chaos-simulation/tickets/initiative-chaos-simulation/tickets/epic-shared-migration-verification/tickets/story-guard-architecture-and-task-scope-result.md` — review triage log, implementation notes and blocked result.
+- `_bmad-output/program-chaos-simulation/tickets/initiative-chaos-simulation/tickets/epic-shared-migration-verification/tickets/story-guard-architecture-and-task-scope-result.md` — appended follow-up review triage log and implementation note, restored `## Auto Run Result`, left plans/deferred ledger unchanged, and set `status: built`.
+- `tests/architecture/inventory.md` — already updated in the resumed baseline commit `f524966` with the 2026-12-29 `9daf295` verification record; no further edits in this pass.
 
 Review findings breakdown:
-- Patched: 30 entries (high 5, medium 22, low 3) applied; 1 high entry (module-owner exception approvals) blocked on human decision.
-- Deferred: 0 new entries; existing deferred queue untouched.
-- Rejected: 9 entries (5 false, 4 low) recorded with refutation/rejection evidence in the triage log above.
+- Review pass: 15 findings — high 0, medium 0, low 10, false 5, maybe-false 0.
+- Patched: 0 entries (high 0, medium 0, low 0).
+- Deferred: 0 entries (deferred ledger unchanged).
+- Rejected: 15 entries:
+  - blind-hunter snapshot missing Auto Run Result/verification summary — plan-only transient reset; finalization restores the section with fresh records; no code defect.
+  - blind-hunter Verification only expected outputs / resumed entry omits direct test results — command roster by design; inventory and restored result record outcomes; all four commands reran and passed.
+  - blind-hunter deletion removed residual risks/files changed/review breakdown — transient reset; restored in this result; no code defect.
+  - blind-hunter dangling Auto Run Result references — cleared by the restored section; plan-only.
+  - blind-hunter approvals lack approver-exception mapping — allowlist records `owner`/`approved_by` per exception and `9daf295` records the attestation; personal identity attestation belongs to version-controlled human review.
+  - blind-hunter blocked metadata removed without resolved_at — plan metadata only; git history retains it and commit `9daf295` plus inventory record the resolution.
+  - blind-hunter historical blocked triage row not marked superseded — audit log retained; later notes/triage/inventory/result record the resolution.
+  - blind-hunter reproducibility environment/Qt settings missing — Qt toolchain path remains in implementation notes and the isolation matrix resolves the prefix automatically; record ties runs to the candidate revision.
+  - edge-case unquoted baseline_revision could parse numeric — hash contains letters and parses as a YAML string; formatting only.
+  - edge-case removed result leaves dangling line 72 reference — transient snapshot; restored in finalization.
+  - intent-alignment baseline shift hides implementation — baseline already contains the implementation and human-confirmed approvals; follow-up changes workflow state only and re-verifies against it.
+  - intent-alignment approval provenance editable JSON string — checker validates well-formed entries; identity attestation lives in version-controlled human review rather than a machine oracle.
+  - intent-alignment result removal leaves artifact incomplete — transient reset; restored.
+  - intent-alignment T1/G1 blocking not touched / behavior lives in baseline — required commands fail non-zero and T1/G1 entries retain their verified P4 gate records.
+  - intent-alignment diff does not exercise fixtures/tests — expected for a follow-up pass; baseline contains the implementation and fixtures, and all required verification reran green.
+- Follow-up review recommendation: false — follow-up pass patched no high/medium/low entries; work has converged.
 
 Verification performed (2026-12-29):
-- `python3 tests/architecture/test_guards.py --root .` — passed 104/104.
-- `tests/architecture/run-local-verification.sh tests/architecture/scopes/13-1-guard-architecture-and-task-scope.json` — `LOCAL VERIFICATION PASSED` (guard check, 104 fixtures, scope check).
-- `ctest --test-dir build/chaos-core -R '^chaos-architecture-guards$' --output-on-failure` — 1/1 passed (34.97 s).
-- `tests/architecture/run-integration-check.sh tests/architecture/scopes/13-1-guard-architecture-and-task-scope.json` — passed in a clean temporary worktree candidate `baa151691aab714ebb7589535ff73c46a5e1e886` with `CHAOS_QT_PREFIX` pointing to the local Qt toolchain: local verification, isolation matrix simulation-qt-free (6 suites), interaction-qt-free (3 suites), gui-without-tools (2 suites), planned rows skipped, `INTEGRATION CHECK PASSED`.
-- `tests/architecture/guard.py graph` and `headers` on the live repo — passed.
+- `python3 tests/architecture/test_guards.py --root .` — 104 passed, 0 failed.
+- `tests/architecture/run-local-verification.sh tests/architecture/scopes/13-1-guard-architecture-and-task-scope.json` — aggregate guards, 104/104 fixtures and scope check passed; `LOCAL VERIFICATION PASSED`.
+- `tests/architecture/run-integration-check.sh tests/architecture/scopes/13-1-guard-architecture-and-task-scope.json` — passed in a clean detached worktree at HEAD `f5249663bc35ccbc88ba9bcb1e089f827fdc020a` with `CHAOS_QT_PREFIX` pointing at the local Qt toolchain: local verification plus active isolation rows `simulation-qt-free` (6 suites), `interaction-qt-free` (3 suites) and `gui-without-tools` (2 suites); planned rows `tools-qt-free` and `source-interaction-qt-free` skipped; `INTEGRATION CHECK PASSED`.
+- `ctest --test-dir build/chaos-core -R '^chaos-architecture-guards$' --output-on-failure` — 1/1 passed.
+- Earlier resumed verification at candidate `9daf295` remains recorded in `tests/architecture/inventory.md`; T1 and G1 ticket entries still retain their P4 gate in `unknown`.
 
 Residual risks:
-- The working tree is intentionally dirty/uncommitted at HALT; finalization (commit) was not performed for a blocked ticket.
-- Module-owner exception approvals remain unrecorded; until resolved, the exception inventory does not meet the story invariant and T1/G1 remain gated by P4.
-- P1 closure/compile hooks still prove live behavior only once P2/P3 create the real public/value roots; P3/P4 provide the integrated proof.
+- P1 public/value closure and standalone public-header compile rules are proven on fixtures; live public/value roots arrive in P2/P3 and the live isolated façade is proved by P3/P4.
+- Module-owner approvals are tracked policy attestations; they are not cryptographically machine-verified identities.
+- The required integration check remains a tracked candidate command rather than an existing CI workflow hook, as the story assumes no existing CI workflow.
+- Planned isolation rows `tools-qt-free` and `source-interaction-qt-free` remain `SKIP` until T1/L1 land.
 
