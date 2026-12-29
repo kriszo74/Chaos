@@ -328,6 +328,66 @@ target_link_libraries(chaos-source-interaction PRIVATE chaos-simulation)
     ))
 
 
+def mut_reverse_model_include(root: Path) -> None:
+    data = load_allowlist(root)
+    data["modules"]["source-interaction"] = {
+        "path": "src/source-interaction",
+        "production_targets": ["chaos-source-interaction"],
+        "test_targets": [],
+        "source_paths": ["src/source-interaction/**"],
+        "pure": True,
+        "planned": False,
+        "public_header_roots": [],
+        "value_header_roots": [],
+        "internal_paths": ["src/source-interaction/internal/**"],
+    }
+    data["approved_exports"]["chaos-source-interaction"] = []
+    save_allowlist(root, data)
+    write(root / "src/source-interaction/model.cpp", """#include "../simulation/include/chaos/simulation/geometry.h"
+int model() { return 0; }
+""")
+    write(root / "src/source-interaction/CMakeLists.txt", """add_library(chaos-source-interaction STATIC model.cpp)
+""")
+    main = root / "CMakeLists.txt"
+    main.write_text(main.read_text().replace(
+        "add_subdirectory(src/gui)",
+        "add_subdirectory(src/source-interaction)\nadd_subdirectory(src/gui)",
+    ))
+
+
+def mut_reverse_model_public_header_include(root: Path) -> None:
+    data = load_allowlist(root)
+    data["modules"]["source-interaction"] = {
+        "path": "src/source-interaction",
+        "production_targets": ["chaos-source-interaction"],
+        "test_targets": [],
+        "source_paths": ["src/source-interaction/**"],
+        "pure": True,
+        "planned": False,
+        "public_header_roots": ["src/source-interaction/include/**"],
+        "value_header_roots": [],
+        "internal_paths": ["src/source-interaction/internal/**"],
+    }
+    data["approved_exports"]["chaos-source-interaction"] = ["src/source-interaction/include"]
+    save_allowlist(root, data)
+    write(root / "src/source-interaction/include/chaos/source_interaction/boundary.h", """#pragma once
+#include "../../../../simulation/include/chaos/simulation/geometry.h"
+namespace chaos::source_interaction {
+}
+""")
+    write(root / "src/source-interaction/internal/boundary.cpp", """#include "chaos/source_interaction/boundary.h"
+""")
+    write(root / "src/source-interaction/CMakeLists.txt", """add_library(chaos-source-interaction STATIC internal/boundary.cpp)
+target_include_directories(chaos-source-interaction PUBLIC
+    "${PROJECT_SOURCE_DIR}/src/source-interaction/include")
+""")
+    main = root / "CMakeLists.txt"
+    main.write_text(main.read_text().replace(
+        "add_subdirectory(src/gui)",
+        "add_subdirectory(src/source-interaction)\nadd_subdirectory(src/gui)",
+    ))
+
+
 def mut_unapproved_exception(root: Path) -> None:
     mut_forbidden_link(root)
     data = load_allowlist(root)
@@ -2213,6 +2273,115 @@ def test_current_data_only_value_reader(repo: Path) -> None:
         )
 
 
+def test_current_source_interaction_boundary_reader(repo: Path) -> None:
+    allowlist = json.loads((repo / "tests/architecture/allowlist.json").read_text(encoding="utf-8"))
+    module = allowlist["modules"]["source-interaction"]
+    assert module.get("planned") is False, "source-interaction module must be active"
+    assert module.get("pure") is True, "source-interaction module must be pure"
+    assert module.get("public_header_roots") == ["src/source-interaction/include/**"], (
+        "source-interaction public header roots must match the declared boundary root"
+    )
+    assert module.get("value_header_roots") == [], (
+        "source-interaction must declare no value header roots"
+    )
+    assert "source-interaction-test" in module.get("test_targets", []), (
+        "source-interaction test target must be declared"
+    )
+    assert "chaos-source-interaction" in allowlist.get("required_test_suites", []), (
+        "chaos-source-interaction must be a required test suite"
+    )
+    outgoing = [
+        edge for edge in allowlist.get("allowed_edges", [])
+        if edge.get("from") == "source-interaction"
+    ]
+    assert not outgoing, f"source-interaction must have no outgoing edge: {outgoing}"
+    approved = list(allowlist["approved_exports"]["chaos-source-interaction"])
+    expected_roots = ["src/source-interaction/include"]
+    assert sorted(approved) == sorted(expected_roots), (
+        f"source-interaction include roots must match approved exports: {approved}"
+    )
+    include_roots = [(repo / root).resolve() for root in approved]
+    assert all(root.is_dir() for root in include_roots), f"missing exported include root: {include_roots}"
+    source = repo / "tests/architecture/fixtures/current/source_interaction_boundary_reader.cpp"
+    quoted_includes = re.findall(r'#include\s+"([^"]+)"', source.read_text(encoding="utf-8"))
+    assert quoted_includes == ["chaos/source_interaction/boundary.h"], (
+        f"source-interaction boundary reader must include only the boundary header, got {quoted_includes}"
+    )
+    compiler = os.environ.get("CXX", "c++")
+    compile_cmd = [compiler, "-std=c++17", "-fsyntax-only"]
+    for root in include_roots:
+        compile_cmd.extend(["-I", str(root)])
+    compile_cmd.append(str(source))
+    compile_proc = subprocess.run(compile_cmd, capture_output=True, text=True, cwd=repo)
+    assert compile_proc.returncode == 0, (
+        f"current source-interaction boundary reader did not compile with allowlist-derived roots:\n"
+        f"{compile_proc.stdout}{compile_proc.stderr}"
+    )
+    mm_cmd = [compiler, "-std=c++17", "-MM"]
+    for root in include_roots:
+        mm_cmd.extend(["-I", str(root)])
+    mm_cmd.append(str(source))
+    mm_proc = subprocess.run(mm_cmd, capture_output=True, text=True, cwd=repo)
+    assert mm_proc.returncode == 0, f"-MM closure inspection failed for the boundary reader:\n{mm_proc.stderr}"
+    joined = mm_proc.stdout.replace("\\\n", " ")
+    assert ":" in joined, f"-MM output lacked a dependency list:\n{mm_proc.stdout}"
+    deps = shlex.split(joined.split(":", 1)[1])
+    source_resolved = source.resolve()
+    actual_closure = set()
+    for dep in deps:
+        dep_path = Path(dep)
+        if not dep_path.is_absolute():
+            dep_path = repo / dep_path
+        dep_resolved = dep_path.resolve()
+        if dep_resolved == source_resolved:
+            continue
+        try:
+            relative = dep_resolved.relative_to(repo)
+        except ValueError:
+            raise AssertionError(
+                f"boundary reader dependency resolves outside repository: {dep_resolved}"
+            ) from None
+        actual_closure.add(relative.as_posix())
+    expected_closure = {"src/source-interaction/include/chaos/source_interaction/boundary.h"}
+    assert actual_closure == expected_closure, (
+        f"boundary reader closure differs from the namespace-only boundary header: {sorted(actual_closure)}"
+    )
+    with tempfile.TemporaryDirectory(prefix="chaos-si-boundary-reader-") as tmp:
+        project = Path(tmp) / "project"
+        shutil.copytree(repo / "src/source-interaction", project / "src/source-interaction")
+        write(project / "CMakeLists.txt", """cmake_minimum_required(VERSION 3.21)
+project(ChaosSourceInteractionBoundaryReader LANGUAGES CXX)
+add_subdirectory(src/source-interaction)
+add_executable(source-interaction-boundary-reader source_interaction_boundary_reader.cpp)
+target_compile_features(source-interaction-boundary-reader PRIVATE cxx_std_17)
+target_link_libraries(source-interaction-boundary-reader PRIVATE chaos-source-interaction)
+""")
+        write(project / "source_interaction_boundary_reader.cpp", source.read_text(encoding="utf-8"))
+        build = Path(tmp) / "build"
+        configure = subprocess.run(
+            ["cmake", "-S", str(project), "-B", str(build), "-DCMAKE_DISABLE_FIND_PACKAGE_Qt6=ON"],
+            capture_output=True, text=True, timeout=120,
+        )
+        assert configure.returncode == 0, (
+            f"staged boundary reader CMake configure failed:\n{configure.stdout}{configure.stderr}"
+        )
+        build_proc = subprocess.run(
+            ["cmake", "--build", str(build), "--parallel", "2"],
+            capture_output=True, text=True, timeout=180,
+        )
+        assert build_proc.returncode == 0, (
+            f"staged boundary reader CMake build failed:\n{build_proc.stdout}{build_proc.stderr}"
+        )
+        run_proc = subprocess.run(
+            [str(build / "source-interaction-boundary-reader")],
+            capture_output=True, text=True, timeout=30,
+        )
+        assert run_proc.returncode == 0, (
+            f"staged boundary reader failed its checks (exit {run_proc.returncode}):\n"
+            f"{run_proc.stdout}{run_proc.stderr}"
+        )
+
+
 def test_live_repo(repo: Path) -> None:
     allowlist = repo / "tests/architecture/allowlist.json"
     proc = subprocess.run(
@@ -2240,6 +2409,8 @@ def main() -> int:
                 lambda: test_current_negative_policy_readers(repo))
     runner.case("positive: current data-only value reader compiles with only values root",
                 lambda: test_current_data_only_value_reader(repo))
+    runner.case("positive: current source-interaction boundary reader compiles, links and runs with only its usage root",
+                lambda: test_current_source_interaction_boundary_reader(repo))
     runner.case("positive: live repository graph and header guards pass", lambda: test_live_repo(repo))
     runner.expect_pass("positive: baseline fixture project passes")
     runner.expect_pass("positive: approved matching exception suppresses violation", mut_used_exception)
@@ -2357,6 +2528,11 @@ def main() -> int:
     runner.case("guard: graph and headers subcommands isolate exception domains", test_subcommand_domain_exceptions)
 
     # Header negatives.
+    runner.expect_reject("headers: reverse model include rejected", mut_reverse_model_include,
+                         [("forbidden-direct-include", "src/simulation/include/chaos/simulation/geometry.h")])
+    runner.expect_reject("headers: reverse model public header include rejected",
+                         mut_reverse_model_public_header_include,
+                         [("forbidden-direct-include", "src/simulation/include/chaos/simulation/geometry.h")])
     runner.expect_reject("headers: split-root value closure rejects operation header",
                          mut_split_operation_header_leak,
                          [("operational-declaration-in-value-closure", "non-value header"),

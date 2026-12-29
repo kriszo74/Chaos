@@ -78,12 +78,14 @@
       "production_targets": [
         "chaos-source-interaction"
       ],
-      "test_targets": [],
+      "test_targets": [
+        "source-interaction-test"
+      ],
       "source_paths": [
         "src/source-interaction/**"
       ],
       "pure": true,
-      "planned": true,
+      "planned": false,
       "public_header_roots": [
         "src/source-interaction/include/**"
       ],
@@ -202,6 +204,7 @@
     "chaos-interaction-camera",
     "chaos-interaction-input",
     "chaos-interaction-session",
+    "chaos-source-interaction",
     "chaos-architecture-guards"
   ],
   "exceptions": [

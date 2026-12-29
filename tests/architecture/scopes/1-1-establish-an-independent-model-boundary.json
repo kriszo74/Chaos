@@ -1,0 +1,17 @@
+{
+  "ticket": "1.1",
+  "title": "Establish an independent model boundary",
+  "base": "3c296735ab8a0f81576c610ebedd01143f386a60",
+  "owner": "Source Interaction / Integration",
+  "approved_by": "pending operator/Integration confirmation; no approval claimed",
+  "allowed_paths": [
+    "src/source-interaction/**",
+    "tests/source-interaction/**",
+    "CMakeLists.txt",
+    "TESTING.md",
+    "AGENTS.md",
+    "tests/architecture/**",
+    "_bmad-output/program-chaos-simulation/tickets/initiative-source-interaction/tickets/epic-source-interaction-boundary/tickets/story-establish-an-independent-model-boundary-result.md"
+  ],
+  "notes": "L1 Source Interaction boundary scope covers the Qt-free target/boundary/test, root CMake registration, allowlist/isolation-matrix activation, guard reverse include/link fixtures and live boundary reader, central test and module documentation, architecture inventory and the trusted scope record. Production sources outside src/source-interaction, existing module tests, src/config.toml and ticket plan files remain unchanged. Integration/owner acceptance of shared root registration and the new public boundary is tracked as an operator action, not granted by this record."
+}

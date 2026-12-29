@@ -1,0 +1,14 @@
+{
+  "actions": [
+    "Record the Integration decision approving the L1 shared root CMake registration, new public boundary and allowlist/isolation-matrix/central-documentation updates.",
+    "Record the program owner acceptance of the L1 target revision fb562c115d07955d0cc27f81b406117d43ad18e9 and its isolation evidence for the L2 handoff.",
+    "Confirm the separate reviewer inspection of the isolated build and reverse-dependency negative proof before accepting the L1 handoff."
+  ],
+  "followup_review_recommended": false,
+  "parked_at": "2026-12-30",
+  "ref": "1.1",
+  "run_id": "20261229-223030-f9f1",
+  "source": "tickets",
+  "spec_file": "_bmad-output/program-chaos-simulation/tickets/initiative-source-interaction/tickets/epic-source-interaction-boundary/tickets/story-establish-an-independent-model-boundary-result.md",
+  "story_key": "1.1"
+}

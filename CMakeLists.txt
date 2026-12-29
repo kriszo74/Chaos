@@ -15,11 +15,13 @@ foreach(output_dir IN ITEMS CMAKE_RUNTIME_OUTPUT_DIRECTORY CMAKE_ARCHIVE_OUTPUT_
     endif()
 endforeach()
 
+add_subdirectory(src/source-interaction)
 add_subdirectory(src/simulation)
 add_subdirectory(src/interaction)
 add_subdirectory(src/tools)
 
 if(BUILD_TESTING)
+    add_subdirectory(tests/source-interaction)
     add_subdirectory(tests/simulation)
     add_subdirectory(tests/interaction)
     add_subdirectory(tests/tools)

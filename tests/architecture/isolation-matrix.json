@@ -58,15 +58,14 @@
     },
     {
       "id": "source-interaction-qt-free",
-      "planned": true,
+      "planned": false,
       "modules": ["source-interaction"],
-      "test_modules": [],
+      "test_modules": ["source-interaction"],
       "product_targets": ["chaos-source-interaction"],
-      "test_targets": [],
-      "suites": [],
+      "test_targets": ["source-interaction-test"],
+      "suites": ["chaos-source-interaction"],
       "gui": false,
-      "qt": false,
-      "note": "Activates when L1 lands the independent source-interaction leaf."
+      "qt": false
     },
     {
       "id": "gui-without-tools",

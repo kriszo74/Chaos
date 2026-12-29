@@ -24,7 +24,8 @@ temporary exceptions. The checker reports `rule`, `target`, `source`,
 - Isolation matrix: `tests/architecture/run-isolation-matrix.sh` stages each
   module row with only its declared dependency closure, checks product-only
   builds with `BUILD_TESTING=OFF`, and runs its registered suites with testing
-  on. Planned rows activate when T1/T2 tools and the L1 leaf land.
+  on. The `source-interaction-qt-free` row is active; the remaining planned
+  tools row activates when T1/T2 tools land.
 - CTest fixture suite: `chaos-architecture-guards` runs
   `tests/architecture/test_guards.py` in every Qt-free and desktop build.
 
@@ -132,6 +133,41 @@ confined operations (`FrameSchedule`, `Simulation`, `parseStartup`,
 types under Interaction names, removed the broad `src` export and kept
 operations, camera/gesture policy and internal headers hidden. The public
 closure guard and negative policy readers keep that boundary enforced.
+
+### Active Source Interaction boundary (L1)
+
+The `source-interaction` module is active (`planned: false`) with production
+target `chaos-source-interaction` and test target `source-interaction-test`.
+The pure static C++17 target exports only `src/source-interaction/include`
+(`chaos/source_interaction/boundary.h`, a namespace-only boundary with no
+model, law, registry, plugin loader or payload), keeps its private unit under
+`src/source-interaction/internal/`, and has no Chaos or Qt links. The
+allowlist keeps no outgoing edge from `source-interaction` and an explicit
+empty `value_header_roots: []`; the only approved incoming production edge is
+the existing private `simulation -> source-interaction` permission, which L2
+may use later. Required suite `chaos-source-interaction` is registered under
+`BUILD_TESTING` and the `source-interaction-qt-free` isolation row is active.
+
+Reverse dependency evidence is covered by three fixture families: the
+existing reverse link fixture (`mut_reverse_model_edge`) adds a
+`chaos-source-interaction` private link to `chaos-simulation` and must fail
+with `forbidden-direct-link`; the private-source reverse include fixture
+(`mut_reverse_model_include`) adds a Source Interaction source including a
+Simulation header and must fail with `forbidden-direct-include`; and the
+exported-public-header reverse include fixture
+(`mut_reverse_model_public_header_include`) puts a Simulation include inside
+`src/source-interaction/include/chaos/source_interaction/boundary.h` and must
+also fail with `forbidden-direct-include`. The live boundary reader
+`tests/architecture/fixtures/current/source_interaction_boundary_reader.cpp`
+includes only `chaos/source_interaction/boundary.h`; `test_guards.py` compiles
+it with the allowlist-derived `src/source-interaction/include` root, verifies
+the exact single-header `-MM` closure, and configures, builds and runs a staged
+CMake consumer linking only `chaos-source-interaction` with Qt discovery
+disabled.
+
+Integration/owner acceptance for the shared root CMake registration, the new
+public boundary and the central policy/documentation updates is not fabricated
+here and remains an explicit operator action for the L1 handoff.
 
 ### Named test-only exceptions
 
@@ -442,3 +478,39 @@ assigned to that owner.
   - T1/G1/L1 entry `unknown` fields and story `Unknown` gates re-inspected on
     2026-12-29 and remained blocked; trusted P4 scope passed and protected paths
     stayed unchanged.
+- L1 Source Interaction boundary (2026-12-29, initial candidate
+  `1a7bd7d94cbf825d04e43282b0b954e24d73a8e8`, final review-patched candidate
+  `fb562c115d07955d0cc27f81b406117d43ad18e9`):
+  - `tests/architecture/run-local-verification.sh tests/architecture/scopes/1-1-establish-an-independent-model-boundary.json`
+    passed at the final candidate (`LOCAL VERIFICATION PASSED`, 128/128 guard
+    fixtures, trusted L1 scope). The new fixtures cover private-source and
+    exported-public-header reverse model include rejection (`headers: reverse
+    model include rejected`, `headers: reverse model public header include
+    rejected`) and the live linked source-interaction boundary reader
+    compile/run; the live policy check asserts the active module, export root,
+    empty value roots, test target and required suite.
+  - Fresh Qt-free core gate with `-DCHAOS_BUILD_GUI=OFF -DBUILD_TESTING=ON
+    -DCMAKE_DISABLE_FIND_PACKAGE_Qt6=ON`: 12/12 suites passed, including
+    `chaos-source-interaction` and `chaos-architecture-guards`.
+  - Desktop configure/build (`./src/compile.sh`, then
+    `cmake --build build/space-view --parallel 3`) passed; `ctest -N` listed 14
+    tests and the iteration selector
+    `ctest --test-dir build/space-view -R '^chaos-' --output-on-failure` passed
+    12/12.
+  - Complete desktop gate at `fb562c1`
+    (`CTEST_PARALLEL_LEVEL=1 ctest --test-dir build/space-view --output-on-failure`)
+    passed 14/14 suites in 675.17 s (`space-view` 271.29 s, `space-view-dpr2`
+    312.26 s, `chaos-architecture-guards` 89.66 s), with no skips.
+  - Clean-candidate integration check at `fb562c1` with
+    `CHAOS_QT_PREFIX=<repo>/build/toolchain/Qt/6.12.1/gcc_64`:
+    `INTEGRATION CHECK PASSED`; local verification plus isolation rows
+    `simulation-qt-free` (7 suites), `interaction-qt-free` (3 suites),
+    `source-interaction-qt-free` (1 suite) and `gui-without-tools` (2 suites)
+    passed, planned `tools-qt-free` skipped.
+  - Protected Simulation/Interaction/GUI sources and tests, `src/config.toml`,
+    ticket plans and other ticket artifacts remained unchanged. This record is
+    the L1 handoff receipt for L2; Integration/owner acceptance of the shared
+    root registration, the new public boundary and the policy/documentation
+    updates remains an explicit pending operator action and is not fabricated
+    by automation. The pre-existing stale `tests/gui/TESTING.md` count is
+    deferred to the GUI owner; no source or test defect results from it.
