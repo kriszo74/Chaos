@@ -3,7 +3,7 @@
   "title": "Isolate approved simulation values",
   "base": "2273ab7bc69d69ea6bca015dd8fa3c8d76e66f51",
   "owner": "Simulation",
-  "approved_by": "pending operator approval (Simulation provider and Interaction/GUI consumer owners); scope prepared by agent 2026-12-29",
+  "approved_by": "human operator confirmed 2026-12-29: Simulation provider, Interaction module owner, GUI module owner, and Simulation/Interaction test owners; architecture unchanged",
   "allowed_paths": [
     "src/simulation/**",
     "src/interaction/**",

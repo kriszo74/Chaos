@@ -29,12 +29,6 @@ deferred:
     location: >-
       tests/architecture/scopes/13-2-isolate-approved-simulation-values.json
     severity: medium
-operator_actions:
-  - "Review the dated P2 shared-contract proposal in Implementation Notes and record the Simulation provider owner's approval of the value/operation/private split, the 13-type value set and removal of the completed simulation-broad-src-export exception."
-  - "Record the Interaction module owner's approval of values-only session.h, operations confined to session.cpp, and retaining the approved Simulation values root through P3."
-  - "Record the GUI module owner's approval of mechanical include-path relocation of the temporary desktop bridge and test access only."
-  - "Record the Simulation and Interaction test owners' approval of the include-only test source updates."
-  - "If any approval is declined, reject this candidate and perform the recorded rollback, keeping T1 and G1 blocked until an approved candidate passes."
 model: "DeepSeek V4.1 Flash 1214 (opencode-go/deepseek-v4.1-flash)"
 blocked_at: "2026-12-29"
 blocked_reason: "awaiting operator: Review the dated P2 shared-contract proposal in Implementation Notes and record the Simulation provider owner's approval of the value/operation/private split, the 13-type value set and removal of the completed simulation-broad-src-export exception.; Record the Interaction module owner's approval of values-only session.h, operations confined to session.cpp, and retaining the approved Simulation values root through P3.; Record the GUI module owner's approval of mechanical include-path relocation of the temporary desktop bridge and test access only.; Record the Simulation and Interaction test owners' approval of the include-only test source updates.; If any approval is declined, reject this candidate and perform the recorded rollback, keeping T1 and G1 blocked until an approved candidate passes."
@@ -122,17 +116,16 @@ blocked_reason: "awaiting operator: Review the dated P2 shared-contract proposal
 
 **Architecture:** Unchanged. AD-19 option B and the public/internal header contract (adopted 2026-12-28) already require data-only Simulation values, a separate value include root and private internal implementation. P2 implements that contract and adds only the approved P2 value-root export to Interaction, retained through P3; no architecture-owner approval is required.
 
-### Shared-contract approval status (pending operator action, 2026-12-29)
+### Shared-contract approvals (human operator confirmed 2026-12-29)
 
-The dated proposal above was prepared before the implementation change, but the required human provider and consumer approvals are not yet recorded. No approval identity has been fabricated; this implementation is staged for operator approval and the following approvals remain owed:
+The human operator reviewed the P2 shared-contract proposal point by point and confirmed all four required approvals on 2026-12-29; no approval was declined. Before approval, the main-worktree conflict check found merge-base `69d0ffcef355d585fede8fb15e40b37c601aed2c`, no intersecting changed files between `main` and `feature/simulation`, `git merge-tree --write-tree --messages main HEAD` exit 0 with no conflicts, and a clean `main` worktree.
 
-- **Provider — Simulation module owner:** approval owed for the P2 value/operation/private split, the 13-type value set, the operation-root relocation and removal of the completed `simulation-broad-src-export` exception.
-- **Consumer — Interaction module owner:** approval owed for values-only `session.h`, operations confined to `session.cpp`, and retaining the approved `src/simulation/values/include` export through P3 while P3 removes the broad `src` export and publishes the façade re-exports.
-- **Consumer — GUI module owner:** approval owed for mechanical include-path relocation of the temporary desktop bridge and test access only; behavior, desktop writer and bridge exceptions otherwise stay unchanged.
-- **Consumer — Simulation and Interaction test owners:** approval owed for include-only updates to the named simulation and interaction test sources; shared test fixtures stay test-only and unchanged.
+- **Provider — Simulation module owner:** approved the P2 value/operation/private split, the unchanged 13-type value set, the operation-root relocation and removal of the completed `simulation-broad-src-export` exception.
+- **Consumer — Interaction module owner:** approved values-only `session.h`, operations confined to `session.cpp`, and retaining the approved `src/simulation/values/include` export through P3 while P3 removes the broad `src` export and publishes the façade re-exports.
+- **Consumer — GUI module owner:** approved mechanical include-path relocation of the temporary desktop bridge and test access only; behavior, desktop writer and bridge exceptions otherwise stay unchanged.
+- **Consumer — Simulation and Interaction test owners:** approved include-only updates to the named simulation and interaction test sources; shared test fixtures stay test-only and unchanged.
 - **Architecture owner:** not required; architecture is unchanged (see above).
-
-Until the operator records these approvals (or rejects this candidate and performs the documented rollback), the shared-contract approval acceptance criterion remains open.
+- **Rollback condition:** not triggered; all approvals were granted and the documented rollback was not invoked.
 
 ### Rollback rehearsal (2026-12-29)
 
@@ -212,7 +205,7 @@ Until the operator records these approvals (or rejects this candidate and perfor
 ## Auto Run Result
 
 Status: awaiting-operator
-Summary: P2 isolates the 13 approved Simulation observation values in data-only headers under `src/simulation/values/include/chaos/simulation/values/`; operations remain under `src/simulation/include/chaos/simulation/`, implementation moves private under `src/simulation/internal/`, consumers move to the new roots, and guard policy, fixtures, docs, rollback rehearsal and P2 receipt are updated. Provider and consumer approvals remain owed by the operator (see `operator_actions` frontmatter); no approval was fabricated.
+Summary: P2 isolates the 13 approved Simulation observation values in data-only headers under `src/simulation/values/include/chaos/simulation/values/`; operations remain under `src/simulation/include/chaos/simulation/`, implementation moves private under `src/simulation/internal/`, consumers move to the new roots, and guard policy, fixtures, docs, rollback rehearsal and P2 receipt are updated. The human operator confirmed all four required provider/consumer approvals on 2026-12-29 (architecture unchanged); ticket status remains orchestrator-owned.
 Files changed:
 - `src/simulation/` — value, operation and internal source/header split and CMake roots.
 - `src/interaction/`, `src/emission.{h,cpp}`, `src/main.cpp`, `src/space-view.cpp`, `src/space-view-test.cpp`, `tests/simulation/`, `tests/interaction/input-test.cpp` — include-only consumer updates; Interaction exports approved values root.
@@ -220,7 +213,7 @@ Files changed:
 - `AGENTS.md`, `TESTING.md`, `bmad-maintenance.md`, this result plan — boundary documentation and review/verification records.
 Review findings breakdown: 24 findings — 3 high, 8 medium, 3 low, 10 false; 13 patched entries (including high findings corrected through honest awaiting-operator/operator_actions records and medium/low fixture, docs and evidence patches), 1 medium deferred (broad P2 scope patterns), 10 rejected false findings documented in the triage log. Follow-up review recommendation: true (patched high findings require operator approval confirmation; remaining unverified risk is the owed provider/consumer approval plus the deferred broad P2 scope patterns).
 Verification performed: `test_guards.py` 109/109 passed (including live data-only compile-and-run and split-root negatives); `run-local-verification.sh` passed (`LOCAL VERIFICATION PASSED`); Qt-free core gate 10/10 suites passed (42.04 s); desktop gate built all targets and 12/12 suites passed (501.65 s, both DPRs); isolated rollback rehearsal reverted all P2 commits together, passed 10/10 Qt-free suites and focused desktop `geometryDerivation` (3 passed); `git diff --exit-code 2273ab7bc69d69ea6bca015dd8fa3c8d76e66f51 -- src/config.toml` clean; T1/G1 gates inspected and still blocked by their P4 `unknown` entries. The integration check is run on the clean finalized candidate before HALT.
-Residual risks: provider and consumer contract approvals are not yet recorded; P2 scope allowed_paths remain broader than the changed files (deferred to integration owner/P4); P3 must publish the Interaction façade under `src/interaction/include/chaos/interaction/`, retain approved value re-exports, and remove only the broad `src` root.
+Residual risks: P2 scope allowed_paths remain broader than the changed files (deferred to integration owner/P4); P3 must publish the Interaction façade under `src/interaction/include/chaos/interaction/`, retain approved value re-exports, and remove only the broad `src` root. Provider/consumer approvals were confirmed by the human operator on 2026-12-29; the orchestrator owns the parked ticket status.
 
 ## Verification
 
