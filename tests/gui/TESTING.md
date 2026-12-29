@@ -41,7 +41,8 @@ Current GUI test files and entry points:
 ## Native X11 check
 
 - Native GUI checks use `DISPLAY=:0 QT_QPA_PLATFORM=xcb ./src/run.sh`; run native GUI tests sequentially on `DISPLAY=:0`, never concurrently with another app window. The central index owns this cross-worktree display serialization rule.
-- For popup, overlay, input, layout or minimum-size changes, follow `REVIEW.md` and run the native X11 check, not only the offscreen suites. Run the affected native selectors sequentially after the manual check, for example `DISPLAY=:0 QT_QPA_PLATFORM=xcb ./build/space-view/space-view-test resolutionPopupLayoutAndAccessibility resolutionPopupCoexistence resolutionPopupControlsAndMinimumView resolutionPopupKeyboardAndDismissal resizeKeepsSourceAndControlsAccessible colorControlKeyboardAndDirtyAv sessionInputRoutingTest sessionCameraPhasesTest sessionCommandPathTest sessionCoherentPresentationTest sessionPopupAccessibilityFocusTest sessionPopupEffectsCoexistenceTest`.
+- For popup, overlay, input, layout or minimum-size changes, follow `REVIEW.md` and run the native X11 check, not only the offscreen suites. Run each affected native selector sequentially in its own process after the manual check (Qt's accessible-interface cache can reuse stale entries when multiple window tests share one xcb process), for example:
+  `for selector in resolutionPopupLayoutAndAccessibility resolutionPopupCoexistence resolutionPopupControlsAndMinimumView resolutionPopupKeyboardAndDismissal resizeKeepsSourceAndControlsAccessible colorControlKeyboardAndDirtyAv sessionInputRoutingTest sessionCameraPhasesTest sessionCommandPathTest sessionCoherentPresentationTest sessionPopupAccessibilityFocusTest sessionPopupEffectsCoexistenceTest; do DISPLAY=:0 QT_QPA_PLATFORM=xcb ./build/space-view/space-view-test "$selector"; done`
 
 ## Coverage boundary
 

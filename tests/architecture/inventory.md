@@ -461,3 +461,17 @@ Final candidate receipts are recorded in the story result.
   - T1/G1/L1 entry `unknown` fields and story `Unknown` gates re-inspected on
     2026-12-29 and remained blocked; trusted P4 scope passed and protected paths
     stayed unchanged.
+- G2 presentation switch (2026-12-30, final candidate
+  `555b15516c0a1bf2e43ff416d5be30a39a097681`):
+  - Local verification: `LOCAL VERIFICATION PASSED` with 125/125 fixtures and
+    the G2 trusted scope; Qt-free core gate passed 11/11 in 83.88 s; full
+    desktop gate passed 13/13 in 715.03 s.
+  - Clean-candidate integration check: `INTEGRATION CHECK PASSED`; isolation
+    rows `simulation-qt-free` 7 suites, `interaction-qt-free` 3 suites and
+    `gui-without-tools` 2 suites passed; planned rows skipped.
+  - Native xcb automated selectors: 12/12 passed sequentially in isolated
+    processes; the owner waived separate human native observations for
+    unattended execution and unverified human observations are recorded in the
+    G2 result.
+  - The four G2 production bridge exceptions were retired; the two new named
+    test-only exceptions were trimmed to referenced facade headers/symbols.

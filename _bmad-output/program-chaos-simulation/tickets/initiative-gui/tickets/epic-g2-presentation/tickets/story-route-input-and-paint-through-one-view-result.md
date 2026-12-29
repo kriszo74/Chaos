@@ -3,7 +3,7 @@ title: 'Route input and paint through one view'
 type: feature
 ticket: 1
 created: '2026-12-29'
-status: in-review
+status: built
 baseline_revision: '20d4562d0871191f161df0b6d92b9b5671b08a9c'
 route: full
 route_source: auto
@@ -102,13 +102,13 @@ model: "DeepSeek V4.1 Flash 1214 (opencode-go/deepseek-v4.1-flash)"
 ## Tasks & Acceptance
 
 **Execution:**
-- [ ] `src/space-view.h`, `src/space-view.cpp` -- In session-backed mode, resolve `HitTarget` (Overlay/Source/Scene) and dispatch `PointerInput`/`WheelInput` through `SessionDriver`; remove local orbit/zoom mutations; open/keep popups from session effects with the right-click anchor; project/hit-test/preview/paint from `sessionView_` (orientation, zoom, snapshot, roles, preview count); invalidate shading on session camera/AV/color changes; keep legacy synthetic branch only when unattached.
-- [ ] `src/emission.h`, `src/emission.cpp` -- Forward popup-only effects and repaint to the view from the session present callback without breaking G1 timer/paint tokens or phase signals; add legacy source-color wrapper using the existing adapter so `space-view.cpp` no longer includes/calls Simulation roles.
-- [ ] `src/run-controls.h` -- Use the Interaction facade `RunPhase` alias and remove the Simulation forward declaration; verify RunControls behavior unchanged.
-- [ ] `src/space-view.cpp` -- Restore popup keyboard focus indicators when a popup regains focus (window/reactivation or focus return) while keeping mouse-focused controls unringed; preserve popup geometry, Escape/outside-click and coexistence rules.
-- [ ] `src/session-input-presentation-test.cpp`, `src/session-popup-test.cpp`, `src/space-view-test.cpp`, `src/gui/CMakeLists.txt` -- Add separate topic test sources covering session-backed real Qt event routing, hit targets/overlay consumption, camera parity in all phases, instrumented command path (Start/Pause/AV/N only via session), coherent preview/paint/roles/palette/20% diffuse/grain at DPR 1 and 2, popup accessibility/focus/coexistence, and popup effects; add thin slots in `space-view-test.cpp`.
-- [ ] `tests/architecture/scopes/2-1-route-input-and-paint-through-one-view.json`, `tests/architecture/allowlist.json`, `tests/architecture/inventory.md`, `tests/gui/TESTING.md` -- Add the trusted scope; retire the four G2 exceptions and update inventory/guide with the new selectors and receipts.
-- [ ] Commit implementation + scope separately from record-only result/inventory updates; run focused checks, full gates and automated native selectors; record all evidence, owner waiver and unverified human observations in this result.
+- [x] `src/space-view.h`, `src/space-view.cpp` -- In session-backed mode, resolve `HitTarget` (Overlay/Source/Scene) and dispatch `PointerInput`/`WheelInput` through `SessionDriver`; remove local orbit/zoom mutations; open/keep popups from session effects with the right-click anchor; project/hit-test/preview/paint from `sessionView_` (orientation, zoom, snapshot, roles, preview count); invalidate shading on session camera/AV/color changes; keep legacy synthetic branch only when unattached.
+- [x] `src/emission.h`, `src/emission.cpp` -- Forward popup-only effects and repaint to the view from the session present callback without breaking G1 timer/paint tokens or phase signals; add legacy source-color wrapper using the existing adapter so `space-view.cpp` no longer includes/calls Simulation roles.
+- [x] `src/run-controls.h` -- Use the Interaction facade `RunPhase` alias and remove the Simulation forward declaration; verify RunControls behavior unchanged.
+- [x] `src/space-view.cpp` -- Restore popup keyboard focus indicators when a popup regains focus (window/reactivation or focus return) while keeping mouse-focused controls unringed; preserve popup geometry, Escape/outside-click and coexistence rules.
+- [x] `src/session-input-presentation-test.cpp`, `src/session-popup-test.cpp`, `src/space-view-test.cpp`, `src/gui/CMakeLists.txt` -- Add separate topic test sources covering session-backed real Qt event routing, hit targets/overlay consumption, camera parity in all phases, instrumented command path (Start/Pause/AV/N only via session), coherent preview/paint/roles/palette/20% diffuse/grain at DPR 1 and 2, popup accessibility/focus/coexistence, and popup effects; add thin slots in `space-view-test.cpp`.
+- [x] `tests/architecture/scopes/2-1-route-input-and-paint-through-one-view.json`, `tests/architecture/allowlist.json`, `tests/architecture/inventory.md`, `tests/gui/TESTING.md` -- Add the trusted scope; retire the four G2 exceptions and update inventory/guide with the new selectors and receipts.
+- [x] Commit implementation + scope separately from record-only result/inventory updates; run focused checks, full gates and automated native selectors; record all evidence, owner waiver and unverified human observations in this result.
 
 **Acceptance Criteria:**
 - REQ-01: WHEN a desktop pointer or wheel event occurs, the GUI shall resolve its hit target and dispatch a session input so Interaction owns gestures, camera, hit targets and popup requests.
@@ -194,3 +194,31 @@ model: "DeepSeek V4.1 Flash 1214 (opencode-go/deepseek-v4.1-flash)"
 - `python3 tests/architecture/test_guards.py --root .`; `tests/architecture/run-local-verification.sh tests/architecture/scopes/2-1-route-input-and-paint-through-one-view.json`; `tests/architecture/run-integration-check.sh <same scope>` -- expected: guards, fixtures, scope and isolation rows pass on clean candidate.
 - Sequential native automated selectors: `DISPLAY=:0 QT_QPA_PLATFORM=xcb ./build/space-view/space-view-test <new session routing/popup selectors and existing popup/native selectors>` -- expected: available native checks pass; record owner waiver and any unverified human observation in result.
 - `git diff --exit-code 20d4562d0871191f161df0b6d92b9b5671b08a9c -- src/config.toml` -- expected: no startup-file change.
+
+## Auto Run Result
+
+Status: built
+Summary: Session-backed `SpaceView` now resolves Qt hit targets and dispatches pointer/wheel events and popup effects through the Interaction `Session`/`SessionDriver`, projects/hit-tests/renders previews and shells from one `FrameView`, exposes approved popup accessibility roles/states and restored keyboard focus indicators, and preserves popup coexistence, palette, 20% diffuse shells and preview visibility. The unattached legacy synthetic branch remains only for existing fixtures until G3.
+Files changed:
+- `src/space-view.h`, `src/space-view.cpp` — session-backed input dispatch, one-view projection/hit/preview/paint, popup effects, focus indicators and palette/AV accessibility.
+- `src/emission.h`, `src/emission.cpp` — session present callback forwards popup effects and legacy source-color adapter.
+- `src/run-controls.h` — Interaction facade `RunPhase` alias.
+- `src/gui/CMakeLists.txt`, `src/space-view-test.cpp` — register and dispatch the new topic test sources.
+- `src/session-input-presentation-test.cpp`, `src/session-popup-test.cpp` — session-backed input/presentation, matrix, accessibility/focus and coexistence tests.
+- `tests/architecture/allowlist.json`, `tests/architecture/inventory.md`, `tests/architecture/scopes/2-1-route-input-and-paint-through-one-view.json` — retire G2 bridge exceptions, add trimmed test-only exceptions, record scope/policy.
+- `tests/gui/TESTING.md` — document new selectors and process-isolated native check procedure.
+Review findings breakdown: 36 findings triaged — 24 patched (13 medium, 11 low), 2 deferred (medium), 10 rejected (9 false, 1 low). No high findings. Deferred items are the unobserved `QAccessibleAnnouncementEvent` capture and the missing fresh Integration-owner sign-off for shared allowlist/inventory edits; rejected findings and their refutations are recorded in the Review Triage Log.
+Follow-up review recommendation: true — the patched palette/AV accessible roles and the new independent projection/rendering oracle in `sessionCoherentPresentationTest` should get a second audit against the UX/architecture contracts; defers and false findings remain as logged.
+Verification performed:
+- `./src/compile.sh` and `cmake --build build/space-view --parallel 3` passed at `555b15516c0a1bf2e43ff416d5be30a39a097681`.
+- Focused new selectors `sessionInputRoutingTest sessionCameraPhasesTest sessionCommandPathTest sessionCoherentPresentationTest sessionPopupAccessibilityFocusTest sessionPopupEffectsCoexistenceTest` passed 8/8 at DPR 1 and DPR 2 offscreen; related legacy selectors also passed at both DPRs.
+- `ctest --test-dir build/space-view -R '^chaos-' --output-on-failure` passed 11/11; fresh Qt-free core gate at `build/chaos-core` passed 11/11 in 83.88 s.
+- Full desktop `ctest --test-dir build/space-view --output-on-failure` passed 13/13 in 715.03 s at the final revision (an earlier pre-patch run at `f36d48d` passed 13/13 in 668.84 s; one intermediate integration attempt flaked on the pre-existing `delayedRendering` timing tolerance, passed in isolation, and the clean-candidate rerun passed).
+- `tests/architecture/run-local-verification.sh tests/architecture/scopes/2-1-route-input-and-paint-through-one-view.json` passed: 125/125 fixtures and scope check; `run-integration-check.sh` passed at `555b155` with isolation rows simulation 7 suites, interaction 3 suites, GUI 2 suites; planned Tools/Source Interaction rows skipped.
+- Native xcb automated selectors passed 12/12 sequentially in process-isolated runs (using repo runtime `LD_LIBRARY_PATH`): `resolutionPopupLayoutAndAccessibility`, `resolutionPopupCoexistence`, `resolutionPopupControlsAndMinimumView`, `resolutionPopupKeyboardAndDismissal`, `resizeKeepsSourceAndControlsAccessible`, `colorControlKeyboardAndDirtyAv`, `sessionInputRoutingTest`, `sessionCameraPhasesTest`, `sessionCommandPathTest`, `sessionCoherentPresentationTest`, `sessionPopupAccessibilityFocusTest`, `sessionPopupEffectsCoexistenceTest`.
+- `git diff --exit-code 20d4562d0871191f161df0b6d92b9b5671b08a9c -- src/config.toml` passed.
+- S0 inventory mapping: input/hit/overlay checks map to S0 `previewAndGestures`, `sourcePopup`, `resolutionPopupRightClickPlacement`, `resolutionPopupCoexistence`; camera checks map to `projectedMotion`, `wheelDirectionAndLimits`, `orbitThroughVerticalAndRestart`, `cameraEngineParity`; command-path checks map to `runControls`, `stopResetsAndRetainsState`, `pauseAndResumeControls`, `sourcePopup`, `resolutionPopupSelectionPreservesState`; coherent presentation checks map to `translucentSurfaces`, `alternatingBoundariesGapsAndMotion`, `heldEndpointColorComposition` and palette/held visual rows; popup accessibility/focus/coexistence checks map to `popupColorControl`, `colorControlKeyboardAndDirtyAv`, `resolutionPopupLayoutAndAccessibility`, `resolutionPopupKeyboardAndDismissal`, `resolutionPopupCoexistence`, `resolutionPopupControlsAndMinimumView`, `clampPopupKeepsControlsAccessible` and `resizeKeepsSourceAndControlsAccessible`. Native observations map to the same S0 native popup/input rows.
+Residual risks:
+- **Owner waiver (2026-12-29):** separate human native observations for unattended execution are waived. Automated native selectors passed, but human visual/screen-reader observations (including real window-reactivation appearance and screen-reader announcements) remain **NOT VERIFIED**; this waiver is not a passing human observation.
+- Qt's accessible-interface cache can reuse stale interface entries when multiple window tests run in one native xcb process; automated native checks are therefore run one selector per process (documented in `tests/gui/TESTING.md`). Offscreen CI runs both DPR suites in one process and passed.
+- Deferred medium items remain as recorded in frontmatter: announcement-event capture and fresh Integration-owner confirmation of shared-file changes.
