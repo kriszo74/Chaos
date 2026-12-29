@@ -1,0 +1,12 @@
+{
+  "actions": [
+    "Record the Integration decision approving the shared Simulation public API addition (`chaos/simulation/parameters.h` and `parameterDefinitions()`), or return candidate revision df178c2c540f50991ea61b67f77d28f5795beffb for revision."
+  ],
+  "followup_review_recommended": true,
+  "parked_at": "2026-12-29",
+  "ref": "14.1",
+  "run_id": "20261229-095559-79bb",
+  "source": "tickets",
+  "spec_file": "_bmad-output/program-chaos-simulation/tickets/initiative-chaos-simulation/tickets/epic-parameter-definitions/tickets/story-publish-authoritative-parameter-definitions-result.md",
+  "story_key": "14.1"
+}
