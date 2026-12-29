@@ -3,7 +3,7 @@ title: 'Publish authoritative parameter definitions'
 type: feature
 ticket: '1'
 created: '2026-12-29'
-status: blocked
+status: done
 baseline_revision: '95d73b12e023aafe3520e03ee21d4753401d03c7'
 route: full
 route_source: auto
@@ -22,8 +22,6 @@ context:
 warnings: [oversized]
 deferred: []
 model: 'DeepSeek V4.1 Flash 1214 (opencode-go/deepseek-v4.1-flash)'
-blocked_at: "2026-12-29"
-blocked_reason: "awaiting operator: Record the Integration decision approving the shared Simulation public API addition (`chaos/simulation/parameters.h` and `parameterDefinitions()`), or return candidate revision df178c2c540f50991ea61b67f77d28f5795beffb for revision."
 ---
 
 <intent-contract>
@@ -165,3 +163,11 @@ Residual risks: the isolated I/O check requires `nm` and `strace` on the running
 ## Operator Confirmation
 
 Confirmed 2026-12-29 by the human operator in session: the Integration decision approving the shared Simulation public API addition (`chaos/simulation/parameters.h` and `parameterDefinitions()`) for candidate revision `df178c2c540f50991ea61b67f77d28f5795beffb` was granted; no revision was requested.
+
+## Operator Confirmation
+
+Confirmed 2026-12-29: the external actions this story owed were carried out.
+
+- Record the Integration decision approving the shared Simulation public API addition (`chaos/simulation/parameters.h` and `parameterDefinitions()`), or return candidate revision df178c2c540f50991ea61b67f77d28f5795beffb for revision.
+
+_Appended by the bmad-loop orchestrator (`bmad-loop confirm`, #335): a human confirmed these external actions out of band, and the story was advanced from `awaiting-operator` to `done`._
