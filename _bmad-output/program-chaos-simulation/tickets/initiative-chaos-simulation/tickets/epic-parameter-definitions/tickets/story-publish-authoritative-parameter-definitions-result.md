@@ -21,12 +21,6 @@ context:
   - tests/architecture/inventory.md
 warnings: [oversized]
 deferred: []
-operator_actions:
-  - >-
-      Record the Integration decision approving the shared Simulation public API
-      addition (`chaos/simulation/parameters.h` and `parameterDefinitions()`), or
-      return candidate revision df178c2c540f50991ea61b67f77d28f5795beffb for
-      revision.
 model: 'DeepSeek V4.1 Flash 1214 (opencode-go/deepseek-v4.1-flash)'
 blocked_at: "2026-12-29"
 blocked_reason: "awaiting operator: Record the Integration decision approving the shared Simulation public API addition (`chaos/simulation/parameters.h` and `parameterDefinitions()`), or return candidate revision df178c2c540f50991ea61b67f77d28f5795beffb for revision."
@@ -139,7 +133,7 @@ blocked_reason: "awaiting operator: Record the Integration decision approving th
 
 Status: awaiting-operator
 
-Summary: Implemented Simulation-owned authoritative parameter definitions (`parameterDefinitions()`) with typed domains, stable keys, catalogue version, units, scopes, shipped values and fallbacks for the seven preset-eligible parameters, plus independent validation/startup contract tests and a reproducible isolated no-I/O check. The code and scope are committed at `df178c2c540f50991ea61b67f77d28f5795beffb`; the shared public API change awaits the Integration decision recorded under `operator_actions`, so this plan remains `awaiting-operator`.
+Summary: Implemented Simulation-owned authoritative parameter definitions (`parameterDefinitions()`) with typed domains, stable keys, catalogue version, units, scopes, shipped values and fallbacks for the seven preset-eligible parameters, plus independent validation/startup contract tests and a reproducible isolated no-I/O check. The code and scope are committed at `df178c2c540f50991ea61b67f77d28f5795beffb`; the human operator confirmed the Integration decision for the shared public API on 2026-12-29, and ticket status remains orchestrator-owned.
 
 Files changed:
 - `src/simulation/include/chaos/simulation/parameters.h` — typed public parameter definition API and catalogue version `1`.
@@ -151,9 +145,9 @@ Files changed:
 - `tests/architecture/scopes/14-1-publish-authoritative-parameter-definitions.json` — trusted scope with pending Integration decision recorded.
 - `_bmad-output/program-chaos-simulation/tickets/initiative-chaos-simulation/tickets/epic-parameter-definitions/tickets/story-publish-authoritative-parameter-definitions-result.md` — plan, triage, verification and T3 handoff record.
 
-Handoff receipt for T3: candidate revision `df178c2c540f50991ea61b67f77d28f5795beffb` publishes catalogue version `1` with keys `av`, `resolution`, `alternating_existence`, `visible_phase_duration`, `imperceptible_phase_duration`, `frame_handling`, `complementary_display`; verification evidence is recorded below. T1, T2 and GUI were not changed. Candidate acceptance for T3 awaits the owed Integration decision.
+Handoff receipt for T3: candidate revision `df178c2c540f50991ea61b67f77d28f5795beffb` publishes catalogue version `1` with keys `av`, `resolution`, `alternating_existence`, `visible_phase_duration`, `imperceptible_phase_duration`, `frame_handling`, `complementary_display`; verification evidence is recorded below. T1, T2 and GUI were not changed. The human operator confirmed the Integration decision on 2026-12-29; ticket acceptance and status remain orchestrator-owned.
 
-Review findings breakdown: 3 findings — high 0, medium 2, low 1, false 0, maybe-false 0; 3 patched (1 low, 2 medium), 0 deferred, 0 rejected. Follow-up review recommendation: true — unverified risk is the pending operator Integration decision for the shared public API (and the I/O script's environment dependency on `nm` and `strace`).
+Review findings breakdown: 3 findings — high 0, medium 2, low 1, false 0, maybe-false 0; 3 patched (1 low, 2 medium), 0 deferred, 0 rejected. Follow-up review recommendation: true — remaining unverified risk is the I/O script's environment dependency on `nm` and `strace`.
 
 Verification performed on code commit `df178c2c540f50991ea61b67f77d28f5795beffb`:
 - `./src/compile.sh && cmake --build build/space-view --parallel 3` — succeeded.
@@ -166,4 +160,8 @@ Verification performed on code commit `df178c2c540f50991ea61b67f77d28f5795beffb`
 - `CTEST_PARALLEL_LEVEL=1 ctest --test-dir build/space-view --output-on-failure` — 12/12 passed (512.19 s, both DPRs, no skips).
 - Matrix coverage: enumeration/AV/resolution/alternation-durations/pacing-observation by `state-test` and `startup-test`; no-I/O by `verify-parameter-definitions-io.sh`; INV-2–4 by existing geometry/state/snapshot suites in core/desktop gates; T3 handoff recorded above.
 
-Residual risks: Integration decision for the new shared public API remains pending operator confirmation; the isolated I/O check requires `nm` and `strace` on the running host.
+Residual risks: the isolated I/O check requires `nm` and `strace` on the running host. The human operator confirmed the Integration decision for the new shared public API on 2026-12-29; ticket status remains orchestrator-owned.
+
+## Operator Confirmation
+
+Confirmed 2026-12-29 by the human operator in session: the Integration decision approving the shared Simulation public API addition (`chaos/simulation/parameters.h` and `parameterDefinitions()`) for candidate revision `df178c2c540f50991ea61b67f77d28f5795beffb` was granted; no revision was requested.

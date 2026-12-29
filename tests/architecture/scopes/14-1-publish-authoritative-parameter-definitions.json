@@ -3,15 +3,12 @@
   "title": "Publish authoritative parameter definitions",
   "base": "95d73b12e023aafe3520e03ee21d4753401d03c7",
   "owner": "Simulation",
-  "approved_by": "Simulation module owner (2026-12-29)",
-  "pending_approvals": [
-    "Integration decision for the shared public API change is pending operator confirmation"
-  ],
+  "approved_by": "human operator confirmed 2026-12-29: Simulation module owner and Integration decision for the shared public API change",
   "allowed_paths": [
     "src/simulation/**",
     "tests/simulation/**",
     "tests/architecture/scopes/14-1-publish-authoritative-parameter-definitions.json",
     "_bmad-output/program-chaos-simulation/tickets/initiative-chaos-simulation/tickets/epic-parameter-definitions/tickets/story-publish-authoritative-parameter-definitions-result.md"
   ],
-  "notes": "D1 Simulation scope: the operational parameters header, pure implementation and CMake registration, existing Simulation state/startup suite extensions, the Simulation test guide and isolated I/O verification script, the trusted scope record and this story's result evidence. Simulation approved the module changes; the shared public API change requires an Integration decision, which remains pending operator confirmation and is not recorded as approved. Existing startup decoder, validation and GUI behavior, src/config.toml, allowlist/inventory and both ticket plan files remain unchanged."
+  "notes": "D1 Simulation scope: the operational parameters header, pure implementation and CMake registration, existing Simulation state/startup suite extensions, the Simulation test guide and isolated I/O verification script, the trusted scope record and this story's result evidence. The human operator confirmed the Integration decision for the shared public API change on 2026-12-29. Existing startup decoder, validation and GUI behavior, src/config.toml, allowlist/inventory and both ticket plan files remain unchanged."
 }
