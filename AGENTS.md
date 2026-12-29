@@ -1,3 +1,7 @@
+---
+model: "GPT-6.1 Terra (openai/gpt-6.1-terra)"
+---
+
 ## Communication
 
 - Reply to the user in Hungarian; write documentation in English.
@@ -42,7 +46,7 @@ These are gitignored and can be regenerated. Don't edit them expecting changes t
 ## Running and verifying
 
 - Configure `build/space-view` and build the app: `./src/compile.sh`; build all targets with `cmake --build build/space-view --parallel 3`.
-- While iterating, run the Qt-free selector `ctest --test-dir build/space-view -R '^chaos-' --output-on-failure` (the ten Qt-free suites, about 1 minute). On the final code state run the full desktop suite once: `ctest --test-dir build/space-view --output-on-failure` (12 suites, about 8–9 minutes; 600000 ms timeout, background continuation). Do not rerun the full suite or integration for receipt-only or documentation-only commits.
+- While iterating, run the Qt-free selector `ctest --test-dir build/space-view -R '^chaos-' --output-on-failure` (the eleven Qt-free tests, about 1 minute). On the final code state run the full desktop suite once: `ctest --test-dir build/space-view --output-on-failure` (13 tests, about 8–9 minutes; 600000 ms timeout, background continuation). Do not rerun the full suite or integration for receipt-only or documentation-only commits.
 - `TESTING.md` is the single source for the suite roster, direct-run topic-suite commands, suite ownership, evidence mappings, the Qt-free core gate and the clean-candidate verification sequence. Architecture/task-scope policy lives in `tests/architecture/` (`allowlist.json`, `guard.py`, `test_guards.py`); inventory, exception owners/triggers and P2/P3 receipts are in `tests/architecture/inventory.md`. Run `python3 tests/architecture/test_guards.py --root .` for the guard fixture suite.
 - Module boundaries: `src/simulation/{include,values/include,internal}` and `src/interaction/{include/chaos/interaction,internal}` are the public/internal roots; `src/interaction/include/chaos/interaction/{values.h,input.h,session.h}` is the public façade. Do not add operation declarations, policy declarations, internal headers or private includes to the public/value closure.
 - Run one test function: `./build/space-view/space-view-test <function> -platform offscreen`; prefix `QT_SCALE_FACTOR=2` for DPR 2.

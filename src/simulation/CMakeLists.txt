@@ -1,6 +1,7 @@
 # Created by GPT-6.3 Astra (openai/gpt-6.3-astra).
 add_library(chaos-simulation STATIC
     internal/geometry.cpp
+    internal/parameters.cpp
     internal/roles.cpp
     internal/schedule.cpp
     internal/simulation.cpp

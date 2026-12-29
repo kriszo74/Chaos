@@ -2,7 +2,7 @@
 title: "Testing"
 owner: integration
 status: active
-model: "DeepSeek V4.1 Flash 1214 (opencode-go/deepseek-v4.1-flash)"
+model: "GPT-6.1 Terra (openai/gpt-6.1-terra)"
 ---
 
 # Testing
@@ -18,13 +18,13 @@ Integration-owned central index and shared test contract for Chaos. Each module 
 ## Build options
 
 - `CHAOS_BUILD_GUI` (default `ON`) gates Qt discovery and all GUI targets (`space-view`, `chaos`, `space-view-test`, `chaos-session-probe`). With `-DCHAOS_BUILD_GUI=OFF`, the standard C++ `chaos-simulation` and `chaos-interaction` libraries and their non-Qt tests remain available.
-- `BUILD_TESTING` (default `ON`) is independent of `CHAOS_BUILD_GUI`. Qt-free builds register the nine behavior suites and `chaos-architecture-guards`; `space-view` and `space-view-dpr2` require both `BUILD_TESTING=ON` and `CHAOS_BUILD_GUI=ON`.
+- `BUILD_TESTING` (default `ON`) is independent of `CHAOS_BUILD_GUI`. Qt-free builds register the nine behavior suites, `chaos-simulation-parameter-definitions-io` and `chaos-architecture-guards`; `space-view` and `space-view-dpr2` require both `BUILD_TESTING=ON` and `CHAOS_BUILD_GUI=ON`.
 - `chaos-simulation` exports `src/simulation/include` and `src/simulation/values/include`; implementations stay under `src/simulation/internal/`. `chaos-interaction` exports the public façade root `src/interaction/include` (`chaos/interaction/{values.h,input.h,session.h}`) and the approved Simulation value root `src/simulation/values/include`; policy and implementations stay under `src/interaction/internal/`. Boundary rules, exceptions, fixtures and P2/P3 receipts are in `tests/architecture/inventory.md`.
 
 ## Suites and commands
 
-- Full desktop suite (once, on the final code state): `ctest --test-dir build/space-view --output-on-failure` runs the two offscreen Qt suites and the ten Qt-free suites (12 total). It takes about 8–9 minutes, must run sequentially, and uses a 600000 ms foreground timeout with background continuation if it exceeds the cap. Do not rerun it for receipt-only or documentation-only commits.
-- Iteration selector: `ctest --test-dir build/space-view -R '^chaos-' --output-on-failure` (the ten Qt-free suites, about 1 minute), plus focused test functions.
+- Full desktop suite (once, on the final code state): `ctest --test-dir build/space-view --output-on-failure` runs the two offscreen Qt suites and the eleven Qt-free tests (13 total). It takes about 8–9 minutes, must run sequentially, and uses a 600000 ms foreground timeout with background continuation if it exceeds the cap. Do not rerun it for receipt-only or documentation-only commits.
+- Iteration selector: `ctest --test-dir build/space-view -R '^chaos-' --output-on-failure` (the eleven Qt-free tests, about 1 minute), plus focused test functions.
 - Qt-free core gate: `cmake -S . -B build/chaos-core -DCHAOS_BUILD_GUI=OFF -DBUILD_TESTING=ON -DCMAKE_DISABLE_FIND_PACKAGE_Qt6=ON && cmake --build build/chaos-core --parallel 3 && ctest --test-dir build/chaos-core --output-on-failure --no-tests=error`. It must succeed without Qt discovery.
 - Architecture/task-scope guards: policy is `tests/architecture/allowlist.json`; `guard.py` checks graph/exports/includes/closures/references and git scope; `test_guards.py` (`chaos-architecture-guards`) runs positive/negative fixtures and the live reader/negative compile checks. Run `python3 tests/architecture/test_guards.py --root .`. Local verification is `tests/architecture/run-local-verification.sh <scope.json>`; integration is `tests/architecture/run-integration-check.sh <scope.json>` (also runs the isolation matrix); the standalone matrix is `tests/architecture/run-isolation-matrix.sh`. On a clean candidate, commit code and the trusted scope record first, run local verification and integration once, then make receipt/inventory/result updates as a record-only commit; do not rerun the full desktop suite or integration for that record-only commit. Detailed rules, reader/negative fixtures and receipts are in [tests/architecture/inventory.md](tests/architecture/inventory.md).
 - Run a suite directly as `./build/chaos-core/<exe>` (or `./build/space-view/<exe>`), or via `ctest --test-dir build/chaos-core -R '^<ctest-name>$' --output-on-failure`.
@@ -37,6 +37,7 @@ Integration-owned central index and shared test contract for Chaos. Each module 
 | `schedule-test` | `chaos-simulation-schedule` | `tests/simulation/schedule-test.cpp`: `FrameSchedule` deadlines and virtual-time trace. |
 | `state-test` | `chaos-simulation-state` | `tests/simulation/state-test.cpp`: `Simulation` lifecycle, validation, commands and immutability. |
 | `snapshot-test` | `chaos-simulation-snapshot` | `tests/simulation/snapshot-test.cpp`: owned snapshots and `classify`. |
+| `verify-parameter-definitions-io.sh` | `chaos-simulation-parameter-definitions-io` | `tests/simulation/verify-parameter-definitions-io.sh`: isolated parameter-query I/O check; requires `nm`, `strace`, Python 3 and a C++ compiler. |
 | `camera-test` | `chaos-interaction-camera` | `tests/interaction/camera-test.cpp`: private `Camera` policy and orbit/zoom oracles. |
 | `input-test` | `chaos-interaction-input` | `tests/interaction/input-test.cpp`: private `InputEngine` pointer/gesture policy and phase isolation. |
 | `session-test` | `chaos-interaction-session` | `tests/interaction/session-test.cpp`: public `Session` façade, dispatch, `FrameView`, virtual time and callbacks. |

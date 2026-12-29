@@ -2,7 +2,7 @@
 title: "Simulation testing guide"
 owner: simulation
 status: active
-model: "DeepSeek V4.1 Flash 1214 (opencode-go/deepseek-v4.1-flash)"
+model: "GPT-6.1 Terra (openai/gpt-6.1-terra)"
 ---
 
 # Simulation testing guide
@@ -21,10 +21,11 @@ Owned test files are the six suites and shared fixture under `tests/simulation/`
 | --- | --- | --- |
 | `geometry-test` | `chaos-simulation` | `tests/simulation/geometry-test.cpp`: geometry matrix, clamping and oracle. |
 | `roles-test` | `chaos-simulation-roles` | `tests/simulation/roles-test.cpp`: source/shell classification and independent oracles. |
-| `startup-test` | `chaos-simulation-startup` | `tests/simulation/startup-test.cpp`: `parseStartup` rules, fallbacks and diagnostics. |
+| `startup-test` | `chaos-simulation-startup` | `tests/simulation/startup-test.cpp`: `parseStartup` rules, fallbacks, diagnostics and D1 parameter-definition agreement. |
 | `schedule-test` | `chaos-simulation-schedule` | `tests/simulation/schedule-test.cpp`: `FrameSchedule` deadlines and virtual-time trace. |
-| `state-test` | `chaos-simulation-state` | `tests/simulation/state-test.cpp`: `Simulation` lifecycle, validation, commands and immutability. |
+| `state-test` | `chaos-simulation-state` | `tests/simulation/state-test.cpp`: `Simulation` lifecycle, validation, commands, immutability and D1 parameter definitions. |
 | `snapshot-test` | `chaos-simulation-snapshot` | `tests/simulation/snapshot-test.cpp`: owned snapshots and `classify`. |
+| `verify-parameter-definitions-io.sh` | `chaos-simulation-parameter-definitions-io` | Isolated parameter-query I/O check; requires `nm`, `strace`, Python 3 and a C++ compiler. |
 
 Direct and focused commands after the Qt-free build (`build/chaos-core`, or `build/space-view` for the desktop build):
 
@@ -38,9 +39,20 @@ Direct and focused commands after the Qt-free build (`build/chaos-core`, or `bui
 - Its reference trace, frame-600 endpoint counts, shell-role samples, schedule deadlines/cases, source boundaries, validation/rejection cases and reason codes are independent golden expectations; add new fixture rows only in coordination with consuming guides under the central shared-fixture gate rule.
 - `schedule-test`, `state-test` and `snapshot-test` consume the shared fixture; `geometry-test`, `roles-test` and `startup-test` derive expectations independently from the specification.
 
+## D1 parameter definitions coverage
+
+`parameterDefinitions()` is covered by the existing Simulation suites and the registered isolated I/O check.
+
+- `state-test` (`chaos-simulation-state`): typed public consumer enumerates the seven ordered definitions (`av`, `resolution`, `alternating_existence`, `visible_phase_duration`, `imperceptible_phase_duration`, `frame_handling`, `complementary_display`) and checks key uniqueness, type/unit/domain/scope, catalogue version `1`, shipped/fallback values and type/domain consistency; compares resolution domain `{2,5,10}` and fallback `1` with `validate`, `Simulation::create` and `SetResolution` (creation accepts `1`, runtime edit rejects `1`); compares the AV nonnegative-finite domain with valid `0`, `0.53`, `7.25` and invalid negative/NaN/infinity examples.
+- `startup-test` (`chaos-simulation-startup`): compares startup definitions with `parseStartup` on the shipped file and independent valid, invalid and missing examples: shipped resolution `2` and fallback `1`, pacing `drop`/`slowdown` with `drop` fallback, alternating and complementary booleans and their independent fallbacks, and fixed duration domain `{1}` with fallback `1` where an invalid or missing duration disables alternation.
+
+- Isolated I/O check: `./tests/simulation/verify-parameter-definitions-io.sh [build-dir]` compiles a Qt-free public reader around `parameterDefinitions()`, checks `nm -u` on `parameters.cpp.o` for I/O symbols, and runs the reader under `strace` with `CHAOS_PARAMETER_QUERY_BEGIN`/`CHAOS_PARAMETER_QUERY_END` markers, failing on any query-time file/network I/O attempt. The default build directory is `build/chaos-core`; pass `build/space-view` for the desktop build.
+
+Focused commands: `./build/chaos-core/state-test`, `./build/chaos-core/startup-test`, or `ctest --test-dir build/chaos-core -R '^(chaos-simulation-state|chaos-simulation-startup)$' --output-on-failure`; use `build/space-view` for the desktop build. Run `./tests/simulation/verify-parameter-definitions-io.sh build/chaos-core` for the isolated I/O check (or pass `build/space-view`).
+
 ## Coverage boundary
 
-- The six Simulation suites own pure simulation rules, cadence, owned snapshots, `classify`, `parseStartup`, validation, commands and immutability. Geometry, roles and startup rules are owned by their pure suites.
+- The six Simulation suites own pure simulation rules, cadence, owned snapshots, `classify`, `parseStartup`, validation, commands and immutability, including authoritative D1 `parameterDefinitions()` metadata and its agreement with startup, validation and command behavior. Geometry, roles and startup rules are owned by their pure suites.
 - Simulation tests are Qt-free plain C++ suites. They do not cover Qt event conversion, popups, painting, camera/gesture policy, the live desktop `FrameSchedule` adapter, `EmissionClock` real-timer behavior or desktop `SpaceView` wiring; those residuals stay under the GUI and Interaction guides until G1/G2.
 - Retained Qt legacy adapter/render checks (`geometryDesktopHelperForwardsCore`, `roleAdapterColorMapping`, `startupDecoderLegacyParity`, `startupDecoderProbeWiring`) stay in `src/space-view-test.cpp` under the GUI guide.
 

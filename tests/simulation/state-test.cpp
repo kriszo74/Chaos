@@ -1,7 +1,9 @@
 // Created by DeepSeek V4.1 Flash 1214 (opencode-go/deepseek-v4.1-flash).
+#include "chaos/simulation/parameters.h"
 #include "chaos/simulation/simulation.h"
 #include "fixtures.h"
 
+#include <algorithm>
 #include <cmath>
 #include <cstdint>
 #include <cstdlib>
@@ -10,14 +12,25 @@
 #include <string>
 #include <string_view>
 #include <utility>
+#include <variant>
 #include <vector>
 
 namespace {
 
 using chaos::simulation::ApplyResult;
+using chaos::simulation::BooleanDomain;
 using chaos::simulation::Command;
+using chaos::simulation::FiniteIntegerSet;
+using chaos::simulation::FiniteRealSet;
+using chaos::simulation::FiniteStringSet;
 using chaos::simulation::Frame;
+using chaos::simulation::NonNegativeFiniteReal;
 using chaos::simulation::Outcome;
+using chaos::simulation::ParameterDefinition;
+using chaos::simulation::ParameterDomain;
+using chaos::simulation::ParameterScope;
+using chaos::simulation::ParameterType;
+using chaos::simulation::ParameterValue;
 using chaos::simulation::RunPhase;
 using chaos::simulation::Simulation;
 using chaos::simulation::SimulationConfig;
@@ -214,6 +227,16 @@ bool hasDiagnostic(const std::vector<SimulationDiagnostic> &diagnostics,
             return true;
     }
     return false;
+}
+
+const ParameterDefinition *findDefinition(const std::vector<ParameterDefinition> &definitions,
+                                          std::string_view key)
+{
+    for (const ParameterDefinition &definition : definitions) {
+        if (std::string_view(definition.key) == key)
+            return &definition;
+    }
+    return nullptr;
 }
 
 void checkCreateAndValidation()
@@ -800,6 +823,244 @@ void checkInvalidImmutability()
     EXPECT(sameSnapshot(simulation.snapshot(), heldBefore));
 }
 
+void checkParameterDefinitions()
+{
+    struct ExpectedDefinition
+    {
+        std::string_view key;
+        ParameterType type;
+        std::string_view unit;
+        ParameterScope scope;
+        ParameterDomain domain;
+        ParameterValue shipped;
+        ParameterValue fallback;
+    };
+
+    const std::vector<ExpectedDefinition> expected{
+        {"av", ParameterType::Real, "dimensionless", ParameterScope::Simulation,
+         NonNegativeFiniteReal{}, 0.0, 0.0},
+        {"resolution", ParameterType::Integer, "spheres per simulation time unit",
+         ParameterScope::Simulation, FiniteIntegerSet{{2, 5, 10}}, 2, 1},
+        {"alternating_existence", ParameterType::Boolean, "dimensionless",
+         ParameterScope::Simulation, BooleanDomain{}, true, false},
+        {"visible_phase_duration", ParameterType::Real, "simulation time units",
+         ParameterScope::Simulation, FiniteRealSet{{1.0}}, 1.0, 1.0},
+        {"imperceptible_phase_duration", ParameterType::Real, "simulation time units",
+         ParameterScope::Simulation, FiniteRealSet{{1.0}}, 1.0, 1.0},
+        {"frame_handling", ParameterType::Choice, "mode", ParameterScope::Pacing,
+         FiniteStringSet{{std::string("drop"), std::string("slowdown")}},
+         std::string("drop"), std::string("drop")},
+        {"complementary_display", ParameterType::Boolean, "dimensionless",
+         ParameterScope::Observation, BooleanDomain{}, false, false},
+    };
+
+    const std::vector<ParameterDefinition> definitions =
+        chaos::simulation::parameterDefinitions();
+    EXPECT(chaos::simulation::parameterCatalogueVersion == "1");
+    EXPECT(definitions.size() == expected.size());
+
+    for (std::size_t i = 0; i < definitions.size() && i < expected.size(); ++i) {
+        const ParameterDefinition &definition = definitions[i];
+        const ExpectedDefinition &wanted = expected[i];
+        EXPECT(std::string_view(definition.key) == wanted.key);
+        EXPECT(definition.type == wanted.type);
+        EXPECT(std::string_view(definition.unit) == wanted.unit);
+        EXPECT(definition.scope == wanted.scope);
+        EXPECT(definition.catalogueVersion ==
+               std::string(chaos::simulation::parameterCatalogueVersion));
+        EXPECT(definition.domain == wanted.domain);
+        EXPECT(definition.shippedValue == wanted.shipped);
+        EXPECT(definition.fallbackValue == wanted.fallback);
+
+        bool domainMatchesType = false;
+        switch (definition.type) {
+        case ParameterType::Real:
+            domainMatchesType =
+                std::holds_alternative<FiniteRealSet>(definition.domain) ||
+                std::holds_alternative<NonNegativeFiniteReal>(definition.domain);
+            EXPECT(std::holds_alternative<double>(definition.shippedValue));
+            EXPECT(std::holds_alternative<double>(definition.fallbackValue));
+            break;
+        case ParameterType::Integer:
+            domainMatchesType = std::holds_alternative<FiniteIntegerSet>(definition.domain);
+            EXPECT(std::holds_alternative<int>(definition.shippedValue));
+            EXPECT(std::holds_alternative<int>(definition.fallbackValue));
+            break;
+        case ParameterType::Boolean:
+            domainMatchesType = std::holds_alternative<BooleanDomain>(definition.domain);
+            EXPECT(std::holds_alternative<bool>(definition.shippedValue));
+            EXPECT(std::holds_alternative<bool>(definition.fallbackValue));
+            break;
+        case ParameterType::Choice:
+            domainMatchesType = std::holds_alternative<FiniteStringSet>(definition.domain);
+            EXPECT(std::holds_alternative<std::string>(definition.shippedValue));
+            EXPECT(std::holds_alternative<std::string>(definition.fallbackValue));
+            break;
+        }
+        EXPECT(domainMatchesType);
+    }
+
+    for (std::size_t i = 0; i < definitions.size(); ++i) {
+        for (std::size_t j = i + 1; j < definitions.size(); ++j)
+            EXPECT(definitions[i].key != definitions[j].key);
+    }
+}
+
+void checkResolutionDefinition()
+{
+    const std::vector<ParameterDefinition> definitions =
+        chaos::simulation::parameterDefinitions();
+    const ParameterDefinition *resolution = findDefinition(definitions, "resolution");
+    EXPECT(resolution != nullptr);
+    if (!resolution)
+        return;
+
+    EXPECT(resolution->type == ParameterType::Integer);
+    const FiniteIntegerSet *domain = std::get_if<FiniteIntegerSet>(&resolution->domain);
+    const int *shipped = std::get_if<int>(&resolution->shippedValue);
+    const int *fallback = std::get_if<int>(&resolution->fallbackValue);
+    EXPECT(domain != nullptr);
+    EXPECT(shipped != nullptr);
+    EXPECT(fallback != nullptr);
+    if (!domain || !shipped || !fallback)
+        return;
+
+    EXPECT(domain->values == std::vector<int>({2, 5, 10}));
+    EXPECT(*shipped == 2);
+    EXPECT(*fallback == 1);
+    const auto inDomain = [&](int value) {
+        return std::find(domain->values.begin(), domain->values.end(), value) !=
+               domain->values.end();
+    };
+    EXPECT(inDomain(*shipped));
+    EXPECT(!inDomain(*fallback));
+
+    for (const auto &validationCase : fixtures::resolutionValidationCases) {
+        const SimulationConfig config{validationCase.resolution, false};
+        const auto diagnostics = chaos::simulation::validate(config, 0.0);
+        const auto created = Simulation::create(config, 0.0);
+        const bool creationValid = inDomain(validationCase.resolution) ||
+                                   validationCase.resolution == *fallback;
+        EXPECT(creationValid == validationCase.valid);
+        EXPECT(diagnostics.empty() == creationValid);
+        EXPECT(created.simulation.has_value() == creationValid);
+        if (creationValid) {
+            EXPECT(created.diagnostics.empty());
+            if (created.simulation)
+                EXPECT(created.simulation->snapshot().resolution == validationCase.resolution);
+        } else {
+            EXPECT(diagnostics.size() == 1);
+            EXPECT(hasDiagnostic(diagnostics, "resolution", fixtures::invalidResolutionCode));
+            EXPECT(created.diagnostics.size() == 1);
+            EXPECT(hasDiagnostic(created.diagnostics, "resolution",
+                                 fixtures::invalidResolutionCode));
+        }
+
+        const auto runtimeCreated = Simulation::create(SimulationConfig{2, false}, 0.0);
+        EXPECT(runtimeCreated.simulation.has_value());
+        if (!runtimeCreated.simulation)
+            continue;
+        Simulation simulation = std::move(*runtimeCreated.simulation);
+        const Snapshot before = simulation.snapshot();
+        const ApplyResult result =
+            simulation.apply(Command::setResolution(validationCase.resolution));
+        if (!inDomain(validationCase.resolution)) {
+            EXPECT(result.outcome == Outcome::Rejected);
+            EXPECT(sameText(result.reason, fixtures::invalidResolutionCode));
+            EXPECT(result.revision == 0);
+            EXPECT(sameSnapshot(simulation.snapshot(), before));
+            EXPECT(simulation.snapshot().resolution == 2);
+        } else if (validationCase.resolution == 2) {
+            EXPECT(result.outcome == Outcome::Unchanged);
+            EXPECT(result.reason.empty());
+            EXPECT(result.revision == 0);
+            EXPECT(simulation.snapshot().resolution == 2);
+        } else {
+            EXPECT(result.outcome == Outcome::Applied);
+            EXPECT(result.reason.empty());
+            EXPECT(result.revision == 1);
+            EXPECT(simulation.snapshot().resolution == validationCase.resolution);
+        }
+    }
+}
+
+void checkAvDefinition()
+{
+    const std::vector<ParameterDefinition> definitions =
+        chaos::simulation::parameterDefinitions();
+    const ParameterDefinition *av = findDefinition(definitions, "av");
+    EXPECT(av != nullptr);
+    if (!av)
+        return;
+
+    EXPECT(av->type == ParameterType::Real);
+    EXPECT(std::holds_alternative<NonNegativeFiniteReal>(av->domain));
+    const double *shipped = std::get_if<double>(&av->shippedValue);
+    const double *fallback = std::get_if<double>(&av->fallbackValue);
+    EXPECT(shipped != nullptr);
+    EXPECT(fallback != nullptr);
+    if (!shipped || !fallback)
+        return;
+
+    EXPECT(*shipped == 0.0);
+    EXPECT(*fallback == 0.0);
+    EXPECT(std::isfinite(*shipped) && *shipped >= 0.0);
+    EXPECT(std::isfinite(*fallback) && *fallback >= 0.0);
+
+    for (double value : {0.0, 0.53, 7.25}) {
+        EXPECT(std::isfinite(value) && value >= 0.0);
+        const SimulationConfig config{2, false};
+        const auto diagnostics = chaos::simulation::validate(config, value);
+        const auto created = Simulation::create(config, value);
+        EXPECT(diagnostics.empty());
+        EXPECT(created.diagnostics.empty());
+        EXPECT(created.simulation.has_value());
+        if (!created.simulation)
+            continue;
+        EXPECT(created.simulation->snapshot().av == value);
+
+        const auto runtimeCreated = Simulation::create(config, 0.0);
+        EXPECT(runtimeCreated.simulation.has_value());
+        if (!runtimeCreated.simulation)
+            continue;
+        Simulation simulation = std::move(*runtimeCreated.simulation);
+        const ApplyResult result = simulation.apply(Command::setAv(value));
+        if (value == 0.0) {
+            EXPECT(result.outcome == Outcome::Unchanged);
+            EXPECT(result.revision == 0);
+        } else {
+            EXPECT(result.outcome == Outcome::Applied);
+            EXPECT(result.revision == 1);
+        }
+        EXPECT(result.reason.empty());
+        EXPECT(simulation.snapshot().av == value);
+    }
+
+    for (double value : fixtures::invalidAvValues) {
+        EXPECT(!(std::isfinite(value) && value >= 0.0));
+        const SimulationConfig config{2, false};
+        const auto diagnostics = chaos::simulation::validate(config, value);
+        EXPECT(diagnostics.size() == 1);
+        EXPECT(hasDiagnostic(diagnostics, "av", fixtures::invalidAvCode));
+        const auto created = Simulation::create(config, value);
+        EXPECT(!created.simulation.has_value());
+        EXPECT(created.diagnostics.size() == 1);
+        EXPECT(hasDiagnostic(created.diagnostics, "av", fixtures::invalidAvCode));
+
+        const auto runtimeCreated = Simulation::create(config, 0.0);
+        EXPECT(runtimeCreated.simulation.has_value());
+        if (!runtimeCreated.simulation)
+            continue;
+        Simulation simulation = std::move(*runtimeCreated.simulation);
+        const Snapshot before = simulation.snapshot();
+        const ApplyResult result = simulation.apply(Command::setAv(value));
+        EXPECT(result.outcome == Outcome::Rejected);
+        EXPECT(sameText(result.reason, fixtures::invalidAvCode));
+        EXPECT(result.revision == 0);
+        EXPECT(sameSnapshot(simulation.snapshot(), before));
+    }
+}
+
 } // namespace
 
 int main()
@@ -811,6 +1072,9 @@ int main()
     checkAcceptanceTrace();
     checkInvariants();
     checkInvalidImmutability();
+    checkParameterDefinitions();
+    checkResolutionDefinition();
+    checkAvDefinition();
 
     if (failures != 0) {
         std::cerr << failures << " state check(s) failed\n";

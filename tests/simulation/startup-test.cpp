@@ -1,17 +1,27 @@
 // Created by DeepSeek V4.1 Flash 1214 (opencode-go/deepseek-v4.1-flash).
+#include "chaos/simulation/parameters.h"
 #include "chaos/simulation/startup.h"
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdlib>
 #include <iostream>
 #include <limits>
 #include <string>
 #include <string_view>
+#include <variant>
 #include <vector>
 
 namespace {
 
+using chaos::simulation::BooleanDomain;
+using chaos::simulation::FiniteIntegerSet;
+using chaos::simulation::FiniteRealSet;
+using chaos::simulation::FiniteStringSet;
 using chaos::simulation::FrameHandling;
+using chaos::simulation::ParameterDefinition;
+using chaos::simulation::ParameterType;
+using chaos::simulation::parseStartup;
 using chaos::simulation::StartupDiagnostic;
 using chaos::simulation::StartupParseResult;
 using chaos::simulation::StartupSettings;
@@ -110,6 +120,249 @@ void checkDiagnosticCount(const StartupParseResult &result, std::size_t count, c
             std::cerr << "  " << diagnostic.field << ":" << diagnostic.code << '\n';
     }
     EXPECT(result.diagnostics.size() == count);
+}
+
+const ParameterDefinition *findDefinition(const std::vector<ParameterDefinition> &definitions,
+                                          std::string_view key)
+{
+    for (const ParameterDefinition &definition : definitions) {
+        if (std::string_view(definition.key) == key)
+            return &definition;
+    }
+    return nullptr;
+}
+
+std::string durationBytes(std::string_view field, std::string_view value)
+{
+    const std::string other = field == "visible_phase_duration"
+                                  ? "imperceptible_phase_duration"
+                                  : "visible_phase_duration";
+    return "alternating_existence = true\n" + std::string(field) + " = " +
+           std::string(value) + "\n" + other + " = 1\n";
+}
+
+void checkParameterDefinitions(std::string_view shipped)
+{
+    const std::vector<ParameterDefinition> definitions =
+        chaos::simulation::parameterDefinitions();
+    EXPECT(definitions.size() == 7);
+    EXPECT(findDefinition(definitions, "preview_count") == nullptr);
+
+    const StartupParseResult shippedResult = parseStartup(shipped);
+    const StartupParseResult fallbackResult = parseStartup("");
+
+    {
+        const ParameterDefinition *definition = findDefinition(definitions, "resolution");
+        EXPECT(definition != nullptr);
+        if (definition) {
+            EXPECT(definition->type == ParameterType::Integer);
+            const FiniteIntegerSet *domain =
+                std::get_if<FiniteIntegerSet>(&definition->domain);
+            const int *shippedValue = std::get_if<int>(&definition->shippedValue);
+            const int *fallbackValue = std::get_if<int>(&definition->fallbackValue);
+            EXPECT(domain != nullptr);
+            EXPECT(shippedValue != nullptr);
+            EXPECT(fallbackValue != nullptr);
+            if (domain && shippedValue && fallbackValue) {
+                EXPECT(domain->values == std::vector<int>({2, 5, 10}));
+                EXPECT(*shippedValue == 2);
+                EXPECT(*fallbackValue == 1);
+                EXPECT(shippedResult.settings.simulation.resolution == *shippedValue);
+                EXPECT(fallbackResult.settings.simulation.resolution == *fallbackValue);
+                const auto inDomain = [&](int value) {
+                    return std::find(domain->values.begin(), domain->values.end(), value) !=
+                           domain->values.end();
+                };
+                EXPECT(inDomain(*shippedValue));
+                EXPECT(!inDomain(*fallbackValue));
+                for (int level : domain->values) {
+                    const StartupParseResult accepted = parseStartup(
+                        "resolution = " + std::to_string(level) + "\n" +
+                        std::string(completeValidAlternation()));
+                    EXPECT(accepted.settings.simulation.resolution == level);
+                    checkDiagnosticCount(accepted, 0, "D1 resolution accepted");
+                }
+                for (const char *text : {
+                         "resolution = 0", "resolution = 1", "resolution = 3",
+                         "resolution = 20", "resolution = \"2\"",
+                     }) {
+                    const StartupParseResult result = parseStartup(
+                        std::string(text) + "\n" + std::string(completeValidAlternation()));
+                    EXPECT(result.settings.simulation.resolution == *fallbackValue);
+                    checkDiagnosticCount(result, 1, "D1 resolution fallback");
+                    EXPECT(hasDiagnostic(result, "resolution", "invalid-value"));
+                }
+            }
+        }
+    }
+
+    {
+        const ParameterDefinition *definition = findDefinition(definitions, "frame_handling");
+        EXPECT(definition != nullptr);
+        if (definition) {
+            EXPECT(definition->type == ParameterType::Choice);
+            const FiniteStringSet *domain =
+                std::get_if<FiniteStringSet>(&definition->domain);
+            const std::string *shippedValue =
+                std::get_if<std::string>(&definition->shippedValue);
+            const std::string *fallbackValue =
+                std::get_if<std::string>(&definition->fallbackValue);
+            EXPECT(domain != nullptr);
+            EXPECT(shippedValue != nullptr);
+            EXPECT(fallbackValue != nullptr);
+            if (domain && shippedValue && fallbackValue) {
+                EXPECT(domain->values ==
+                       std::vector<std::string>({std::string("drop"),
+                                                 std::string("slowdown")}));
+                EXPECT(*shippedValue == "drop");
+                EXPECT(*fallbackValue == "drop");
+                const auto handlingOf = [](const std::string &value) {
+                    return value == "drop" ? FrameHandling::Drop : FrameHandling::Slowdown;
+                };
+                EXPECT(shippedResult.settings.frameHandling == handlingOf(*shippedValue));
+                EXPECT(fallbackResult.settings.frameHandling == handlingOf(*fallbackValue));
+                for (const std::string &choice : domain->values) {
+                    const StartupParseResult accepted = parseStartup(
+                        "frame_handling = \"" + choice + "\"\n" +
+                        std::string(completeValidAlternation()));
+                    EXPECT(accepted.settings.frameHandling == handlingOf(choice));
+                    checkDiagnosticCount(accepted, 0, "D1 frame handling accepted");
+                }
+                const StartupParseResult invalid = parseStartup(
+                    "frame_handling = \"unknown\"\n" +
+                    std::string(completeValidAlternation()));
+                EXPECT(invalid.settings.frameHandling == handlingOf(*fallbackValue));
+                checkDiagnosticCount(invalid, 1, "D1 frame handling fallback");
+                EXPECT(hasDiagnostic(invalid, "frame_handling", "invalid-value"));
+            }
+        }
+    }
+
+    {
+        const ParameterDefinition *definition =
+            findDefinition(definitions, "alternating_existence");
+        EXPECT(definition != nullptr);
+        if (definition) {
+            EXPECT(definition->type == ParameterType::Boolean);
+            EXPECT(std::holds_alternative<BooleanDomain>(definition->domain));
+            const bool *shippedValue = std::get_if<bool>(&definition->shippedValue);
+            const bool *fallbackValue = std::get_if<bool>(&definition->fallbackValue);
+            EXPECT(shippedValue != nullptr);
+            EXPECT(fallbackValue != nullptr);
+            if (shippedValue && fallbackValue) {
+                EXPECT(*shippedValue == true);
+                EXPECT(*fallbackValue == false);
+                EXPECT(shippedResult.settings.simulation.alternatingExistence ==
+                       *shippedValue);
+                EXPECT(fallbackResult.settings.simulation.alternatingExistence ==
+                       *fallbackValue);
+                const StartupParseResult enabled = parseStartup(
+                    "alternating_existence = true\n"
+                    "visible_phase_duration = 1\n"
+                    "imperceptible_phase_duration = 1\n");
+                EXPECT(enabled.settings.simulation.alternatingExistence == true);
+                checkDiagnosticCount(enabled, 0, "D1 alternating enabled");
+                const StartupParseResult disabled = parseStartup(
+                    "alternating_existence = false\n"
+                    "visible_phase_duration = 1\n"
+                    "imperceptible_phase_duration = 1\n");
+                EXPECT(disabled.settings.simulation.alternatingExistence == false);
+                checkDiagnosticCount(disabled, 0, "D1 alternating disabled");
+                const StartupParseResult invalid = parseStartup(
+                    "alternating_existence = \"true\"\n"
+                    "visible_phase_duration = 1\n"
+                    "imperceptible_phase_duration = 1\n");
+                EXPECT(invalid.settings.simulation.alternatingExistence == *fallbackValue);
+                checkDiagnosticCount(invalid, 1, "D1 alternating fallback");
+                EXPECT(hasDiagnostic(invalid, "alternating_existence", "invalid-value"));
+            }
+        }
+    }
+
+    {
+        const ParameterDefinition *definition =
+            findDefinition(definitions, "complementary_display");
+        EXPECT(definition != nullptr);
+        if (definition) {
+            EXPECT(definition->type == ParameterType::Boolean);
+            EXPECT(std::holds_alternative<BooleanDomain>(definition->domain));
+            const bool *shippedValue = std::get_if<bool>(&definition->shippedValue);
+            const bool *fallbackValue = std::get_if<bool>(&definition->fallbackValue);
+            EXPECT(shippedValue != nullptr);
+            EXPECT(fallbackValue != nullptr);
+            if (shippedValue && fallbackValue) {
+                EXPECT(*shippedValue == false);
+                EXPECT(*fallbackValue == false);
+                EXPECT(shippedResult.settings.display.complementaryDisplay ==
+                       *shippedValue);
+                EXPECT(fallbackResult.settings.display.complementaryDisplay ==
+                       *fallbackValue);
+                const StartupParseResult enabled = parseStartup(
+                    "complementary_display = true\n" +
+                    std::string(completeValidAlternation()));
+                EXPECT(enabled.settings.display.complementaryDisplay == true);
+                checkDiagnosticCount(enabled, 0, "D1 complementary enabled");
+                const StartupParseResult disabled = parseStartup(
+                    "complementary_display = false\n" +
+                    std::string(completeValidAlternation()));
+                EXPECT(disabled.settings.display.complementaryDisplay == false);
+                checkDiagnosticCount(disabled, 0, "D1 complementary disabled");
+                const StartupParseResult invalid = parseStartup(
+                    "complementary_display = yes\n" +
+                    std::string(completeValidAlternation()));
+                EXPECT(invalid.settings.display.complementaryDisplay == *fallbackValue);
+                checkDiagnosticCount(invalid, 1, "D1 complementary fallback");
+                EXPECT(hasDiagnostic(invalid, "complementary_display", "invalid-value"));
+                const StartupParseResult independent = parseStartup(
+                    "alternating_existence = true\n"
+                    "complementary_display = true\n");
+                EXPECT(independent.settings.simulation.alternatingExistence == false);
+                EXPECT(independent.settings.display.complementaryDisplay == true);
+                checkDiagnosticCount(independent, 2, "D1 complementary independent");
+            }
+        }
+    }
+
+    for (const char *key : {"visible_phase_duration", "imperceptible_phase_duration"}) {
+        const ParameterDefinition *definition = findDefinition(definitions, key);
+        EXPECT(definition != nullptr);
+        if (!definition)
+            continue;
+        EXPECT(definition->type == ParameterType::Real);
+        const FiniteRealSet *domain = std::get_if<FiniteRealSet>(&definition->domain);
+        const double *shippedValue = std::get_if<double>(&definition->shippedValue);
+        const double *fallbackValue = std::get_if<double>(&definition->fallbackValue);
+        EXPECT(domain != nullptr);
+        EXPECT(shippedValue != nullptr);
+        EXPECT(fallbackValue != nullptr);
+        if (!domain || !shippedValue || !fallbackValue)
+            continue;
+        EXPECT(domain->values == std::vector<double>({1.0}));
+        EXPECT(*shippedValue == 1.0);
+        EXPECT(*fallbackValue == 1.0);
+        EXPECT(shippedResult.settings.simulation.alternatingExistence == true);
+        for (const char *valid : {"1", "1.0", "01", "1e0"}) {
+            const StartupParseResult accepted = parseStartup(durationBytes(key, valid));
+            EXPECT(accepted.settings.simulation.alternatingExistence == true);
+            checkDiagnosticCount(accepted, 0, "D1 duration accepted");
+        }
+        for (const char *invalid : {"0", "2", "0.5", "\"1\""}) {
+            const StartupParseResult result = parseStartup(durationBytes(key, invalid));
+            EXPECT(result.settings.simulation.alternatingExistence ==
+                   fallbackResult.settings.simulation.alternatingExistence);
+            EXPECT(result.settings.simulation.alternatingExistence == false);
+            checkDiagnosticCount(result, 1, "D1 duration disables alternation");
+            EXPECT(hasDiagnostic(result, key, "invalid-value"));
+        }
+        const std::string missing =
+            std::string(key) == "visible_phase_duration"
+                ? "alternating_existence = true\nimperceptible_phase_duration = 1\n"
+                : "alternating_existence = true\nvisible_phase_duration = 1\n";
+        const StartupParseResult missingResult = parseStartup(missing);
+        EXPECT(missingResult.settings.simulation.alternatingExistence == false);
+        checkDiagnosticCount(missingResult, 1, "D1 missing duration disables alternation");
+        EXPECT(hasDiagnostic(missingResult, key, "incomplete-group"));
+    }
 }
 
 } // namespace
@@ -590,6 +843,8 @@ int main()
         EXPECT(!hasCode(result, "duplicate-key"));
         EXPECT(!hasCode(result, "incomplete-group"));
     }
+
+    checkParameterDefinitions(shipped);
 
     if (failures != 0) {
         std::cerr << failures << " startup check(s) failed\n";

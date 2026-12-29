@@ -1,0 +1,12 @@
+{
+  "ticket": "14.1",
+  "title": "Include parameter I/O verification in the isolation matrix",
+  "base": "dad9a81d493ee9dbdc57557fc4d3d9c23f301832",
+  "owner": "Integration",
+  "approved_by": "human operator: isolation matrix follow-up approved",
+  "allowed_paths": [
+    "tests/architecture/isolation-matrix.json",
+    "tests/architecture/scopes/14-1-isolation-matrix-follow-up.json"
+  ],
+  "notes": "Narrow follow-up to the 14.1 integration candidate: register the new Simulation I/O check in the isolation matrix."
+}
