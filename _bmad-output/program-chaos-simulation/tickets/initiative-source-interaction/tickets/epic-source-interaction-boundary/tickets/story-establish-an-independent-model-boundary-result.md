@@ -3,7 +3,7 @@ title: 'Establish an independent model boundary'
 type: feature
 ticket: '1'
 created: '2026-12-29'
-status: blocked
+status: done
 baseline_revision: '3c296735ab8a0f81576c610ebedd01143f386a60'
 route: full
 route_source: auto
@@ -33,8 +33,6 @@ operator_actions:
   - 'Record the program owner acceptance of the L1 target revision fb562c115d07955d0cc27f81b406117d43ad18e9 and its isolation evidence for the L2 handoff.'
   - 'Confirm the separate reviewer inspection of the isolated build and reverse-dependency negative proof before accepting the L1 handoff.'
 model: 'DeepSeek V4.1 Flash 1214 (opencode-go/deepseek-v4.1-flash)'
-blocked_at: "2026-12-30"
-blocked_reason: "awaiting operator: Record the Integration decision approving the L1 shared root CMake registration, new public boundary and allowlist/isolation-matrix/central-documentation updates.; Record the program owner acceptance of the L1 target revision fb562c115d07955d0cc27f81b406117d43ad18e9 and its isolation evidence for the L2 handoff.; Confirm the separate reviewer inspection of the isolated build and reverse-dependency negative proof before accepting the L1 handoff."
 ---
 
 <intent-contract>
@@ -201,3 +199,13 @@ Operator actions:
 - Record the Integration decision approving the L1 shared root CMake registration, new public boundary and allowlist/isolation-matrix/central-documentation updates.
 - Record the program owner acceptance of the L1 target revision fb562c115d07955d0cc27f81b406117d43ad18e9 and its isolation evidence for the L2 handoff.
 - Confirm the separate reviewer inspection of the isolated build and reverse-dependency negative proof before accepting the L1 handoff.
+
+## Operator Confirmation
+
+Confirmed 2026-12-30: the external actions this story owed were carried out.
+
+- Record the Integration decision approving the L1 shared root CMake registration, new public boundary and allowlist/isolation-matrix/central-documentation updates.
+- Record the program owner acceptance of the L1 target revision fb562c115d07955d0cc27f81b406117d43ad18e9 and its isolation evidence for the L2 handoff.
+- Confirm the separate reviewer inspection of the isolated build and reverse-dependency negative proof before accepting the L1 handoff.
+
+_Appended by the bmad-loop orchestrator (`bmad-loop confirm`, #335): a human confirmed these external actions out of band, and the story was advanced from `awaiting-operator` to `done`._
