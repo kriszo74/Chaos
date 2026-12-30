@@ -45,16 +45,16 @@
     },
     {
       "id": "tools-qt-free",
-      "planned": true,
+      "planned": false,
       "modules": ["simulation", "tools", "cli"],
       "test_modules": ["tools"],
       "product_targets": ["chaos-tools", "chaos-headless"],
-      "test_targets": [],
-      "suites": [],
+      "test_targets": ["case-test", "cli-test"],
+      "suites": ["chaos-tools-case", "chaos-tools-cli"],
       "gui": false,
       "qt": false,
       "unset_env": ["DISPLAY", "WAYLAND_DISPLAY"],
-      "note": "Activates when T1 lands chaos-tools and chaos-headless; the CLI must also run with DISPLAY/WAYLAND_DISPLAY unset and no ambient desktop settings."
+      "note": "T1: chaos-headless builds and runs with Qt and Interaction absent, DISPLAY/WAYLAND_DISPLAY unset and no ambient desktop settings."
     },
     {
       "id": "source-interaction-qt-free",

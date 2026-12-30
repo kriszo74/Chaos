@@ -3,6 +3,7 @@ cmake_minimum_required(VERSION 3.21)
 project(Chaos LANGUAGES CXX)
 
 option(CHAOS_BUILD_GUI "Build the Qt desktop application" ON)
+option(CHAOS_BUILD_TOOLS "Build the Qt-free tools library and headless CLI" ON)
 include(CTest)
 
 # Resolve output paths before entering modules so relative overrides still
@@ -18,13 +19,19 @@ endforeach()
 add_subdirectory(src/source-interaction)
 add_subdirectory(src/simulation)
 add_subdirectory(src/interaction)
-add_subdirectory(src/tools)
+
+if(CHAOS_BUILD_TOOLS)
+    add_subdirectory(src/tools)
+    add_subdirectory(cli)
+endif()
 
 if(BUILD_TESTING)
     add_subdirectory(tests/source-interaction)
     add_subdirectory(tests/simulation)
     add_subdirectory(tests/interaction)
-    add_subdirectory(tests/tools)
+    if(CHAOS_BUILD_TOOLS)
+        add_subdirectory(tests/tools)
+    endif()
     add_subdirectory(tests/architecture)
 endif()
 

@@ -59,12 +59,15 @@
       "production_targets": [
         "chaos-tools"
       ],
-      "test_targets": [],
+      "test_targets": [
+        "case-test",
+        "cli-test"
+      ],
       "source_paths": [
         "src/tools/**"
       ],
       "pure": true,
-      "planned": true,
+      "planned": false,
       "public_header_roots": [
         "src/tools/include/**"
       ],
@@ -132,7 +135,7 @@
         "cli/**"
       ],
       "pure": true,
-      "planned": true,
+      "planned": false,
       "public_header_roots": [],
       "value_header_roots": [],
       "internal_paths": []
@@ -205,6 +208,8 @@
     "chaos-interaction-input",
     "chaos-interaction-session",
     "chaos-source-interaction",
+    "chaos-tools-case",
+    "chaos-tools-cli",
     "chaos-architecture-guards"
   ],
   "exceptions": [
@@ -493,6 +498,27 @@
           "forbidden-qualified-reference"
         ],
         "source": "tests/interaction/session-test.cpp",
+        "provider": "simulation",
+        "destination": [
+          "tests/simulation/fixtures.h",
+          "chaos::simulation::fixtures"
+        ]
+      }
+    },
+    {
+      "id": "test-tools-simulation-fixtures",
+      "kind": "test-only-exception",
+      "owner": "Tools test owner",
+      "approved_by": "T1 story scope approved by integration and Tools owners (2026-12-29)",
+      "expires_on": "2027-06-30",
+      "removal_trigger": "T2/T3 review or final test optimization isolates Tools fixture values from the shared Simulation fixture header",
+      "rule": "forbidden-direct-include/forbidden-qualified-reference",
+      "match": {
+        "rule": [
+          "forbidden-direct-include",
+          "forbidden-qualified-reference"
+        ],
+        "source": "tests/tools/cli-test.cpp",
         "provider": "simulation",
         "destination": [
           "tests/simulation/fixtures.h",
