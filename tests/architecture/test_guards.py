@@ -1722,17 +1722,23 @@ def test_live_test_only_consumers_and_selectors_are_isolated() -> None:
             "tests/simulation/state-test.cpp",
             "tests/interaction/input-test.cpp",
             "tests/interaction/session-test.cpp",
+            "tests/tools/cli-test.cpp",
         ],
         "referenceTrace": [
             "tests/simulation/state-test.cpp",
             "tests/simulation/schedule-test.cpp",
             "tests/interaction/input-test.cpp",
             "tests/interaction/session-test.cpp",
+            "tests/tools/cli-test.cpp",
         ],
-        "referenceShellSamples": ["tests/simulation/snapshot-test.cpp"],
+        "referenceShellSamples": [
+            "tests/simulation/snapshot-test.cpp",
+            "tests/tools/cli-test.cpp",
+        ],
         "endpointCounts": [
             "tests/simulation/snapshot-test.cpp",
             "tests/interaction/session-test.cpp",
+            "tests/tools/cli-test.cpp",
         ],
     }
     for marker, consumers in marker_consumers.items():

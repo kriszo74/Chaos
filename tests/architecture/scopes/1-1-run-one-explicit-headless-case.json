@@ -1,0 +1,23 @@
+{
+  "ticket": "1.1",
+  "title": "Run one explicit headless case",
+  "base": "3c296735ab8a0f81576c610ebedd01143f386a60",
+  "owner": "Tools",
+  "approved_by": "Integration and Tools owners for the T1 story scope (2026-12-29)",
+  "model": "DeepSeek V4.1 Flash 1214 (opencode-go/deepseek-v4.1-flash)",
+  "allowed_paths": [
+    "CMakeLists.txt",
+    "AGENTS.md",
+    "TESTING.md",
+    "src/tools/**",
+    "cli/**",
+    "tests/tools/**",
+    "tests/architecture/allowlist.json",
+    "tests/architecture/isolation-matrix.json",
+    "tests/architecture/inventory.md",
+    "tests/architecture/test_guards.py",
+    "tests/architecture/scopes/1-1-run-one-explicit-headless-case.json",
+    "_bmad-output/program-chaos-simulation/tickets/initiative-tools/tickets/epic-t1-headless/tickets/story-run-one-explicit-headless-case-result.md"
+  ],
+  "notes": "T1 Tools scope: optional Qt-free chaos-tools library, chaos-headless CLI, library/process suites, Tools/cli architecture gate activation with the named cli-test shared-fixture exception, integration-owned root CMake and test documentation/instructions, trusted scope record and the parent-owned story result artifact. Existing Simulation, Interaction, GUI and desktop sources, src/config.toml and the ticket plan remain unchanged."
+}

@@ -133,6 +133,19 @@ types under Interaction names, removed the broad `src` export and kept
 operations, camera/gesture policy and internal headers hidden. The public
 closure guard and negative policy readers keep that boundary enforced.
 
+### Tools and CLI boundary (T1)
+
+T1 activated the optional Qt-free Tools module: `chaos-tools` exports only
+`src/tools/include` (`chaos/tools/case.h`, standard-library only), links
+`chaos-simulation` privately and keeps its validation/execution implementation
+under `src/tools/internal/`; `chaos-headless` in `cli/` links only
+`chaos-tools` and contains argument translation plus versioned JSON
+serialization. The allowlist now marks `tools` and `cli` unplanned, requires
+`chaos-tools-case` and `chaos-tools-cli`, names the `test-tools-simulation-fixtures`
+test-only exception for `tests/tools/cli-test.cpp`, and the
+`tools-qt-free` isolation row is active with Qt, Interaction,
+`DISPLAY`/`WAYLAND_DISPLAY` and ambient settings absent.
+
 ### Named test-only exceptions
 
 | Exception | Named consumer / operation | Owner | Removal or review trigger |
@@ -143,6 +156,7 @@ closure guard and negative policy readers keep that boundary enforced.
 | `test-input-simulation-link` | `input-test` directly links `chaos-simulation` for phase isolation checks. | Interaction test owner | G3 review and final test optimization replace direct use where possible; expires 2027-06-30. |
 | `test-input-simulation-access` | `tests/interaction/input-test.cpp` includes the relocated `chaos/simulation/simulation.h` operation header/shared fixture and references Simulation types/operations for phase isolation; its GUI-visible values use Interaction aliases. | Interaction test owner | G3 review and final test optimization; expires 2027-06-30. |
 | `test-session-simulation-fixtures` | `tests/interaction/session-test.cpp` includes the shared Simulation fixture header and names the `chaos::simulation::fixtures` namespace for replay assertions; GUI-visible values use Interaction aliases. | Interaction test owner | G3/final optimization review; expires 2027-06-30. |
+| `test-tools-simulation-fixtures` | `tests/tools/cli-test.cpp` includes the shared Simulation fixture header and names the `chaos::simulation::fixtures` namespace for the independent reference trace, shell samples and endpoint counts. | Tools test owner | T2/T3 review or final optimization isolates Tools fixture values; expires 2027-06-30. |
 
 The shared `tests/simulation/fixtures.h` remains test-only, outside production
 include paths, and is owned by the Simulation test owner; changes to it are
@@ -442,3 +456,57 @@ assigned to that owner.
   - T1/G1/L1 entry `unknown` fields and story `Unknown` gates re-inspected on
     2026-12-29 and remained blocked; trusted P4 scope passed and protected paths
     stayed unchanged.
+- T1 explicit headless case (2026-12-29, baseline `3c296735ab8a0f81576c610ebedd01143f386a60`):
+  - Added optional `CHAOS_BUILD_TOOLS` (default `ON`), the `chaos-tools`
+    library (`src/tools/include/chaos/tools/case.h`, `src/tools/internal/case.cpp`),
+    the `chaos-headless` CLI (`cli/main.cpp`), `case-test`/`cli-test` suites
+    (`chaos-tools-case`, `chaos-tools-cli`), the active `tools-qt-free`
+    isolation row, architecture policy updates, the named
+    `test-tools-simulation-fixtures` exception and the trusted scope
+    `tests/architecture/scopes/1-1-run-one-explicit-headless-case.json`.
+  - Qt-free testing-on gate in `build/chaos-headless` (`-DCHAOS_BUILD_GUI=OFF
+    -DCHAOS_BUILD_TOOLS=ON -DBUILD_TESTING=ON
+    -DCMAKE_DISABLE_FIND_PACKAGE_Qt6=ON`): 13/13 suites passed in 114.47 s,
+    including `chaos-tools-case`, `chaos-tools-cli`,
+    `chaos-simulation-parameter-definitions-io` and
+    `chaos-architecture-guards`.
+  - Testing-off gate in `build/chaos-headless-notests` (`-DBUILD_TESTING=OFF`):
+    product targets built, `ctest -N` registered 0 tests and no test executable
+    was produced; `env -u DISPLAY -u WAYLAND_DISPLAY` reference run exited 0 and
+    invalid input exited 2 with empty stdout and `initial.av: invalid-av` on
+    stderr.
+  - Build matrix checks: GUI-off/Tools-off configured and built 11 suites with
+    no Tools artifacts; GUI-on/Tools-off built `chaos` with no Tools artifacts;
+    GUI-on/Tools-on built `chaos` and `chaos-headless`.
+  - Architecture guard check passed and `test_guards.py` passed 125/125
+    fixtures; `isolation_matrix.py --root . --row tools-qt-free` passed
+    (product-only build clean, both Tools suites passed).
+  - Clean detached worktree snapshot of the T1 working tree: `run-local-verification.sh
+    tests/architecture/scopes/1-1-run-one-explicit-headless-case.json` passed
+    (`LOCAL VERIFICATION PASSED`; guards, 125/125 fixtures, trusted T1 scope).
+  - Final review-patched code candidate `a9236915fb2e025e8fda9a5f1516925855ffed08`
+    (after quick-review patch `fix(tools): reject non-finite case observations and refresh receipts`):
+    `run-local-verification.sh tests/architecture/scopes/1-1-run-one-explicit-headless-case.json`
+    passed (`LOCAL VERIFICATION PASSED`; 125/125 fixtures and trusted T1 scope);
+    `run-integration-check.sh` passed (`INTEGRATION CHECK PASSED`; isolation
+    rows `simulation-qt-free` 7 suites, `interaction-qt-free` 3 suites,
+    `tools-qt-free` 2 suites and `gui-without-tools` 2 suites); desktop gate
+    passed 15/15 suites including both DPR variants (677.02 s); Qt-free Tools
+    testing-on gate passed 13/13 suites in `build/chaos-headless` (80.59 s);
+    testing-off product build and reference/invalid CLI smoke passed, including
+    huge finite AV rejection with exit 2; build matrix checks passed. The
+    earlier candidate `991a10ddd24b368a1844df05ec4bb8bea4f6fe10` had also passed
+    the same full gates before the non-finite-observation patch.
+  - Follow-up quick review candidate `9da7b5fc69b66baadc0fc527ff95cd99ddd3801a`
+    (patches: CLI output I/O failures exit 2; non-UTF-8 `caseId` rejected with
+    `caseId: invalid-utf8`): `run-local-verification.sh
+    tests/architecture/scopes/1-1-run-one-explicit-headless-case.json` passed
+    (`LOCAL VERIFICATION PASSED`; 125/125 fixtures and trusted T1 scope);
+    `run-integration-check.sh` passed (`INTEGRATION CHECK PASSED`; isolation
+    rows `simulation-qt-free` 7 suites, `interaction-qt-free` 3 suites,
+    `tools-qt-free` 2 suites and `gui-without-tools` 2 suites); desktop gate
+    passed 15/15 suites including both DPR variants (682.61 s); Qt-free Tools
+    testing-on gate passed 13/13 suites in `build/chaos-headless` (60.16 s);
+    testing-off product build and reference/invalid CLI smoke passed, including
+    huge finite AV and invalid UTF-8 rejection with exit 2; build matrix checks
+    passed.

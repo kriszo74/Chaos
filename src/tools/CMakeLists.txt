@@ -1,2 +1,8 @@
-# Created by GPT-6.3 Astra (openai/gpt-6.3-astra).
-# T1: define CHAOS_BUILD_TOOLS, chaos-tools and chaos-headless here.
+# Created by DeepSeek V4.1 Flash 1214 (opencode-go/deepseek-v4.1-flash).
+add_library(chaos-tools STATIC
+    include/chaos/tools/case.h
+    internal/case.cpp)
+target_compile_features(chaos-tools PUBLIC cxx_std_17)
+target_include_directories(chaos-tools PUBLIC
+    "${PROJECT_SOURCE_DIR}/src/tools/include")
+target_link_libraries(chaos-tools PRIVATE chaos-simulation)
