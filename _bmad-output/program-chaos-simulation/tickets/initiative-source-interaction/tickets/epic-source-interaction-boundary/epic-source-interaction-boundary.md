@@ -8,6 +8,7 @@ sources: ["_bmad-output/program-chaos-simulation/tickets/initiative-source-inter
 companions: ["_bmad-output/program-chaos-simulation/arch-spine-chaos-modules/arch-spine-chaos-modules.md", "_bmad-output/program-chaos-simulation/migration-plan-chaos-modules/migration-plan-chaos-modules.md"]
 after: []
 refined: true
+status: done
 risk: high
 model: "GPT-6.1 Terra (openai/gpt-6.1-terra)"
 ---
@@ -67,3 +68,4 @@ No target OKRs are specified.
 - Decision (2026-12-29): The program owner recorded the P4 (13.3) and 13.4 receipts and cleared the L1 entry and story gate; L1 may start.
 - Decision (2026-12-28): Integration reserves root registration; the Source Interaction owner supplies the independent target and test.
 - Decision (2026-12-29): L1 requires both the P4 integrated proof and the 13.4 test-documentation split before start.
+- Decision (2026-12-30): the owner accepted closure of the epic after the epic-source-interaction-boundary retrospective; the closure check passed against REQ-01..REQ-06, INV-1/INV-2 and Done when, with DW-1 and the retrospective follow-ups open.
