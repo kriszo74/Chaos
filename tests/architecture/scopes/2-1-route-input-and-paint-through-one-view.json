@@ -3,7 +3,7 @@
   "title": "Route input and paint through one view",
   "base": "20d4562d0871191f161df0b6d92b9b5671b08a9c",
   "owner": "GUI",
-  "approved_by": "GUI module owner (2026-12-29)",
+  "approved_by": "GUI module owner (2026-12-29); Integration owner approval of shared allowlist/inventory changes (2026-12-30)",
   "allowed_paths": [
     "src/space-view.h",
     "src/space-view.cpp",

@@ -480,6 +480,10 @@
         "provider": "interaction",
         "destination": [
           "src/interaction/include/chaos/interaction/session.h",
+          "chaos::interaction::HitTarget",
+          "chaos::interaction::PointerAction",
+          "chaos::interaction::PointerButton",
+          "chaos::interaction::PointerInput",
           "chaos::interaction::Quaternion",
           "chaos::interaction::RunPhase",
           "chaos::interaction::Session",

@@ -8,6 +8,7 @@ sources: ["_bmad-output/program-chaos-simulation/tickets/initiative-gui/initiati
 companions: ["_bmad-output/program-chaos-simulation/arch-spine-chaos-modules/arch-spine-chaos-modules.md", "_bmad-output/program-chaos-simulation/migration-plan-chaos-modules/migration-plan-chaos-modules.md", "_bmad-output/program-chaos-simulation/tickets/initiative-chaos-simulation/ux-source-preview.md", "_bmad-output/program-chaos-simulation/tickets/initiative-chaos-simulation/ux-resolution-increase.md", "_bmad-output/program-chaos-simulation/tickets/initiative-chaos-simulation/ux-colors.md"]
 after: ["epic-g1-session-switch"]
 refined: true
+status: done
 risk: high
 model: "GPT-6.1 Terra (openai/gpt-6.1-terra)"
 ---
@@ -66,3 +67,4 @@ No target OKRs are specified.
 
 - Decision (2026-12-27): G2 follows G1 and switches input and presentation adapters with parity after each switch.
 - Decision (2026-12-29): The owner waives separate human native observations for the story; automated native and other gates remain required. Record the waiver and unverified observations in the result before closure.
+- Decision (2026-12-31): the owner accepted closure of the epic after the epic-g2-presentation retrospective; the closure check passed against REQ-01..REQ-05, INV-1..INV-3 and Done when, with the owner native-observation waiver and open retrospective/deferred items recorded.

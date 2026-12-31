@@ -13,3 +13,19 @@ source_spec: `tickets/epic-g2-presentation/tickets/story-route-input-and-paint-t
 severity: medium
 reason: The Integration-owned inventory already records G2 removal triggers for the four retired bridge exceptions and the scope records the authorized paths, but no separate Integration decision receipt was obtained during unattended execution.
 status: open
+
+### DW-3: Integration-owned central TESTING.md still describes SpaceView and EmissionClock as the live desktop path until G1/G2 and its GUI test-file layout omits the two new G2 topic test sources.
+origin: spec-deferred e1d2479e4207
+location: TESTING.md
+source_spec: `tickets/epic-g2-presentation/tickets/story-route-input-and-paint-through-one-view-result.md`
+severity: medium
+reason: tests/gui/TESTING.md documents the new selectors and G2 switch, but root TESTING.md (Integration-owned) still carries the pre-G2 wording in its desktop suite description and conventions and lists only src/space-view-test.cpp in the GUI test-file layout. The module guide forbids editing the central index; the fix needs an Integration-owned documentation update.
+status: open
+
+### DW-4: The orchestrator-added deferred-work.md is outside the trusted task scope, so the local verification scope check reports an out-of-scope path that build-auto cannot fix without touching the
+origin: spec-deferred 0068cd1a7c99
+location: tests/architecture/scopes/2-1-route-input-and-paint-through-one-view.json
+source_spec: `tickets/epic-g2-presentation/tickets/story-route-input-and-paint-through-one-view-result.md`
+severity: medium
+reason: Commit ff15935 added _bmad-output/program-chaos-simulation/tickets/initiative-gui/deferred-work.md after the scope record was introduced. The trusted scope does not allow that path, and guard.py rejects widening allowed_paths relative to the introduction commit (untrusted-scope-rewrite). The existing deferred-work ledger entries are orchestrator-owned and must not be modified; an Integration/orchestrator decision is required before the scope gate can pass.
+status: open

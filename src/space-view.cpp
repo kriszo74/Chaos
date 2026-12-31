@@ -35,6 +35,16 @@
 #include <tuple>
 
 namespace {
+bool validPointerPosition(const QPointF &position)
+{
+    if (!std::isfinite(position.x()) || !std::isfinite(position.y()))
+        return false;
+    return position.x() >= double(std::numeric_limits<int>::min()) &&
+           position.x() <= double(std::numeric_limits<int>::max()) &&
+           position.y() >= double(std::numeric_limits<int>::min()) &&
+           position.y() <= double(std::numeric_limits<int>::max());
+}
+
 class PaletteSwatch : public QAbstractButton
 {
 public:
@@ -339,6 +349,33 @@ public:
         state.focused = button->hasFocus();
         state.disabled = !button->isEnabled();
         return state;
+    }
+
+    QStringList actionNames() const override
+    {
+        auto *button = static_cast<QAbstractButton *>(widget());
+        if (!button->isEnabled())
+            return {};
+        return {QAccessibleActionInterface::pressAction(),
+                QAccessibleActionInterface::toggleAction()};
+    }
+
+    void doAction(const QString &actionName) override
+    {
+        auto *button = static_cast<QAbstractButton *>(widget());
+        if (!button->isEnabled())
+            return;
+        if (actionName == QAccessibleActionInterface::pressAction() ||
+            actionName == QAccessibleActionInterface::toggleAction())
+            button->click();
+    }
+
+    QStringList keyBindingsForAction(const QString &actionName) const override
+    {
+        if (actionName == QAccessibleActionInterface::pressAction() ||
+            actionName == QAccessibleActionInterface::toggleAction())
+            return {QStringLiteral("Space")};
+        return {};
     }
 };
 
@@ -1152,7 +1189,7 @@ double SpaceView::currentLog2Zoom() const
 
 chaos::interaction::HitTarget SpaceView::hitTargetAt(const QPointF &position) const
 {
-    if (!std::isfinite(position.x()) || !std::isfinite(position.y()))
+    if (!validPointerPosition(position))
         return chaos::interaction::HitTarget::Scene;
     const QPoint point = position.toPoint();
     if (popupAt(point))
@@ -1840,19 +1877,48 @@ chaos::interaction::PointerInput pointerInput(const QMouseEvent *event,
 }
 } // namespace
 
-void SpaceView::mousePressEvent(QMouseEvent *event)
+bool SpaceView::event(QEvent *event)
 {
     if (sessionDriver_) {
-        const QPointF position = event->position();
-        const bool finite = std::isfinite(position.x()) && std::isfinite(position.y());
-        if (event->button() == Qt::RightButton) {
-            if (finite)
-                pendingResolutionAnchor_ = position.toPoint();
-            else
-                pendingResolutionAnchor_.reset();
+        switch (event->type()) {
+        case QEvent::UngrabMouse:
+        case QEvent::Hide:
+        case QEvent::Close:
+        case QEvent::WindowDeactivate: {
+            chaos::interaction::PointerInput cancel;
+            cancel.action = chaos::interaction::PointerAction::Cancel;
+            cancel.target = chaos::interaction::HitTarget::Scene;
+            sessionDriver_->dispatch(chaos::interaction::SessionInput::pointerInput(cancel));
+            pendingResolutionAnchor_.reset();
+            break;
         }
-        const auto target = finite ? hitTargetAt(position)
-                                   : chaos::interaction::HitTarget::Scene;
+        default:
+            break;
+        }
+    }
+    return QWidget::event(event);
+}
+
+void SpaceView::mousePressEvent(QMouseEvent *event)
+{
+    if (pointerButton(event->button()) == chaos::interaction::PointerButton::None) {
+        QWidget::mousePressEvent(event);
+        return;
+    }
+    if (sessionDriver_) {
+        const QPointF position = event->position();
+        if (!validPointerPosition(position)) {
+            pendingResolutionAnchor_.reset();
+            event->ignore();
+            return;
+        }
+        const auto target = hitTargetAt(position);
+        if (event->button() == Qt::RightButton) {
+            if (target == chaos::interaction::HitTarget::Overlay)
+                pendingResolutionAnchor_.reset();
+            else
+                pendingResolutionAnchor_ = position.toPoint();
+        }
         sessionDriver_->dispatch(chaos::interaction::SessionInput::pointerInput(
             pointerInput(event, chaos::interaction::PointerAction::Press, target)));
         event->accept();
@@ -1876,10 +1942,14 @@ void SpaceView::mousePressEvent(QMouseEvent *event)
 void SpaceView::mouseMoveEvent(QMouseEvent *event)
 {
     const QPointF position = event->position();
-    const bool finite = std::isfinite(position.x()) && std::isfinite(position.y());
-    setCursor(finite && sourceContains(position) ? Qt::PointingHandCursor : Qt::ArrowCursor);
+    const bool valid = validPointerPosition(position);
+    setCursor(valid && sourceContains(position) ? Qt::PointingHandCursor : Qt::ArrowCursor);
+    if (!valid) {
+        event->ignore();
+        return;
+    }
     if (sessionDriver_) {
-        auto target = finite ? hitTargetAt(position) : chaos::interaction::HitTarget::Scene;
+        auto target = hitTargetAt(position);
         if (target == chaos::interaction::HitTarget::Overlay &&
             (event->buttons() & Qt::LeftButton))
             target = chaos::interaction::HitTarget::Scene;
@@ -1906,11 +1976,21 @@ void SpaceView::mouseMoveEvent(QMouseEvent *event)
 
 void SpaceView::mouseReleaseEvent(QMouseEvent *event)
 {
+    if (pointerButton(event->button()) == chaos::interaction::PointerButton::None) {
+        QWidget::mouseReleaseEvent(event);
+        return;
+    }
     if (sessionDriver_) {
         const QPointF position = event->position();
-        const bool finite = std::isfinite(position.x()) && std::isfinite(position.y());
-        const auto target = finite ? hitTargetAt(position)
-                                   : chaos::interaction::HitTarget::Scene;
+        if (!validPointerPosition(position)) {
+            chaos::interaction::PointerInput cancel;
+            cancel.action = chaos::interaction::PointerAction::Cancel;
+            cancel.target = chaos::interaction::HitTarget::Scene;
+            sessionDriver_->dispatch(chaos::interaction::SessionInput::pointerInput(cancel));
+            event->ignore();
+            return;
+        }
+        const auto target = hitTargetAt(position);
         sessionDriver_->dispatch(chaos::interaction::SessionInput::pointerInput(
             pointerInput(event, chaos::interaction::PointerAction::Release, target)));
         event->accept();
