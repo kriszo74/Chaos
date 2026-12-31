@@ -76,12 +76,9 @@ void sessionDesktopLifecycle(SpaceView &view, EmissionClock &clock)
     QCOMPARE(view.simulationFrame(), frame);
     QCOMPARE(view.av(), 7.25);
     QCOMPARE(view.resolution(), 5);
-    view.setSimulationFrame(600);
-    view.setPhase(RunPhase::Held);
-    QCOMPARE(view.simulationFrame(), frame);
-    QCOMPARE(view.phase(), RunPhase::Paused);
     QTest::qWait(80);
     QCOMPARE(view.simulationFrame(), frame);
+    QCOMPARE(view.phase(), RunPhase::Paused);
     clock.stop();
     QCOMPARE(view.phase(), RunPhase::Stopped);
     QCOMPARE(view.simulationFrame(), 0);

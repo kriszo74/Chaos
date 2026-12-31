@@ -29,3 +29,11 @@ source_spec: `tickets/epic-g2-presentation/tickets/story-route-input-and-paint-t
 severity: medium
 reason: Commit ff15935 added _bmad-output/program-chaos-simulation/tickets/initiative-gui/deferred-work.md after the scope record was introduced. The trusted scope does not allow that path, and guard.py rejects widening allowed_paths relative to the introduction commit (untrusted-scope-rewrite). The existing deferred-work ledger entries are orchestrator-owned and must not be modified; an Integration/orchestrator decision is required before the scope gate can pass.
 status: open
+
+### DW-5: Integration-owner approval for the G3 shared allowlist, inventory and trusted scope changes is not recorded in this unattended run.
+origin: spec-deferred d5daea353e9c
+location: tests/architecture/allowlist.json
+source_spec: `tickets/epic-g3-cleanup/tickets/story-remove-legacy-writers-after-parity-result.md`
+severity: medium
+reason: tests/architecture/allowlist.json, tests/architecture/inventory.md and tests/architecture/scopes/3-1-remove-legacy-writers-after-parity.json are Integration-owned shared policy paths; TESTING.md requires an Integration decision. The scope records GUI module-owner approval and the new test-only exception records GUI test-owner approval, but no human Integration decision was available; the check remains an operator action.
+status: open

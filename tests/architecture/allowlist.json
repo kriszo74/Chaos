@@ -216,135 +216,12 @@
   ],
   "exceptions": [
     {
-      "id": "gui-simulation-bridge-link",
-      "kind": "temporary-production-exception",
-      "owner": "GUI",
-      "approved_by": "GUI module owner (human-confirmed 2026-12-29)",
-      "expires_on": "2027-06-30",
-      "removal_trigger": "G3 removes the space-view direct Simulation link after G1/G2 move run state and presentation to Interaction",
-      "rule": "forbidden-direct-link",
-      "match": {
-        "rule": "forbidden-direct-link",
-        "target": "space-view",
-        "destination": "chaos-simulation"
-      }
-    },
-    {
-      "id": "gui-simulation-bridge-include-emission-cpp",
-      "kind": "temporary-production-exception",
-      "owner": "GUI",
-      "approved_by": "GUI module owner (human-confirmed 2026-12-29)",
-      "expires_on": "2027-06-30",
-      "removal_trigger": "G3 removes legacy emission.cpp Simulation role helper references after G1/G2",
-      "rule": "forbidden-direct-include",
-      "match": {
-        "rule": "forbidden-direct-include",
-        "source": "src/emission.cpp",
-        "destination": [
-          "src/simulation/include/chaos/simulation/roles.h",
-          "src/simulation/include/chaos/simulation/startup.h"
-        ]
-      }
-    },
-    {
-      "id": "gui-simulation-bridge-include-emission-h",
-      "kind": "temporary-production-exception",
-      "owner": "GUI",
-      "approved_by": "GUI module owner (human-confirmed 2026-12-29)",
-      "expires_on": "2027-06-30",
-      "removal_trigger": "G3 removes legacy emission.h Simulation value/schedule bridge includes after G1/G2",
-      "rule": "forbidden-direct-include",
-      "match": {
-        "rule": "forbidden-direct-include",
-        "source": "src/emission.h",
-        "destination": [
-          "src/simulation/include/chaos/simulation/geometry.h",
-          "src/simulation/include/chaos/simulation/schedule.h",
-          "src/simulation/values/include/chaos/simulation/values/snapshot.h",
-          "src/simulation/values/include/chaos/simulation/values/startup.h"
-        ]
-      }
-    },
-    {
-      "id": "gui-simulation-bridge-ref-emission-cpp",
-      "kind": "temporary-production-exception",
-      "owner": "GUI",
-      "approved_by": "GUI module owner (human-confirmed 2026-12-29)",
-      "expires_on": "2027-06-30",
-      "removal_trigger": "G3 removes legacy emission.cpp Simulation geometry/roles/startup calls after G1/G2",
-      "rule": "forbidden-qualified-reference",
-      "match": {
-        "rule": "forbidden-qualified-reference",
-        "source": "src/emission.cpp",
-        "symbol": [
-          "chaos::simulation::Frame",
-          "chaos::simulation::ShellRole",
-          "chaos::simulation::StartupParseResult",
-          "chaos::simulation::parseStartup",
-          "chaos::simulation::shellRole",
-          "chaos::simulation::simulationGeometry",
-          "chaos::simulation::SourceRole",
-          "chaos::simulation::sourceRole"
-        ]
-      }
-    },
-    {
-      "id": "gui-simulation-bridge-ref-emission-h",
-      "kind": "temporary-production-exception",
-      "owner": "GUI",
-      "approved_by": "GUI module owner (human-confirmed 2026-12-29)",
-      "expires_on": "2027-06-30",
-      "removal_trigger": "G3 removes legacy emission.h Simulation aliases and helpers after G1/G2",
-      "rule": "forbidden-qualified-reference",
-      "match": {
-        "rule": "forbidden-qualified-reference",
-        "source": "src/emission.h",
-        "symbol": [
-          "chaos::simulation::Frame",
-          "chaos::simulation::FrameHandling",
-          "chaos::simulation::FrameSchedule",
-          "chaos::simulation::RunPhase",
-          "chaos::simulation::SimulationGeometry",
-          "chaos::simulation::WaveGeometry",
-          "chaos::simulation::finalFrame",
-          "chaos::simulation::framesPerSecond"
-        ]
-      }
-    },
-    {
-      "id": "test-space-view-simulation-access",
-      "kind": "test-only-exception",
-      "owner": "GUI test owner",
-      "approved_by": "GUI test owner (human-confirmed 2026-12-29)",
-      "expires_on": "2027-06-30",
-      "removal_trigger": "G3 and final test optimization isolate geometryDesktopHelperForwardsCore, roleAdapterColorMapping and startupDecoderLegacyParity; preserve assertions in explicit test targets",
-      "rule": "forbidden-direct-include/forbidden-qualified-reference",
-      "match": {
-        "rule": [
-          "forbidden-direct-include",
-          "forbidden-qualified-reference"
-        ],
-        "source": "src/space-view-test.cpp",
-        "provider": "simulation",
-        "destination": [
-          "src/simulation/include/chaos/simulation/geometry.h",
-          "src/simulation/include/chaos/simulation/roles.h",
-          "src/simulation/include/chaos/simulation/startup.h",
-          "chaos::simulation::Frame",
-          "chaos::simulation::ShellRole",
-          "chaos::simulation::parseStartup",
-          "chaos::simulation::shellRole",
-          "chaos::simulation::simulationGeometry"
-        ]
-      }
-    },
-    {
       "id": "test-space-view-interaction-camera-parity",
       "kind": "test-only-exception",
       "owner": "GUI and Interaction test owners",
       "approved_by": "GUI and Interaction test owners (human-confirmed 2026-12-29)",
       "expires_on": "2027-06-30",
-      "removal_trigger": "G2 switches SpaceView to Interaction input/camera and final optimization isolates cameraEngineParity",
+      "removal_trigger": "G3 fixture migration replaced legacy synthetic writers; final test optimization isolates cameraEngineParity",
       "rule": "forbidden-internal-include/forbidden-qualified-reference",
       "match": {
         "rule": [
@@ -365,20 +242,6 @@
           "chaos::interaction::Quaternion",
           "chaos::interaction::WheelInput"
         ]
-      }
-    },
-    {
-      "id": "test-space-view-interaction-link",
-      "kind": "test-only-exception",
-      "owner": "GUI and Interaction test owners",
-      "approved_by": "GUI and Interaction test owners (human-confirmed 2026-12-29)",
-      "expires_on": "2027-06-30",
-      "removal_trigger": "G2 switches desktop wiring to Interaction and final optimization isolates cameraEngineParity",
-      "rule": "forbidden-direct-link",
-      "match": {
-        "rule": "forbidden-direct-link",
-        "target": "space-view-test",
-        "destination": "chaos-interaction"
       }
     },
     {
@@ -515,6 +378,33 @@
           "chaos::interaction::Session",
           "chaos::interaction::SessionInput",
           "chaos::interaction::SessionOutcome"
+        ]
+      }
+    },
+    {
+      "id": "test-space-view-interaction-fixture",
+      "kind": "test-only-exception",
+      "owner": "GUI test owner",
+      "approved_by": "GUI test owner (G3 fresh-session fixture scope)",
+      "expires_on": "2027-06-30",
+      "removal_trigger": "G3 removes legacy writers with fresh-session fixtures; final test optimization isolates the fixture helpers",
+      "rule": "forbidden-qualified-reference",
+      "match": {
+        "rule": "forbidden-qualified-reference",
+        "source": "src/space-view-test.cpp",
+        "provider": "interaction",
+        "destination": [
+          "chaos::interaction::FrameView",
+          "chaos::interaction::Session",
+          "chaos::interaction::SessionEffects",
+          "chaos::interaction::SessionInput",
+          "chaos::interaction::SessionOpenResult",
+          "chaos::interaction::SessionOutcome",
+          "chaos::interaction::ShellRole",
+          "chaos::interaction::Snapshot",
+          "chaos::interaction::SourceRole",
+          "chaos::interaction::StartupSettings",
+          "chaos::interaction::WaveGeometry"
         ]
       }
     }

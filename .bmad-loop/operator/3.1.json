@@ -1,0 +1,13 @@
+{
+  "actions": [
+    "Record the Integration decision approving the G3 shared tests/architecture/allowlist.json, tests/architecture/inventory.md and trusted scope changes on candidate commit 03559e58d6200c349aa33a2b74e36ab1ec0b8d2f.",
+    "Confirm the separate reviewer audit of the G3 production no-caller search and previous-green recovery rehearsal evidence before closure."
+  ],
+  "followup_review_recommended": true,
+  "parked_at": "2026-12-31",
+  "ref": "3.1",
+  "run_id": "20261231-125355-1528",
+  "source": "tickets",
+  "spec_file": "_bmad-output/program-chaos-simulation/tickets/initiative-gui/tickets/epic-g3-cleanup/tickets/story-remove-legacy-writers-after-parity-result.md",
+  "story_key": "3.1"
+}

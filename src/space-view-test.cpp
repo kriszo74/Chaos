@@ -2,12 +2,10 @@
 // Ticket 6.3 integration tests by DeepSeek V4.1 Flash 1214 (opencode-go/deepseek-v4.1-flash).
 #include "colors.h"
 #include "emission.h"
+#include "gui/session-driver.h"
 #include "interaction/internal/camera.h"
 #include "interaction/internal/input.h"
 #include "run-controls.h"
-#include "chaos/simulation/geometry.h"
-#include "chaos/simulation/roles.h"
-#include "chaos/simulation/startup.h"
 #include "space-view.h"
 
 #include <QAbstractButton>
@@ -19,6 +17,7 @@
 #include <QLabel>
 #include <QLineEdit>
 #include <QMap>
+#include <QMouseEvent>
 #include <QProcess>
 #include <QSet>
 #include <QSignalSpy>
@@ -30,13 +29,550 @@
 
 #include <algorithm>
 #include <array>
+#include <chrono>
 #include <cmath>
+#include <cstdint>
 #include <limits>
+#include <memory>
+#include <optional>
+#include <string>
+#include <string_view>
+#include <utility>
+#include <vector>
 
 using namespace std::chrono_literals;
 
 namespace {
-class ObservedView : public SpaceView
+using chaos::interaction::FrameView;
+using chaos::interaction::HitTarget;
+using chaos::interaction::PointerAction;
+using chaos::interaction::PointerButton;
+using chaos::interaction::PointerInput;
+using chaos::interaction::Session;
+using chaos::interaction::SessionEffects;
+using chaos::interaction::SessionInput;
+using chaos::interaction::SessionOpenResult;
+using chaos::interaction::SessionOutcome;
+using chaos::interaction::ShellRole;
+using chaos::interaction::SourceRole;
+using chaos::interaction::StartupSettings;
+using chaos::interaction::WaveGeometry;
+
+constexpr qint64 framesPerSecond = 60;
+constexpr qint64 finalFrame = 600;
+
+// Test-local independent geometry and role oracles derived from the
+// specification formulas. They do not call production Simulation helpers.
+struct SimulationGeometry
+{
+    double sourceX = 0.0;
+    std::vector<WaveGeometry> waves;
+};
+
+SimulationGeometry simulationGeometry(qint64 frame, double av, int resolution = 1)
+{
+    SimulationGeometry geometry;
+    const qint64 bounded = std::clamp<qint64>(frame, 0, finalFrame);
+    const int effectiveResolution = resolution >= 1 ? resolution : 1;
+    const double time = double(bounded) / double(framesPerSecond);
+    geometry.sourceX = av * time;
+    for (qint64 k = 0; k < 600LL * effectiveResolution / framesPerSecond; ++k) {
+        if (qint64(framesPerSecond) * k >= qint64(effectiveResolution) * bounded)
+            break;
+        const double emissionTime = double(k) / double(effectiveResolution);
+        WaveGeometry wave;
+        wave.emission = k;
+        wave.resolution = effectiveResolution;
+        wave.emissionTime = emissionTime;
+        wave.centerX = av * emissionTime;
+        wave.radius = time - emissionTime;
+        if (wave.radius > 0.0)
+            geometry.waves.push_back(wave);
+    }
+    return geometry;
+}
+
+ShellRole oracleShellRole(const WaveGeometry &wave, bool alternatingEnabled,
+                          bool complementaryDisplayEnabled)
+{
+    if (!alternatingEnabled)
+        return ShellRole::Chosen;
+    const int level = wave.resolution >= 1 ? wave.resolution : 1;
+    const qint64 impulse = wave.emission / level;
+    if (complementaryDisplayEnabled)
+        return impulse % 2 == 0 ? ShellRole::Chosen : ShellRole::Paired;
+    if (impulse % 2 == 0 || wave.emission % level == 0)
+        return ShellRole::Chosen;
+    return ShellRole::Hidden;
+}
+
+struct ImpulseRendering
+{
+    bool rendered = false;
+    QColor color;
+};
+
+ImpulseRendering impulseRendering(const WaveGeometry &wave, bool alternatingEnabled,
+                                  int chosenColorIndex, bool complementaryDisplayEnabled)
+{
+    switch (oracleShellRole(wave, alternatingEnabled, complementaryDisplayEnabled)) {
+    case ShellRole::Chosen:
+        return {true, Colors::chosenColor(chosenColorIndex)};
+    case ShellRole::Paired:
+        return {true, Colors::complementaryColor(chosenColorIndex)};
+    case ShellRole::Hidden:
+        return {};
+    }
+    return {};
+}
+
+QByteArray readConfigBytes(const QString &path, bool *readFailed)
+{
+    QFile file(path);
+    QByteArray bytes;
+    bool failed = !file.open(QIODevice::ReadOnly | QIODevice::Text);
+    if (!failed) {
+        bytes = file.readAll();
+        failed = file.error() != QFile::NoError;
+    }
+    if (readFailed)
+        *readFailed = failed;
+    return bytes;
+}
+
+StartupSettings readStartupSettings(const QString &path)
+{
+    bool failed = false;
+    const QByteArray bytes = readConfigBytes(path, &failed);
+    const auto opened = Session::open(
+        std::string_view(bytes.constData(), static_cast<std::size_t>(bytes.size())), failed);
+    return opened.settings;
+}
+
+FrameHandling readFrameHandling(const QString &path)
+{
+    return readStartupSettings(path).frameHandling;
+}
+
+int readPreviewCount(const QString &path)
+{
+    return readStartupSettings(path).display.previewCount;
+}
+
+int readResolution(const QString &path)
+{
+    return readStartupSettings(path).simulation.resolution;
+}
+
+bool readAlternatingSettings(const QString &path)
+{
+    return readStartupSettings(path).simulation.alternatingExistence;
+}
+
+bool readComplementaryDisplay(const QString &path)
+{
+    return readStartupSettings(path).display.complementaryDisplay;
+}
+
+FrameView sessionViewAt(std::string_view config, qint64 frame, double av = 0.0)
+{
+    auto opened = Session::open(config, false);
+    Session session = std::move(*opened.session);
+    if (av != 0.0)
+        session.dispatch(SessionInput::setAv(av), std::chrono::nanoseconds{0});
+    if (frame > 0) {
+        const auto started = session.dispatch(SessionInput::toggle(), std::chrono::nanoseconds{0});
+        Q_ASSERT(started.effects.wakeToken.has_value());
+        const auto deadline = std::chrono::nanoseconds{
+            (frame * 1'000'000'000LL + framesPerSecond - 1) / framesPerSecond};
+        session.wake(*started.effects.wakeToken, deadline);
+    }
+    return session.view();
+}
+
+const char *clockConfig(FrameHandling handling)
+{
+    return handling == FrameHandling::Slowdown ? "frame_handling = \"slowdown\"\n"
+                                               : "frame_handling = \"drop\"\n";
+}
+
+std::string sessionConfig(FrameHandling handling, int resolution, bool alternating,
+                          bool complementaryDisplay, int previewCount = 4)
+{
+    std::string bytes(clockConfig(handling));
+    if (resolution == 2 || resolution == 5 || resolution == 10)
+        bytes += "resolution = " + std::to_string(resolution) + "\n";
+    bytes += "preview_count = " + std::to_string(previewCount) + "\n";
+    if (alternating) {
+        bytes += "alternating_existence = true\n"
+                 "visible_phase_duration = 1\n"
+                 "imperceptible_phase_duration = 1\n";
+    }
+    if (complementaryDisplay)
+        bytes += "complementary_display = true\n";
+    return bytes;
+}
+
+std::unique_ptr<EmissionClock> openClock(SpaceView &view, FrameHandling handling,
+                                         int resolution = 1, bool alternating = false,
+                                         bool complementaryDisplay = false, int previewCount = 4)
+{
+    const std::string bytes =
+        sessionConfig(handling, resolution, alternating, complementaryDisplay, previewCount);
+    return EmissionClock::open(view, bytes);
+}
+
+chaos::interaction::PointerButton pointerButton(Qt::MouseButton button)
+{
+    if (button == Qt::LeftButton)
+        return PointerButton::Left;
+    if (button == Qt::RightButton)
+        return PointerButton::Right;
+    return PointerButton::None;
+}
+
+PointerButton pointerButtons(Qt::MouseButtons buttons)
+{
+    PointerButton mask = PointerButton::None;
+    if (buttons & Qt::LeftButton)
+        mask = mask | PointerButton::Left;
+    if (buttons & Qt::RightButton)
+        mask = mask | PointerButton::Right;
+    return mask;
+}
+
+bool validFixturePosition(const QPointF &position)
+{
+    if (!std::isfinite(position.x()) || !std::isfinite(position.y()))
+        return false;
+    return position.x() >= double(std::numeric_limits<int>::min()) &&
+           position.x() <= double(std::numeric_limits<int>::max()) &&
+           position.y() >= double(std::numeric_limits<int>::min()) &&
+           position.y() <= double(std::numeric_limits<int>::max());
+}
+
+// Fresh-session synthetic view fixture. It builds a new Interaction Session from
+// config bytes, drives it deterministically with virtual monotonic wake times,
+// replays recorded semantic camera inputs across rebuilds, and publishes the
+// presented FrameView as the view's sole presentation state.
+class FixtureView : public SpaceView
+{
+public:
+    FixtureView() { rebuild(); }
+    ~FixtureView() override
+    {
+        SpaceView::attachSession(nullptr);
+        driver_.reset();
+    }
+
+    void setSimulationFrame(qint64 frame)
+    {
+        if (hasExternalDriver())
+            return;
+        desiredFrame_ = std::clamp<qint64>(frame, 0, finalFrame);
+        rebuild();
+    }
+
+    void setPhase(RunPhase phase)
+    {
+        if (hasExternalDriver())
+            return;
+        if (phase == RunPhase::Stopped) {
+            desiredFrame_ = 0;
+        } else if (phase == RunPhase::Held) {
+            desiredFrame_ = finalFrame;
+        } else if (phase == RunPhase::Running) {
+            if (desiredPhase_ == RunPhase::Held || desiredFrame_ >= finalFrame)
+                desiredFrame_ = 0;
+        }
+        desiredPhase_ = phase;
+        rebuild();
+    }
+
+    void setPreviewCount(int count)
+    {
+        if (hasExternalDriver())
+            return;
+        previewCount_ = count >= 3 && count <= 5 ? count : 4;
+        rebuild();
+    }
+
+    void setAlternatingEnabled(bool enabled)
+    {
+        if (hasExternalDriver() || alternatingEnabled_ == enabled)
+            return;
+        alternatingEnabled_ = enabled;
+        rebuild();
+    }
+
+    void setComplementaryDisplayEnabled(bool enabled)
+    {
+        if (hasExternalDriver() || complementaryDisplayEnabled_ == enabled)
+            return;
+        complementaryDisplayEnabled_ = enabled;
+        rebuild();
+    }
+
+    void setAv(double value) { SpaceView::setAv(value); }
+
+    void setResolution(int resolution)
+    {
+        if (resolution == 1 && !hasExternalDriver()) {
+            rebuild(1);
+            return;
+        }
+        SpaceView::setResolution(resolution);
+    }
+
+protected:
+    bool event(QEvent *event) override
+    {
+        const bool result = SpaceView::event(event);
+        switch (event->type()) {
+        case QEvent::UngrabMouse:
+        case QEvent::Hide:
+        case QEvent::Close:
+        case QEvent::WindowDeactivate:
+            clearGesture();
+            break;
+        default:
+            break;
+        }
+        return result;
+    }
+
+    void mousePressEvent(QMouseEvent *event) override
+    {
+        const bool valid = validFixturePosition(event->position());
+        if (!valid && event->button() == Qt::LeftButton)
+            clearGesture();
+        const HitTarget target = fixtureHitTarget(event->position());
+        PointerInput input = makePointerInput(event, PointerAction::Press, target);
+        const auto before = cameraState();
+        SpaceView::mousePressEvent(event);
+        const auto after = cameraState();
+        if (valid && event->button() == Qt::LeftButton) {
+            gestureInputs_.clear();
+            gestureInputs_.push_back(SessionInput::pointerInput(input));
+            gestureCameraChanged_ = before != after;
+            gestureActive_ = true;
+        }
+    }
+
+    void mouseMoveEvent(QMouseEvent *event) override
+    {
+        const bool valid = validFixturePosition(event->position());
+        HitTarget target = fixtureHitTarget(event->position());
+        if (target == HitTarget::Overlay && (event->buttons() & Qt::LeftButton))
+            target = HitTarget::Scene;
+        PointerInput input = makePointerInput(event, PointerAction::Move, target);
+        const auto before = cameraState();
+        SpaceView::mouseMoveEvent(event);
+        const auto after = cameraState();
+        if (valid && gestureActive_) {
+            gestureInputs_.push_back(SessionInput::pointerInput(input));
+            if (before != after)
+                gestureCameraChanged_ = true;
+        }
+    }
+
+    void mouseReleaseEvent(QMouseEvent *event) override
+    {
+        const bool valid = validFixturePosition(event->position());
+        const HitTarget target = fixtureHitTarget(event->position());
+        PointerInput input = makePointerInput(event, PointerAction::Release, target);
+        SpaceView::mouseReleaseEvent(event);
+        if (event->button() == Qt::LeftButton) {
+            if (!valid) {
+                clearGesture();
+                return;
+            }
+            if (gestureActive_) {
+                gestureInputs_.push_back(SessionInput::pointerInput(input));
+                if (gestureCameraChanged_) {
+                    for (const SessionInput &recorded : gestureInputs_)
+                        cameraHistory_.push_back(recorded);
+                }
+                clearGesture();
+            }
+        }
+    }
+
+    void wheelEvent(QWheelEvent *event) override
+    {
+        chaos::interaction::WheelInput wheel;
+        wheel.angleX = event->angleDelta().x();
+        wheel.angleY = event->angleDelta().y();
+        wheel.pixelX = event->pixelDelta().x();
+        wheel.pixelY = event->pixelDelta().y();
+        const auto before = cameraState();
+        SpaceView::wheelEvent(event);
+        const auto after = cameraState();
+        if (before != after)
+            cameraHistory_.push_back(SessionInput::wheelInput(wheel));
+    }
+
+private:
+    struct CameraState
+    {
+        double w = 1.0;
+        double x = 0.0;
+        double y = 0.0;
+        double z = 0.0;
+        double log2Zoom = 0.0;
+        bool operator==(const CameraState &other) const
+        {
+            return w == other.w && x == other.x && y == other.y && z == other.z &&
+                   log2Zoom == other.log2Zoom;
+        }
+        bool operator!=(const CameraState &other) const { return !(*this == other); }
+    };
+
+    bool hasExternalDriver() const
+    {
+        const SessionDriver *active = attachedSessionDriver();
+        return active && active != driver_.get();
+    }
+
+    void clearGesture()
+    {
+        gestureInputs_.clear();
+        gestureActive_ = false;
+        gestureCameraChanged_ = false;
+    }
+
+    CameraState cameraState() const
+    {
+        const SessionDriver *active = attachedSessionDriver();
+        if (!active)
+            return {};
+        const FrameView view = active->view();
+        return {view.orientation.w, view.orientation.x, view.orientation.y,
+                view.orientation.z, view.log2Zoom};
+    }
+
+    HitTarget fixtureHitTarget(const QPointF &position) const
+    {
+        if (!validFixturePosition(position))
+            return HitTarget::Scene;
+        const QPoint point = position.toPoint();
+        const auto popupContains = [&](const char *name) {
+            const auto *widget = findChild<QWidget *>(name);
+            return widget && widget->isVisible() && widget->geometry().contains(point);
+        };
+        if (popupContains("source-popup") || popupContains("resolution-popup"))
+            return HitTarget::Overlay;
+        const auto *controls = findChild<QWidget *>("run-controls");
+        if (controls && !controls->geometry().isNull() && controls->geometry().contains(point))
+            return HitTarget::Overlay;
+        const auto scene = frame();
+        if (!scene)
+            return HitTarget::Scene;
+        const QVector3D ndc = (scene->projection * scene->worldToView).map(scene->pointPositionWorld);
+        const QPointF source((1.0 + ndc.x()) * width() / 2.0,
+                             (1.0 - ndc.y()) * height() / 2.0);
+        if (QRectF(source - QPointF(12, 12), QSizeF(24, 24)).contains(position))
+            return HitTarget::Source;
+        return HitTarget::Scene;
+    }
+
+    PointerInput makePointerInput(const QMouseEvent *event, PointerAction action,
+                                  HitTarget target) const
+    {
+        PointerInput input;
+        input.action = action;
+        input.changedButton =
+            action == PointerAction::Move ? PointerButton::None : pointerButton(event->button());
+        input.heldMask = pointerButtons(event->buttons());
+        input.x = event->position().x();
+        input.y = event->position().y();
+        input.target = target;
+        input.dragThreshold = QApplication::startDragDistance();
+        return input;
+    }
+
+    void rebuild(std::optional<int> resolutionOverride = std::nullopt)
+    {
+        if (hasExternalDriver())
+            return;
+        const SessionDriver *active = attachedSessionDriver();
+        const FrameView current = active ? active->view() : FrameView{};
+        const double av = current.snapshot.av;
+        const int resolution = resolutionOverride.value_or(current.snapshot.resolution);
+
+        std::string config = "frame_handling = \"drop\"\n";
+        if (resolution != 1)
+            config += "resolution = " + std::to_string(resolution) + "\n";
+        config += "preview_count = " + std::to_string(previewCount_) + "\n";
+        if (alternatingEnabled_) {
+            config += "alternating_existence = true\n"
+                      "visible_phase_duration = 1\n"
+                      "imperceptible_phase_duration = 1\n";
+        }
+        if (complementaryDisplayEnabled_)
+            config += "complementary_display = true\n";
+
+        auto opened = Session::open(config, false);
+        if (!opened.session)
+            return;
+        Session session = std::move(*opened.session);
+
+        if (av != 0.0)
+            session.dispatch(SessionInput::setAv(av), std::chrono::nanoseconds{0});
+        for (const SessionInput &input : cameraHistory_)
+            session.dispatch(input, std::chrono::nanoseconds{0});
+
+        qint64 frame = std::clamp<qint64>(desiredFrame_, 0, finalFrame);
+        RunPhase phase = desiredPhase_;
+        if (phase == RunPhase::Stopped) {
+            if (frame > 0)
+                phase = RunPhase::Running;
+        } else if (phase == RunPhase::Held) {
+            frame = finalFrame;
+        } else if ((phase == RunPhase::Running || phase == RunPhase::Paused) &&
+                   frame >= finalFrame) {
+            phase = RunPhase::Held;
+            frame = finalFrame;
+        }
+
+        if (phase != RunPhase::Stopped) {
+            const auto started = session.dispatch(SessionInput::toggle(), std::chrono::nanoseconds{0});
+            if (started.outcome != SessionOutcome::Applied)
+                return;
+            if (frame > 0) {
+                if (!started.effects.wakeToken)
+                    return;
+                const auto deadline = std::chrono::nanoseconds{
+                    (frame * 1'000'000'000LL + framesPerSecond - 1) / framesPerSecond};
+                session.wake(*started.effects.wakeToken, deadline);
+                if (phase == RunPhase::Paused)
+                    session.dispatch(SessionInput::toggle(), deadline);
+            } else if (phase == RunPhase::Paused) {
+                session.dispatch(SessionInput::toggle(), std::chrono::nanoseconds{0});
+            }
+        }
+
+        auto rebuilt = std::make_unique<SessionDriver>(
+            std::move(session), [this](const auto &frameView, const auto &effects) {
+                presentSessionView(frameView, effects);
+            });
+        SpaceView::attachSession(rebuilt.get());
+        driver_ = std::move(rebuilt);
+    }
+
+    RunPhase desiredPhase_ = RunPhase::Stopped;
+    qint64 desiredFrame_ = 0;
+    int previewCount_ = 4;
+    bool alternatingEnabled_ = false;
+    bool complementaryDisplayEnabled_ = false;
+    std::unique_ptr<SessionDriver> driver_;
+    std::vector<SessionInput> cameraHistory_;
+    std::vector<SessionInput> gestureInputs_;
+    bool gestureActive_ = false;
+    bool gestureCameraChanged_ = false;
+};
+
+class ObservedView : public FixtureView
 {
 public:
     int paints = 0;
@@ -342,7 +878,7 @@ QImage sceneRegion(const QImage &image, double scale, int excludedBottom)
 
 QImage referenceScene(const QSize &size, qint64 frame, double av, double scale)
 {
-    SpaceView reference;
+    FixtureView reference;
     reference.resize(size);
     reference.setSimulationFrame(frame);
     reference.setAv(av);
@@ -352,7 +888,7 @@ QImage referenceScene(const QSize &size, qint64 frame, double av, double scale)
 QImage referenceScene(const QSize &size, qint64 frame, double av, double scale, int resolution,
                       bool alternating, int chosenIndex, bool complementaryDisplay, RunPhase phase)
 {
-    SpaceView reference;
+    FixtureView reference;
     reference.resize(size);
     reference.setChosenColorIndex(chosenIndex);
     reference.setAlternatingEnabled(alternating);
@@ -672,7 +1208,7 @@ private slots:
         for (auto mode : {FrameHandling::Drop, FrameHandling::Slowdown}) {
             const auto bytes = mode == FrameHandling::Drop ? "frame_handling = \"drop\""
                                                            : "frame_handling = \"slowdown\"";
-            SpaceView view;
+            FixtureView view;
             auto clock = EmissionClock::open(view, bytes);
             QVERIFY(clock);
             sessionDesktopDraftInput(view, *clock);
@@ -683,7 +1219,7 @@ private slots:
         for (auto mode : {FrameHandling::Drop, FrameHandling::Slowdown}) {
             const auto bytes = mode == FrameHandling::Drop ? "frame_handling = \"drop\""
                                                            : "frame_handling = \"slowdown\"";
-            SpaceView view;
+            FixtureView view;
             auto clock = EmissionClock::open(view, bytes);
             QVERIFY(clock);
             sessionDesktopHeldEndpoint(view, *clock);
@@ -694,7 +1230,7 @@ private slots:
         for (auto mode : {FrameHandling::Drop, FrameHandling::Slowdown}) {
             const auto bytes = mode == FrameHandling::Drop ? "frame_handling = \"drop\""
                                                            : "frame_handling = \"slowdown\"";
-            SpaceView view;
+            FixtureView view;
             auto clock = EmissionClock::open(view, bytes);
             QVERIFY(clock);
             sessionDesktopLifecycle(view, *clock);
@@ -933,99 +1469,128 @@ private slots:
 
     void geometryDesktopHelperForwardsCore()
     {
-        const auto verifyParity = [](qint64 frame, double av, int resolution) {
-            const auto adapter = simulationGeometry(frame, av, resolution);
-            const auto core = chaos::simulation::simulationGeometry(
-                static_cast<chaos::simulation::Frame>(frame), av, resolution);
-            QVERIFY(near(adapter.sourceX, core.sourceX));
-            QCOMPARE(adapter.waves.size(), core.waves.size());
-            for (std::size_t i = 0; i < core.waves.size(); ++i) {
-                QCOMPARE(adapter.waves[i].emission, core.waves[i].emission);
-                QCOMPARE(adapter.waves[i].resolution, core.waves[i].resolution);
-                QVERIFY(near(adapter.waves[i].emissionTime, core.waves[i].emissionTime));
-                QVERIFY(near(adapter.waves[i].centerX, core.waves[i].centerX));
-                QVERIFY(near(adapter.waves[i].radius, core.waves[i].radius));
+        const auto verifyParity = [](const SimulationGeometry &oracle,
+                                     const chaos::interaction::Snapshot &snapshot) {
+            QVERIFY(near(oracle.sourceX, snapshot.sourceX));
+            QCOMPARE(oracle.waves.size(), snapshot.waves.size());
+            for (std::size_t i = 0; i < oracle.waves.size(); ++i) {
+                QCOMPARE(oracle.waves[i].emission, snapshot.waves[i].emission);
+                QCOMPARE(oracle.waves[i].resolution, snapshot.waves[i].resolution);
+                QVERIFY(near(oracle.waves[i].emissionTime, snapshot.waves[i].emissionTime));
+                QVERIFY(near(oracle.waves[i].centerX, snapshot.waves[i].centerX));
+                QVERIFY(near(oracle.waves[i].radius, snapshot.waves[i].radius));
             }
         };
 
-        for (qint64 frame = -1; frame <= 601; ++frame) {
-            for (double av : {0.0, 0.5, 1.0, 2.0, 7.25}) {
-                for (int resolution : {1, 2, 5, 10})
-                    verifyParity(frame, av, resolution);
+        for (int resolution : {1, 2, 5, 10}) {
+            const std::string config =
+                resolution == 1 ? std::string{} : "resolution = " + std::to_string(resolution) + "\n";
+            auto opened = Session::open(config, false);
+            QVERIFY(opened.session);
+            Session session = std::move(*opened.session);
+            const auto started = session.dispatch(SessionInput::toggle(), 0ns);
+            QVERIFY(started.outcome == SessionOutcome::Applied && started.effects.wakeToken);
+            chaos::interaction::SessionEffects effects = started.effects;
+            for (qint64 frame = 0; frame <= finalFrame; ++frame) {
+                if (frame > 0) {
+                    QVERIFY(effects.wakeToken.has_value());
+                    const std::chrono::nanoseconds deadline((frame * 1'000'000'000 + 59) / 60);
+                    effects = session.wake(*effects.wakeToken, deadline);
+                    QCOMPARE(session.view().snapshot.frame, frame);
+                }
+                for (double av : {0.0, 0.5, 1.0, 2.0, 7.25}) {
+                    session.dispatch(SessionInput::setAv(av), 0ns);
+                    verifyParity(simulationGeometry(frame, av, resolution), session.view().snapshot);
+                }
             }
         }
-        for (qint64 frame : {qint64(60), qint64(600)}) {
-            for (int resolution : {0, -1})
-                verifyParity(frame, 0.5, resolution);
+        for (int resolution : {0, -1}) {
+            const std::string config = "resolution = " + std::to_string(resolution) + "\n";
+            auto opened = Session::open(config, false);
+            QVERIFY(opened.session);
+            QCOMPARE(opened.settings.simulation.resolution, 1);
+            const auto atSixty =
+                sessionViewAt(config + "frame_handling = \"drop\"\n", 60, 0.5);
+            QCOMPARE(atSixty.snapshot.frame, qint64(60));
+            verifyParity(simulationGeometry(60, 0.5, resolution), atSixty.snapshot);
+            const auto atHeld =
+                sessionViewAt(config + "frame_handling = \"drop\"\n", finalFrame, 0.5);
+            QCOMPARE(atHeld.snapshot.frame, finalFrame);
+            QCOMPARE(atHeld.snapshot.phase, RunPhase::Held);
+            verifyParity(simulationGeometry(finalFrame, 0.5, resolution), atHeld.snapshot);
+        }
+
+        // Wake before the first deadline keeps the running session at frame 0;
+        // a late wake clamps at the held frame 600 endpoint.
+        {
+            auto opened = Session::open(clockConfig(FrameHandling::Drop), false);
+            QVERIFY(opened.session);
+            Session early = std::move(*opened.session);
+            early.dispatch(SessionInput::setAv(0.5), 0ns);
+            const auto started = early.dispatch(SessionInput::toggle(), 0ns);
+            QVERIFY(started.effects.wakeToken.has_value());
+            const auto earlyDeadline = (1'000'000'000LL + 59) / 60;
+            early.wake(*started.effects.wakeToken, std::chrono::nanoseconds{earlyDeadline - 1});
+            QCOMPARE(early.view().snapshot.frame, qint64(0));
+            verifyParity(simulationGeometry(0, 0.5), early.view().snapshot);
+
+            auto heldOpened = Session::open(clockConfig(FrameHandling::Drop), false);
+            QVERIFY(heldOpened.session);
+            Session held = std::move(*heldOpened.session);
+            held.dispatch(SessionInput::setAv(0.5), 0ns);
+            const auto heldStarted = held.dispatch(SessionInput::toggle(), 0ns);
+            QVERIFY(heldStarted.effects.wakeToken.has_value());
+            held.wake(*heldStarted.effects.wakeToken, std::chrono::seconds(20));
+            QCOMPARE(held.view().snapshot.frame, finalFrame);
+            QCOMPARE(held.view().snapshot.phase, RunPhase::Held);
+            verifyParity(simulationGeometry(finalFrame + 1, 0.5), held.view().snapshot);
         }
         QCOMPARE(simulationGeometry(60, 0.5).waves.size(), simulationGeometry(60, 0.5, 1).waves.size());
     }
 
     void roleAdapterColorMapping()
     {
-        static_assert(Colors::paletteSize == 10, "role adapter test expects all ten palette pairs");
-        const std::array<WaveGeometry, 3> samples{{
-            WaveGeometry{0, 0.0, 1.0, 2, 0.0}, // even impulse
-            WaveGeometry{2, 0.0, 1.0, 2, 1.0}, // odd impulse shared boundary
-            WaveGeometry{3, 0.0, 1.0, 2, 1.5}, // odd impulse interior
-        }};
-        const auto sameWave = [](const WaveGeometry &left, const WaveGeometry &right) {
-            return left.emission == right.emission && left.centerX == right.centerX &&
-                   left.radius == right.radius && left.resolution == right.resolution &&
-                   left.emissionTime == right.emissionTime;
+        static_assert(Colors::paletteSize == 10, "role mapping test expects all ten palette pairs");
+        const auto verifyRoles = [](const FrameView &view, SourceRole expectedSource,
+                                    std::initializer_list<ShellRole> expectedShells) {
+            QVERIFY(view.roles.source == expectedSource);
+            QCOMPARE(view.roles.shells.size(), expectedShells.size());
+            std::size_t index = 0;
+            for (ShellRole expected : expectedShells) {
+                QVERIFY(view.roles.shells[index] == expected);
+                ++index;
+            }
         };
 
-        for (int index = 0; index < Colors::paletteSize; ++index) {
-            const QColor chosen = Colors::chosenColor(index);
-            const QColor paired = Colors::complementaryColor(index);
-            QVERIFY(chosen != paired);
+        // Production Session classification at frame 96 with N = 2 covers the
+        // four emitted shells and the source in each configuration.
+        const char *baseConfig = "resolution = 2\n";
+        const char *alternatingConfig =
+            "resolution = 2\n"
+            "alternating_existence = true\n"
+            "visible_phase_duration = 1\n"
+            "imperceptible_phase_duration = 1\n";
+        const auto continuous =
+            sessionViewAt(baseConfig, 96);
+        verifyRoles(continuous, SourceRole::Chosen,
+                    {ShellRole::Chosen, ShellRole::Chosen, ShellRole::Chosen,
+                     ShellRole::Chosen});
+        const auto continuousComplement =
+            sessionViewAt("resolution = 2\ncomplementary_display = true\n", 96);
+        verifyRoles(continuousComplement, SourceRole::Chosen,
+                    {ShellRole::Chosen, ShellRole::Chosen, ShellRole::Chosen,
+                     ShellRole::Chosen});
+        const auto alternating = sessionViewAt(alternatingConfig, 96);
+        verifyRoles(alternating, SourceRole::Paired,
+                    {ShellRole::Chosen, ShellRole::Chosen, ShellRole::Chosen,
+                     ShellRole::Hidden});
+        const auto alternatingComplement =
+            sessionViewAt(std::string(alternatingConfig) + "complementary_display = true\n", 96);
+        verifyRoles(alternatingComplement, SourceRole::Paired,
+                    {ShellRole::Chosen, ShellRole::Chosen, ShellRole::Paired,
+                     ShellRole::Paired});
 
-            const auto checkRendering = [&](const WaveGeometry &wave, bool alternating,
-                                            bool complementaryDisplay,
-                                            chaos::simulation::ShellRole expectedRole) {
-                const WaveGeometry before = wave;
-                const auto role =
-                    chaos::simulation::shellRole(wave, alternating, complementaryDisplay);
-                QVERIFY(role == expectedRole);
-                const ImpulseRendering rendering =
-                    impulseRendering(wave, alternating, index, complementaryDisplay);
-                QVERIFY(sameWave(wave, before));
-                switch (role) {
-                case chaos::simulation::ShellRole::Chosen:
-                    QVERIFY(rendering.rendered);
-                    QCOMPARE(rendering.color, chosen);
-                    QVERIFY(rendering.color != paired);
-                    break;
-                case chaos::simulation::ShellRole::Paired:
-                    QVERIFY(rendering.rendered);
-                    QCOMPARE(rendering.color, paired);
-                    QVERIFY(rendering.color != chosen);
-                    break;
-                case chaos::simulation::ShellRole::Hidden:
-                    QVERIFY(!rendering.rendered);
-                    break;
-                }
-            };
-
-            for (const auto &wave : samples) {
-                checkRendering(wave, false, false, chaos::simulation::ShellRole::Chosen);
-                checkRendering(wave, false, true, chaos::simulation::ShellRole::Chosen);
-            }
-            checkRendering(samples[0], true, true, chaos::simulation::ShellRole::Chosen);
-            checkRendering(samples[1], true, true, chaos::simulation::ShellRole::Paired);
-            checkRendering(samples[2], true, true, chaos::simulation::ShellRole::Paired);
-            checkRendering(samples[0], true, false, chaos::simulation::ShellRole::Chosen);
-            checkRendering(samples[1], true, false, chaos::simulation::ShellRole::Chosen);
-            checkRendering(samples[2], true, false, chaos::simulation::ShellRole::Hidden);
-            // Resolution below baseline falls back to 1 in the core classifier
-            // forwarded by the adapter.
-            checkRendering(WaveGeometry{3, 0.0, 1.0, 0, 1.5}, true, true,
-                           chaos::simulation::ShellRole::Paired);
-            checkRendering(WaveGeometry{3, 0.0, 1.0, 0, 1.5}, true, false,
-                           chaos::simulation::ShellRole::Chosen);
-        }
-
-        SpaceView view;
+        FixtureView view;
         struct SourceBoundary
         {
             qint64 frame;
@@ -1096,7 +1661,7 @@ private slots:
             }
         }
 
-        SpaceView view;
+        FixtureView view;
         view.resize(500, 400);
         view.show();
         QVERIFY(QTest::qWaitForWindowExposed(&view));
@@ -1256,7 +1821,7 @@ private slots:
         // Each sphere is lit from its own center: at AV 8*N the second shell is isolated at
         // x = 8; its measured opacity factor must match light derived from that center, and
         // must still match after orbit updates the view-space light direction (REQ-15).
-        SpaceView lighting;
+        FixtureView lighting;
         lighting.resize(1200, 400);
         lighting.show();
         QVERIFY(QTest::qWaitForWindowExposed(&lighting));
@@ -1342,7 +1907,7 @@ private slots:
         }
 
         // The t = 0 preview is independent of the resolution level (REQ-18).
-        SpaceView preview;
+        FixtureView preview;
         preview.resize(500, 400);
         preview.show();
         QVERIFY(QTest::qWaitForWindowExposed(&preview));
@@ -1363,28 +1928,84 @@ private slots:
     void frameDeadlines()
     {
         for (auto mode : {FrameHandling::Drop, FrameHandling::Slowdown}) {
-            FrameSchedule schedule(mode);
-            QCOMPARE(schedule.frame(), 0);
-            for (qint64 frame = 1; frame <= 600; ++frame) {
-                const std::chrono::nanoseconds deadline((frame * 1'000'000'000 + 59) / 60);
-                QCOMPARE(schedule.nextDeadline(), deadline);
-                schedule.advance(deadline - 1ns);
-                QCOMPARE(schedule.frame(), frame - 1);
-                schedule.advance(deadline);
-                QCOMPARE(schedule.frame(), frame);
+            auto opened = Session::open(clockConfig(mode), false);
+            QVERIFY(opened.session);
+            Session session = std::move(*opened.session);
+            QCOMPARE(session.view().snapshot.frame, qint64(0));
+            const auto started = session.dispatch(SessionInput::toggle(), 0ns);
+            QVERIFY(started.outcome == SessionOutcome::Applied);
+            SessionEffects effects = started.effects;
+            if (mode == FrameHandling::Slowdown) {
+                QVERIFY(effects.paintToken.has_value());
+                effects = session.painted(*effects.paintToken, 0ns);
             }
-            schedule.advance(12500ms);
-            QCOMPARE(schedule.frame(), 600);
-            schedule.advance(12501ms);
-            QCOMPARE(schedule.frame(), 600);
+            QVERIFY(effects.wakeToken.has_value());
+            for (qint64 frame = 1; frame <= finalFrame; ++frame) {
+                const std::chrono::nanoseconds deadline((frame * 1'000'000'000 + 59) / 60);
+                QCOMPARE(effects.deadline, deadline);
+                const auto early = session.wake(*effects.wakeToken, deadline - 1ns);
+                QCOMPARE(session.view().snapshot.frame, frame - 1);
+                QVERIFY(early.wakeToken.has_value());
+                QCOMPARE(early.deadline, deadline);
+                const auto due = session.wake(*early.wakeToken, deadline);
+                QCOMPARE(session.view().snapshot.frame, frame);
+                if (frame == finalFrame) {
+                    QCOMPARE(session.view().snapshot.phase, RunPhase::Held);
+                    QVERIFY(!due.wakeToken.has_value());
+                    QVERIFY(!due.paintToken.has_value());
+                    const auto stale = session.wake(*effects.wakeToken, deadline + 1ns);
+                    QVERIFY(!stale.requestRepaint);
+                    QCOMPARE(session.view().snapshot.frame, finalFrame);
+                    break;
+                }
+                if (mode == FrameHandling::Drop) {
+                    QVERIFY(due.wakeToken.has_value());
+                    QVERIFY(!due.paintToken.has_value());
+                    effects = due;
+                } else {
+                    QVERIFY(due.paintToken.has_value());
+                    QVERIFY(!due.wakeToken.has_value());
+                    effects = session.painted(*due.paintToken, deadline);
+                    QVERIFY(effects.wakeToken.has_value());
+                }
+            }
         }
-        FrameSchedule dropped(FrameHandling::Drop);
-        dropped.advance(12500ms);
-        QCOMPARE(dropped.frame(), 600);
-        FrameSchedule slow(FrameHandling::Slowdown);
-        for (qint64 frame = 1; frame <= 600; ++frame) {
-            slow.advance(std::chrono::seconds(frame));
-            QCOMPARE(slow.frame(), frame);
+
+        // Drop catches up to the held endpoint in one due wake.
+        {
+            auto opened = Session::open(clockConfig(FrameHandling::Drop), false);
+            QVERIFY(opened.session);
+            Session session = std::move(*opened.session);
+            const auto started = session.dispatch(SessionInput::toggle(), 0ns);
+            QVERIFY(started.effects.wakeToken.has_value());
+            const auto token = *started.effects.wakeToken;
+            session.wake(token, 12500ms);
+            QCOMPARE(session.view().snapshot.frame, finalFrame);
+            QCOMPARE(session.view().snapshot.phase, RunPhase::Held);
+            session.wake(token, 12501ms);
+            QCOMPARE(session.view().snapshot.frame, finalFrame);
+        }
+
+        // Slowdown advances exactly one frame per due call even after a long delay.
+        {
+            auto opened = Session::open(clockConfig(FrameHandling::Slowdown), false);
+            QVERIFY(opened.session);
+            Session session = std::move(*opened.session);
+            const auto started = session.dispatch(SessionInput::toggle(), 0ns);
+            SessionEffects effects = session.painted(*started.effects.paintToken, 0ns);
+            for (qint64 frame = 1; frame <= finalFrame; ++frame) {
+                const auto delay = std::chrono::seconds(frame);
+                const auto due = session.wake(*effects.wakeToken, delay);
+                QCOMPARE(session.view().snapshot.frame, frame);
+                if (frame == finalFrame) {
+                    QCOMPARE(session.view().snapshot.phase, RunPhase::Held);
+                    QVERIFY(!due.paintToken.has_value());
+                } else {
+                    QVERIFY(due.paintToken.has_value());
+                    effects = session.painted(*due.paintToken, delay);
+                    QVERIFY(effects.wakeToken.has_value());
+                }
+            }
         }
     }
 
@@ -1646,7 +2267,7 @@ private slots:
         // A fresh view always starts with Turquoise/Coral defaults and no color key.
         const QColor defaultChosen(0x40, 0xE0, 0xD0);
         const QColor defaultComplementary(0xFF, 0x52, 0x63);
-        SpaceView defaults;
+        FixtureView defaults;
         QCOMPARE(defaults.chosenColorIndex(), 0);
         QCOMPARE(defaults.complementaryColorIndex(), 5);
         QCOMPARE(defaults.chosenColor(), defaultChosen);
@@ -1654,7 +2275,7 @@ private slots:
         QCOMPARE(defaults.jelenpontColor(), defaultChosen);
 
         // Session color state is retained while config-driven settings change.
-        SpaceView session;
+        FixtureView session;
         session.setChosenColorIndex(4); // Rose chosen, Mint paired complementary
         session.setAlternatingEnabled(true);
         session.setSimulationFrame(90); // t = 1.5, complementary impulse phase
@@ -1748,7 +2369,7 @@ private slots:
             config.close();
 
             // A fresh view configured from reader values keeps the default pair.
-            SpaceView fresh;
+            FixtureView fresh;
             fresh.setPreviewCount(readPreviewCount(path));
             fresh.setResolution(readResolution(path));
             QCOMPARE(fresh.resolution(), c.resolution);
@@ -1863,21 +2484,19 @@ private slots:
         QByteArray customStartup;
         runAlternatingProbe(path, customStartup);
         QCOMPARE(customStartup, QByteArray("alternating=true\ncomplementary=true"));
-        const auto applyStartup = [&](SpaceView &view, const QString &configPath) {
-            view.setPreviewCount(readPreviewCount(configPath));
-            view.setResolution(readResolution(configPath));
-            view.setAlternatingEnabled(readAlternatingSettings(configPath));
-            view.setComplementaryDisplayEnabled(readComplementaryDisplay(configPath));
+        const auto openView = [&](FixtureView &view, const QByteArray &bytes) {
+            return EmissionClock::open(
+                view, std::string_view(bytes.constData(), static_cast<std::size_t>(bytes.size())));
         };
-        SpaceView session;
-        applyStartup(session, path);
+        FixtureView session;
+        const QByteArray customBytes = readConfigBytes(path, nullptr);
+        auto clockOwner = openView(session, customBytes);
+        QVERIFY(clockOwner);
+        EmissionClock &clock = *clockOwner;
         QCOMPARE(session.resolution(), 5);
         QVERIFY(session.alternatingEnabled());
         QVERIFY(session.complementaryDisplayEnabled());
         QCOMPARE(session.previewCircles().size(), 3);
-
-        EmissionClock clock(session, readFrameHandling(path));
-        QObject::connect(&clock, &EmissionClock::phaseChanged, &session, &SpaceView::setPhase);
         session.resize(320, 240);
         session.show();
         QVERIFY(QTest::qWaitForWindowExposed(&session));
@@ -1918,8 +2537,10 @@ private slots:
         QVERIFY(session.complementaryDisplayEnabled());
         QCOMPARE(session.previewCircles().size(), 3);
         // A fresh startup applies the edited file.
-        SpaceView restarted;
-        applyStartup(restarted, path);
+        FixtureView restarted;
+        const QByteArray editedBytes = readConfigBytes(path, nullptr);
+        auto restartedClock = openView(restarted, editedBytes);
+        QVERIFY(restartedClock);
         QCOMPARE(restarted.resolution(), 10);
         QVERIFY(!restarted.alternatingEnabled());
         QVERIFY(!restarted.complementaryDisplayEnabled());
@@ -2109,7 +2730,7 @@ private slots:
         const QString path = directory.filePath("config.toml");
         QFile config(path);
         const auto parseBytes = [](const QByteArray &bytes, bool readFailed) {
-            return chaos::simulation::parseStartup(
+            return Session::open(
                 std::string_view(bytes.constData(), static_cast<std::size_t>(bytes.size())),
                 readFailed);
         };
@@ -2118,18 +2739,17 @@ private slots:
                                      bool alternating, bool complementaryDisplay,
                                      const char *context) {
             const auto decoded = parseBytes(bytes, readFailed);
+            QVERIFY(decoded.session.has_value());
             QVERIFY2(decoded.settings.frameHandling == handling, context);
             QCOMPARE(decoded.settings.display.previewCount, previewCount);
             QCOMPARE(decoded.settings.simulation.resolution, resolution);
             QCOMPARE(decoded.settings.simulation.alternatingExistence, alternating);
             QCOMPARE(decoded.settings.display.complementaryDisplay, complementaryDisplay);
-            QCOMPARE(readFrameHandling(path), decoded.settings.frameHandling);
-            QCOMPARE(readPreviewCount(path), decoded.settings.display.previewCount);
-            QCOMPARE(readResolution(path), decoded.settings.simulation.resolution);
-            QCOMPARE(readAlternatingSettings(path),
-                     decoded.settings.simulation.alternatingExistence);
-            QCOMPARE(readComplementaryDisplay(path),
-                     decoded.settings.display.complementaryDisplay);
+            QCOMPARE(readFrameHandling(path), handling);
+            QCOMPARE(readPreviewCount(path), previewCount);
+            QCOMPARE(readResolution(path), resolution);
+            QCOMPARE(readAlternatingSettings(path), alternating);
+            QCOMPARE(readComplementaryDisplay(path), complementaryDisplay);
         };
         const auto writeConfig = [&](const QByteArray &bytes) {
             if (!config.open(QIODevice::WriteOnly | QIODevice::Truncate))
@@ -2260,18 +2880,17 @@ private slots:
         QVERIFY(!QFile::exists(missingPath));
         const auto checkReadFailure = [&](const QString &candidate) {
             const auto decoded = parseBytes(QByteArray(), true);
+            QVERIFY(decoded.session.has_value());
             QCOMPARE(decoded.settings.frameHandling, FrameHandling::Drop);
             QCOMPARE(decoded.settings.display.previewCount, 4);
             QCOMPARE(decoded.settings.simulation.resolution, 1);
             QCOMPARE(decoded.settings.simulation.alternatingExistence, false);
             QCOMPARE(decoded.settings.display.complementaryDisplay, false);
-            QCOMPARE(readFrameHandling(candidate), decoded.settings.frameHandling);
-            QCOMPARE(readPreviewCount(candidate), decoded.settings.display.previewCount);
-            QCOMPARE(readResolution(candidate), decoded.settings.simulation.resolution);
-            QCOMPARE(readAlternatingSettings(candidate),
-                     decoded.settings.simulation.alternatingExistence);
-            QCOMPARE(readComplementaryDisplay(candidate),
-                     decoded.settings.display.complementaryDisplay);
+            QCOMPARE(readFrameHandling(candidate), FrameHandling::Drop);
+            QCOMPARE(readPreviewCount(candidate), 4);
+            QCOMPARE(readResolution(candidate), 1);
+            QCOMPARE(readAlternatingSettings(candidate), false);
+            QCOMPARE(readComplementaryDisplay(candidate), false);
         };
         checkReadFailure(missingPath);
         checkReadFailure(directory.path());
@@ -2586,7 +3205,7 @@ private slots:
 
     void popupColorControl()
     {
-        SpaceView view;
+        FixtureView view;
         view.resize(500, 400);
         view.show();
         QVERIFY(QTest::qWaitForWindowExposed(&view));
@@ -2707,7 +3326,7 @@ private slots:
 
     void colorControlKeyboardAndDirtyAv()
     {
-        SpaceView view;
+        FixtureView view;
         view.resize(500, 400);
         view.show();
         QVERIFY(QTest::qWaitForWindowExposed(&view));
@@ -2872,7 +3491,7 @@ private slots:
 
     void paletteRenderingAtRest()
     {
-        SpaceView view;
+        FixtureView view;
         view.resize(320, 240);
         view.show();
         QVERIFY(QTest::qWaitForWindowExposed(&view));
@@ -2950,7 +3569,7 @@ private slots:
 
     void jelenpontPhaseColorAndBoundary()
     {
-        SpaceView view;
+        FixtureView view;
         view.resize(500, 400);
         view.show();
         QVERIFY(QTest::qWaitForWindowExposed(&view));
@@ -3034,7 +3653,7 @@ private slots:
 
     void phaseImpulseRenderingAndOmission()
     {
-        SpaceView view;
+        FixtureView view;
         view.resize(500, 400);
         view.show();
         QVERIFY(QTest::qWaitForWindowExposed(&view));
@@ -3047,7 +3666,7 @@ private slots:
         };
         // A fresh view configured with the chosen color before its first paint is an
         // exact reference for the recolored surface, independent of the palette pair.
-        SpaceView reference;
+        FixtureView reference;
         reference.resize(500, 400);
         reference.setChosenColorIndex(1);
         reference.setAv(2.0);
@@ -3136,7 +3755,7 @@ private slots:
         // emitted, exposed center. Shared integer boundaries render chosen when disabled
         // and in the starting impulse's category color when enabled (REQ-21, REQ-50).
         {
-            SpaceView isolated;
+            FixtureView isolated;
             isolated.show();
             QVERIFY(QTest::qWaitForWindowExposed(&isolated));
             const double dpr = isolated.devicePixelRatioF();
@@ -3364,7 +3983,7 @@ private slots:
         // impulse [1, 2] and renders in the paired color; with complementary display
         // disabled the same boundary is chosen-colored with unchanged geometry.
         {
-            SpaceView view;
+            FixtureView view;
             view.resize(500, 400);
             view.show();
             QVERIFY(QTest::qWaitForWindowExposed(&view));
@@ -3393,7 +4012,7 @@ private slots:
         // display is disabled and rendered with paired-color parity when enabled;
         // alternating-disabled output is identical regardless of the display flag.
         {
-            SpaceView view;
+            FixtureView view;
             view.resize(900, 400);
             view.show();
             QVERIFY(QTest::qWaitForWindowExposed(&view));
@@ -3429,7 +4048,7 @@ private slots:
         // Shared boundary precedence at N = 2: e = 1.5 is paired (inside impulse [1, 2])
         // while e = 2 starts visible impulse [2, 3] and renders chosen.
         {
-            SpaceView view;
+            FixtureView view;
             view.resize(700, 400);
             view.show();
             QVERIFY(QTest::qWaitForWindowExposed(&view));
@@ -3462,7 +4081,7 @@ private slots:
         // Held endpoint: enabling complementary display changes the rendered surface
         // at every resolution level while the frozen jelenpont stays chosen-colored.
         {
-            SpaceView view;
+            FixtureView view;
             view.resize(700, 400);
             view.show();
             QVERIFY(QTest::qWaitForWindowExposed(&view));
@@ -3498,7 +4117,7 @@ private slots:
             {5, 108, 6.0, 7},   // complementary interior e = 1.4
             {10, 102, 12.0, 13}, // complementary interior e = 1.3
         };
-        SpaceView shellView;
+        FixtureView shellView;
         shellView.show();
         QVERIFY(QTest::qWaitForWindowExposed(&shellView));
         const double dpr = shellView.devicePixelRatioF();
@@ -3753,7 +4372,7 @@ private slots:
         // Visible gap: a complementary interior sphere is omitted with complementary
         // display disabled, while continuous emission renders it in the same place.
         {
-            SpaceView gapView;
+            FixtureView gapView;
             gapView.resize(700, 400);
             gapView.show();
             QVERIFY(QTest::qWaitForWindowExposed(&gapView));
@@ -3779,7 +4398,7 @@ private slots:
         // Visible waves keep expanding at the normal rate from a visible phase boundary
         // into the complementary phase (real rendered surface check).
         {
-            SpaceView expansionView;
+            FixtureView expansionView;
             expansionView.resize(360, 300);
             expansionView.show();
             QVERIFY(QTest::qWaitForWindowExposed(&expansionView));
@@ -3806,7 +4425,7 @@ private slots:
         // Jelenpont stays visible, moving at AV x t, clickable and hit-testable in both
         // phases; invalid AV is ignored as before.
         {
-            SpaceView motion;
+            FixtureView motion;
             motion.resize(700, 400);
             motion.show();
             QVERIFY(QTest::qWaitForWindowExposed(&motion));
@@ -3887,7 +4506,7 @@ private slots:
 
         // Alternating disabled: all 10N shells render chosen with no gaps or
         // complementary color, regardless of the complementary-display setting.
-        SpaceView continuousView;
+        FixtureView continuousView;
         continuousView.resize(500, 400);
         continuousView.show();
         QVERIFY(QTest::qWaitForWindowExposed(&continuousView));
@@ -3949,7 +4568,7 @@ private slots:
         // Stopped t = 0 source preview stays the chosen-color continuous circle set
         // and rendered scene under alternating existence with complementary display on/off.
         {
-            SpaceView previewView;
+            FixtureView previewView;
             previewView.resize(500, 400);
             previewView.show();
             QVERIFY(QTest::qWaitForWindowExposed(&previewView));
@@ -3997,7 +4616,7 @@ private slots:
         }
 
         // Schedule and phase depend only on simulation time, not AV or resolution.
-        SpaceView scheduleView;
+        FixtureView scheduleView;
         scheduleView.resize(400, 300);
         scheduleView.setChosenColorIndex(chosenIndex);
         scheduleView.setAlternatingEnabled(true);
@@ -4047,7 +4666,7 @@ private slots:
             {true, false},
         };
 
-        SpaceView view;
+        FixtureView view;
         view.resize(500, 400);
         view.show();
         QVERIFY(QTest::qWaitForWindowExposed(&view));
@@ -4164,7 +4783,7 @@ private slots:
 
     void complementaryDisplayRecolor()
     {
-        SpaceView view;
+        FixtureView view;
         view.resize(500, 400);
         view.show();
         QVERIFY(QTest::qWaitForWindowExposed(&view));
@@ -4239,7 +4858,7 @@ private slots:
             const QImage afterImage = view.grab().toImage();
             QVERIFY(afterImage != beforeImage);
 
-            SpaceView reference;
+            FixtureView reference;
             reference.resize(view.size());
             reference.setPhase(RunPhase::Stopped);
             reference.setSimulationFrame(0);
@@ -4283,7 +4902,7 @@ private slots:
 
     void paletteShellAndChrome()
     {
-        SpaceView view;
+        FixtureView view;
         view.resize(320, 240);
         view.setPhase(RunPhase::Running);
         view.setSimulationFrame(40);
@@ -4305,10 +4924,11 @@ private slots:
             }
         }
 
-        SpaceView controlsView;
+        FixtureView controlsView;
         controlsView.resize(640, 480);
-        EmissionClock clock(controlsView, FrameHandling::Drop);
-        QObject::connect(&clock, &EmissionClock::phaseChanged, &controlsView, &SpaceView::setPhase);
+        auto clockOwner = EmissionClock::open(controlsView, clockConfig(FrameHandling::Drop));
+        QVERIFY(clockOwner);
+        EmissionClock &clock = *clockOwner;
         RunControls controls(controlsView, clock);
         controlsView.show();
         QVERIFY(QTest::qWaitForWindowExposed(&controlsView));
@@ -4323,7 +4943,7 @@ private slots:
             QVERIFY(!controlsView.frame()->shadowsEnabled);
         }
 
-        SpaceView popupView;
+        FixtureView popupView;
         popupView.resize(500, 400);
         popupView.show();
         QVERIFY(QTest::qWaitForWindowExposed(&popupView));
@@ -4353,7 +4973,7 @@ private slots:
 
     void paletteFallbackAndRetention()
     {
-        SpaceView view;
+        FixtureView view;
         view.resize(640, 480);
         view.show();
         QVERIFY(QTest::qWaitForWindowExposed(&view));
@@ -4398,8 +5018,10 @@ private slots:
         QVERIFY(colorSwatch(popup, 7)->isChecked());
         QCOMPARE(popup->pos(), opened);
 
-        EmissionClock clock(view, FrameHandling::Drop);
-        QObject::connect(&clock, &EmissionClock::phaseChanged, &view, &SpaceView::setPhase);
+        auto clockOwner = EmissionClock::open(view, clockConfig(FrameHandling::Drop));
+        QVERIFY(clockOwner);
+        EmissionClock &clock = *clockOwner;
+        view.setAv(1.5);
         clock.toggle();
         QVERIFY(clock.isRunning());
         QCOMPARE(view.chosenColorIndex(), 7);
@@ -4427,7 +5049,7 @@ private slots:
         view.setChosenColorIndex(9999);
         QCOMPARE(view.chosenColorIndex(), 0);
 
-        SpaceView fresh;
+        FixtureView fresh;
         QCOMPARE(fresh.chosenColorIndex(), 0);
         QCOMPARE(fresh.chosenColor(), QColor(0x40, 0xE0, 0xD0));
         QCOMPARE(fresh.complementaryColor(), QColor(0xFF, 0x52, 0x63));
@@ -4436,7 +5058,7 @@ private slots:
 
     void immediateRecolorAcrossStates()
     {
-        SpaceView view;
+        FixtureView view;
         view.resize(640, 480);
         view.show();
         QVERIFY(QTest::qWaitForWindowExposed(&view));
@@ -4581,7 +5203,7 @@ private slots:
             QTest::keyClick(popup, Qt::Key_Escape);
             QVERIFY(!popup->isVisible());
             const QImage afterSceneImage = view.grab().toImage();
-            SpaceView reference;
+            FixtureView reference;
             reference.resize(view.size());
             reference.setPhase(RunPhase::Stopped);
             reference.setSimulationFrame(0);
@@ -4650,7 +5272,7 @@ private slots:
 
         // Geometry, view and preview invariants across resolution changes.
         {
-            SpaceView geometryView;
+            FixtureView geometryView;
             geometryView.resize(500, 400);
             constexpr int chosenIndex = 4; // Rose chosen, Mint paired complementary
             const QColor chosen = Colors::chosenColor(chosenIndex);
@@ -4735,7 +5357,7 @@ private slots:
         // Full pure-seam matrix: every palette entry (both reciprocal directions),
         // both flag modes, every state and resolution transition.
         {
-            SpaceView stateView;
+            FixtureView stateView;
             stateView.resize(240, 160);
             stateView.setAv(av);
             for (int chosenIndex = 0; chosenIndex < Colors::paletteSize; ++chosenIndex) {
@@ -4812,7 +5434,7 @@ private slots:
         const int renderedLevels[]{2, 5, 10, 1};
         const double renderedAv = 3.0;
         {
-            SpaceView view;
+            FixtureView view;
             view.show();
             QVERIFY(QTest::qWaitForWindowExposed(&view));
             const double dpr = view.devicePixelRatioF();
@@ -4887,7 +5509,7 @@ private slots:
             };
             const int reciprocalPair[]{4, 9}; // Rose <-> Mint in both directions
 
-            SpaceView view;
+            FixtureView view;
             view.show();
             QVERIFY(QTest::qWaitForWindowExposed(&view));
             const double dpr = view.devicePixelRatioF();
@@ -4987,7 +5609,7 @@ private slots:
 
     void resolutionPopupLayoutAndAccessibility()
     {
-        SpaceView view;
+        FixtureView view;
         view.resize(600, 480);
         view.show();
         QVERIFY(QTest::qWaitForWindowExposed(&view));
@@ -5119,7 +5741,7 @@ private slots:
 
     void resolutionPopupRightClickPlacement()
     {
-        SpaceView view;
+        FixtureView view;
         view.resize(700, 520);
         view.show();
         QVERIFY(QTest::qWaitForWindowExposed(&view));
@@ -5220,7 +5842,7 @@ private slots:
 
         for (const StateCase &state : states) {
             for (bool complementaryDisplay : {false, true}) {
-                SpaceView view;
+                FixtureView view;
                 view.resize(500, 400);
                 view.show();
                 QVERIFY(QTest::qWaitForWindowExposed(&view));
@@ -5321,7 +5943,7 @@ private slots:
 
                     QTest::keyClick(popup, Qt::Key_Escape);
                     QVERIFY(!popup->isVisible());
-                    SpaceView reference;
+                    FixtureView reference;
                     reference.resize(view.size());
                     reference.setChosenColorIndex(chosenIndex);
                     reference.setAv(av);
@@ -5344,7 +5966,7 @@ private slots:
 
     void resolutionPopupKeyboardAndDismissal()
     {
-        SpaceView view;
+        FixtureView view;
         view.resize(600, 480);
         view.show();
         QVERIFY(QTest::qWaitForWindowExposed(&view));
@@ -5486,10 +6108,13 @@ private slots:
         }
         QCOMPARE(readResolution(configPath), 5);
 
-        SpaceView view;
+        FixtureView view;
         view.resize(640, 480);
-        EmissionClock clock(view, FrameHandling::Drop);
-        QObject::connect(&clock, &EmissionClock::phaseChanged, &view, &SpaceView::setPhase);
+        const QByteArray configBytes = readConfigBytes(configPath, nullptr);
+        auto clockOwner = EmissionClock::open(
+            view, std::string_view(configBytes.constData(), static_cast<std::size_t>(configBytes.size())));
+        QVERIFY(clockOwner);
+        EmissionClock &clock = *clockOwner;
         RunControls controls(view, clock);
         view.show();
         QVERIFY(QTest::qWaitForWindowExposed(&view));
@@ -5515,7 +6140,7 @@ private slots:
             QCOMPARE(config.readAll(), configured);
         }
         QCOMPARE(readResolution(configPath), 5);
-        SpaceView fresh;
+        FixtureView fresh;
         fresh.setResolution(readResolution(configPath));
         QCOMPARE(fresh.resolution(), 5);
         auto *freshPopup = fresh.findChild<QWidget *>("resolution-popup");
@@ -5562,47 +6187,59 @@ private slots:
         QVERIFY(!view.previewCircles().isEmpty());
 
         // The automatic held endpoint leaves an open popup open and active.
-        view.setPhase(RunPhase::Running);
-        view.setSimulationFrame(590);
-        openAt();
-        QVERIFY(popup->isVisible());
-        view.setSimulationFrame(600);
-        view.setPhase(RunPhase::Held);
-        QVERIFY(popup->isVisible());
-        const QPoint heldPosition = popup->pos();
-        QTest::mouseClick(resolutionSegment(popup, 5), Qt::LeftButton);
-        QCOMPARE(view.resolution(), 5);
-        QCOMPARE(view.phase(), RunPhase::Held);
-        QCOMPARE(view.simulationFrame(), qint64(600));
-        QVERIFY(view.previewCircles().isEmpty());
-        QVERIFY(popup->isVisible());
-        QCOMPARE(popup->pos(), heldPosition);
+        {
+            FixtureView heldView;
+            heldView.resize(640, 480);
+            heldView.show();
+            QVERIFY(QTest::qWaitForWindowExposed(&heldView));
+            heldView.setResolution(5);
+            heldView.setPhase(RunPhase::Running);
+            heldView.setSimulationFrame(590);
+            auto *heldPopup = heldView.findChild<QWidget *>("resolution-popup");
+            auto *heldCurrent = heldView.findChild<QLabel *>("resolution-current");
+            QVERIFY(heldPopup && heldCurrent);
+            QTest::mouseClick(&heldView, Qt::RightButton, {}, {560, 100});
+            QVERIFY(heldPopup->isVisible());
+            heldView.setSimulationFrame(600);
+            heldView.setPhase(RunPhase::Held);
+            QVERIFY(heldPopup->isVisible());
+            const QPoint heldPosition = heldPopup->pos();
+            QTest::mouseClick(resolutionSegment(heldPopup, 5), Qt::LeftButton);
+            QCOMPARE(heldView.resolution(), 5);
+            QCOMPARE(heldView.phase(), RunPhase::Held);
+            QCOMPARE(heldView.simulationFrame(), qint64(600));
+            QVERIFY(heldView.previewCircles().isEmpty());
+            QVERIFY(heldPopup->isVisible());
+            QCOMPARE(heldPopup->pos(), heldPosition);
 
-        // A new run and Stop close the popup and retain the session level.
-        view.setPhase(RunPhase::Running);
-        QVERIFY(!popup->isVisible());
-        QCOMPARE(view.resolution(), 5);
-        view.setPhase(RunPhase::Held);
-        view.setSimulationFrame(600);
-        openAt();
-        QVERIFY(popup->isVisible());
-        QTest::mouseClick(resolutionSegment(popup, 2), Qt::LeftButton);
-        QCOMPARE(view.resolution(), 2);
-        view.setPhase(RunPhase::Stopped);
-        QVERIFY(!popup->isVisible());
-        QCOMPARE(view.resolution(), 2);
-        openAt();
-        QVERIFY(popup->isVisible());
-        QCOMPARE(current->text(), QStringLiteral("2"));
-        QVERIFY(resolutionSegment(popup, 2)->isChecked());
-        QTest::keyClick(popup, Qt::Key_Escape);
-        QVERIFY(!popup->isVisible());
-        QCOMPARE(view.resolution(), 2);
+            // A new run and Stop close the popup and retain the session level.
+            heldView.setPhase(RunPhase::Running);
+            QVERIFY(!heldPopup->isVisible());
+            QCOMPARE(heldView.resolution(), 5);
+            heldView.setPhase(RunPhase::Held);
+            heldView.setSimulationFrame(600);
+            QTest::mouseClick(&heldView, Qt::RightButton, {}, {560, 100});
+            QVERIFY(heldPopup->isVisible());
+            QTest::mouseClick(resolutionSegment(heldPopup, 2), Qt::LeftButton);
+            QCOMPARE(heldView.resolution(), 2);
+            heldView.setPhase(RunPhase::Stopped);
+            QVERIFY(!heldPopup->isVisible());
+            QCOMPARE(heldView.resolution(), 2);
+            QTest::mouseClick(&heldView, Qt::RightButton, {}, {560, 100});
+            QVERIFY(heldPopup->isVisible());
+            QCOMPARE(heldCurrent->text(), QStringLiteral("2"));
+            QVERIFY(resolutionSegment(heldPopup, 2)->isChecked());
+            QTest::keyClick(heldPopup, Qt::Key_Escape);
+            QVERIFY(!heldPopup->isVisible());
+            QCOMPARE(heldView.resolution(), 2);
+        }
 
         // A new run closes the resolution popup even without phaseChanged wiring.
-        SpaceView runView;
+        FixtureView runView;
         runView.resize(640, 480);
-        EmissionClock runClock(runView, FrameHandling::Drop);
+        auto runClockOwner = EmissionClock::open(runView, clockConfig(FrameHandling::Drop));
+        QVERIFY(runClockOwner);
+        EmissionClock &runClock = *runClockOwner;
         runView.show();
         QVERIFY(QTest::qWaitForWindowExposed(&runView));
         runView.setResolution(2);
@@ -5619,7 +6256,7 @@ private slots:
 
     void resolutionPopupCoexistence()
     {
-        SpaceView view;
+        FixtureView view;
         view.resize(700, 520);
         view.show();
         QVERIFY(QTest::qWaitForWindowExposed(&view));
@@ -5791,11 +6428,12 @@ private slots:
     void resolutionPopupControlsAndMinimumView()
     {
         for (bool fromLarger : {false, true}) {
-            SpaceView view;
+            FixtureView view;
             view.setMinimumSize(SpaceView::minimumPreviewViewSize());
             view.resize(fromLarger ? QSize(640, 600) : QSize(1, 1));
-            EmissionClock clock(view, FrameHandling::Drop);
-            QObject::connect(&clock, &EmissionClock::phaseChanged, &view, &SpaceView::setPhase);
+            auto clockOwner = EmissionClock::open(view, clockConfig(FrameHandling::Drop));
+            QVERIFY(clockOwner);
+            EmissionClock &clock = *clockOwner;
             RunControls controls(view, clock);
             view.show();
             QVERIFY(QTest::qWaitForWindowExposed(&view));
@@ -5866,7 +6504,7 @@ private slots:
 
     void resolutionPopupColorIndependence()
     {
-        SpaceView view;
+        FixtureView view;
         view.resize(700, 520);
         view.show();
         QVERIFY(QTest::qWaitForWindowExposed(&view));
@@ -5911,7 +6549,7 @@ private slots:
 
     void sourcePopup()
     {
-        SpaceView view;
+        FixtureView view;
         view.resize(500, 400);
         view.show();
         QVERIFY(QTest::qWaitForWindowExposed(&view));
@@ -5957,7 +6595,7 @@ private slots:
         QVERIFY(popup->y() + popup->height() <= view.height() - 8);
         QTest::mouseClick(&view, Qt::LeftButton, {}, {10, 170});
         QVERIFY(!popup->isVisible());
-        SpaceView restart;
+        FixtureView restart;
         QCOMPARE(restart.av(), 0.0);
     }
 
@@ -5992,7 +6630,7 @@ private slots:
 
     void previewAndGestures()
     {
-        SpaceView view;
+        FixtureView view;
         view.resize(500, 400);
         view.show();
         QVERIFY(QTest::qWaitForWindowExposed(&view));
@@ -6049,7 +6687,7 @@ private slots:
 
     void projectedMotion()
     {
-        SpaceView view;
+        FixtureView view;
         view.resize(500, 400);
         view.show();
         QVERIFY(QTest::qWaitForWindowExposed(&view));
@@ -6127,7 +6765,7 @@ private slots:
 
     void movingWaveForms()
     {
-        SpaceView view;
+        FixtureView view;
         view.resize(640, 480);
         view.show();
         QVERIFY(QTest::qWaitForWindowExposed(&view));
@@ -6180,10 +6818,11 @@ private slots:
     void stopResetsAndRetainsState()
     {
         for (auto mode : {FrameHandling::Drop, FrameHandling::Slowdown}) {
-            SpaceView view;
+            FixtureView view;
             view.resize(640, 480);
-            EmissionClock clock(view, mode);
-            QObject::connect(&clock, &EmissionClock::phaseChanged, &view, &SpaceView::setPhase);
+            auto clockOwner = EmissionClock::open(view, clockConfig(mode));
+            QVERIFY(clockOwner);
+            EmissionClock &clock = *clockOwner;
             RunControls controls(view, clock);
             view.show();
             QVERIFY(QTest::qWaitForWindowExposed(&view));
@@ -6263,9 +6902,11 @@ private slots:
 
     void popupAtMinimumViewSize()
     {
-        SpaceView view;
+        FixtureView view;
         view.setMinimumSize(SpaceView::minimumPreviewViewSize());
-        EmissionClock clock(view, FrameHandling::Drop);
+        auto clockOwner = EmissionClock::open(view, clockConfig(FrameHandling::Drop));
+        QVERIFY(clockOwner);
+        EmissionClock &clock = *clockOwner;
         RunControls controls(view, clock);
         view.resize(1, 1);
         view.show();
@@ -6291,10 +6932,12 @@ private slots:
     void clampPopupKeepsControlsAccessible()
     {
         for (bool fromLarger : {false, true}) {
-            SpaceView view;
+            FixtureView view;
             view.setMinimumSize(SpaceView::minimumPreviewViewSize());
             view.resize(fromLarger ? QSize(640, 600) : SpaceView::minimumPreviewViewSize());
-            EmissionClock clock(view, FrameHandling::Drop);
+            auto clockOwner = EmissionClock::open(view, clockConfig(FrameHandling::Drop));
+            QVERIFY(clockOwner);
+            EmissionClock &clock = *clockOwner;
             RunControls controls(view, clock);
             view.show();
             QVERIFY(QTest::qWaitForWindowExposed(&view));
@@ -6307,8 +6950,15 @@ private slots:
             QVERIFY(std::abs(axis.y()) > 1.0);
             const double worldX = -32.0 / axis.y();
             QVERIFY(worldX > 0.0);
-            view.setSimulationFrame(60);
-            view.setAv(worldX);
+            clock.toggle();
+            QVERIFY(clock.isRunning());
+            QTRY_VERIFY_WITH_TIMEOUT(view.simulationFrame() >= 1, 2000);
+            clock.toggle();
+            QCOMPARE(clock.phase(), RunPhase::Paused);
+            const qint64 pausedFrame = view.simulationFrame();
+            QVERIFY(pausedFrame >= 1);
+            view.setAv(worldX * double(framesPerSecond) / double(pausedFrame));
+            QVERIFY(near(view.frame()->pointPositionWorld.x(), float(worldX), 1e-4f));
             const QPointF source = projectLogical(view, QVector3D(float(worldX), 0, 0));
             QVERIFY(near(source.y(), origin.y() - 32.0, 1e-3));
             QVERIFY(view.rect().contains(source.toPoint()));
@@ -6338,10 +6988,12 @@ private slots:
 
     void resizeKeepsSourceAndControlsAccessible()
     {
-        SpaceView view;
+        FixtureView view;
         view.setMinimumSize(SpaceView::minimumPreviewViewSize());
         view.resize(960, 640);
-        EmissionClock clock(view, FrameHandling::Drop);
+        auto clockOwner = EmissionClock::open(view, clockConfig(FrameHandling::Drop));
+        QVERIFY(clockOwner);
+        EmissionClock &clock = *clockOwner;
         RunControls controls(view, clock);
         view.show();
         QVERIFY(QTest::qWaitForWindowExposed(&view));
@@ -6375,10 +7027,12 @@ private slots:
             QList<qint64> expected;
             QElapsedTimer elapsed;
             const auto wallFrame = [&] { return elapsed.nsecsElapsed() * 60 / 1'000'000'000; };
-            SpaceView view;
+            FixtureView view;
             view.resize(320, 240);
             const auto handling = readFrameHandling(config.fileName());
-            EmissionClock clock(view, handling);
+            auto clockOwner = EmissionClock::open(view, clockConfig(handling));
+            QVERIFY(clockOwner);
+            EmissionClock &clock = *clockOwner;
             if (mode == FrameHandling::Slowdown) {
                 // This edit only takes effect when the next clock starts.
                 QVERIFY(config.open(QIODevice::WriteOnly));
@@ -6429,9 +7083,11 @@ private slots:
     void controlsAtMinimumSize()
     {
         for (const QSize previousMinimum : {QSize(0, 0), QSize(180, 120)}) {
-            SpaceView view;
+            FixtureView view;
             view.setMinimumSize(previousMinimum);
-            EmissionClock clock(view, FrameHandling::Drop);
+            auto clockOwner = EmissionClock::open(view, clockConfig(FrameHandling::Drop));
+            QVERIFY(clockOwner);
+            EmissionClock &clock = *clockOwner;
             RunControls controls(view, clock);
             const QSize minimum = previousMinimum.expandedTo(QSize(controls.width(), controls.height() + 12));
             QCOMPARE(view.minimumSize(), minimum);
@@ -6456,10 +7112,11 @@ private slots:
     void runControls()
     {
         for (auto mode : {FrameHandling::Drop, FrameHandling::Slowdown}) {
-            SpaceView view;
+            FixtureView view;
             view.resize(320, 240);
-            EmissionClock clock(view, mode);
-            QObject::connect(&clock, &EmissionClock::phaseChanged, &view, &SpaceView::setPhase);
+            auto clockOwner = EmissionClock::open(view, clockConfig(mode));
+            QVERIFY(clockOwner);
+            EmissionClock &clock = *clockOwner;
             RunControls controls(view, clock);
             const auto capture = [&](const char *state) {
                 const auto directory = qEnvironmentVariable("CHAOS_CAPTURE_DIR");
@@ -6749,7 +7406,7 @@ private slots:
 
     void heldEndpointSceneAndPopup()
     {
-        SpaceView view;
+        FixtureView view;
         view.resize(640, 480);
         view.show();
         QVERIFY(QTest::qWaitForWindowExposed(&view));
@@ -6838,10 +7495,11 @@ private slots:
     void newRunFromHeld()
     {
         for (auto mode : {FrameHandling::Drop, FrameHandling::Slowdown}) {
-            SpaceView view;
+            FixtureView view;
             view.resize(640, 480);
-            EmissionClock clock(view, mode);
-            QObject::connect(&clock, &EmissionClock::phaseChanged, &view, &SpaceView::setPhase);
+            auto clockOwner = EmissionClock::open(view, clockConfig(mode));
+            QVERIFY(clockOwner);
+            EmissionClock &clock = *clockOwner;
             RunControls controls(view, clock);
             view.show();
             QVERIFY(QTest::qWaitForWindowExposed(&view));
@@ -6936,10 +7594,11 @@ private slots:
     void pauseAndResumeControls()
     {
         for (auto mode : {FrameHandling::Drop, FrameHandling::Slowdown}) {
-            SpaceView view;
+            FixtureView view;
             view.resize(640, 480);
-            EmissionClock clock(view, mode);
-            QObject::connect(&clock, &EmissionClock::phaseChanged, &view, &SpaceView::setPhase);
+            auto clockOwner = EmissionClock::open(view, clockConfig(mode));
+            QVERIFY(clockOwner);
+            EmissionClock &clock = *clockOwner;
             RunControls controls(view, clock);
             view.show();
             QVERIFY(QTest::qWaitForWindowExposed(&view));
@@ -7068,10 +7727,11 @@ private slots:
     void pauseNearEndpointResumeHeld()
     {
         for (auto mode : {FrameHandling::Drop, FrameHandling::Slowdown}) {
-            SpaceView view;
+            FixtureView view;
             view.resize(640, 480);
-            EmissionClock clock(view, mode);
-            QObject::connect(&clock, &EmissionClock::phaseChanged, &view, &SpaceView::setPhase);
+            auto clockOwner = EmissionClock::open(view, clockConfig(mode));
+            QVERIFY(clockOwner);
+            EmissionClock &clock = *clockOwner;
             RunControls controls(view, clock);
             view.show();
             QVERIFY(QTest::qWaitForWindowExposed(&view));
@@ -7131,10 +7791,11 @@ private slots:
     void recalculateAvWhileRunningAndPaused()
     {
         for (auto mode : {FrameHandling::Drop, FrameHandling::Slowdown}) {
-            SpaceView view;
+            FixtureView view;
             view.resize(960, 640);
-            EmissionClock clock(view, mode);
-            QObject::connect(&clock, &EmissionClock::phaseChanged, &view, &SpaceView::setPhase);
+            auto clockOwner = EmissionClock::open(view, clockConfig(mode));
+            QVERIFY(clockOwner);
+            EmissionClock &clock = *clockOwner;
             RunControls controls(view, clock);
             view.show();
             QVERIFY(QTest::qWaitForWindowExposed(&view));
@@ -7262,10 +7923,11 @@ private slots:
     void previewHiddenWhileRunningAndPausedAtZero()
     {
         for (auto mode : {FrameHandling::Drop, FrameHandling::Slowdown}) {
-            SpaceView view;
+            FixtureView view;
             view.resize(500, 400);
-            EmissionClock clock(view, mode);
-            QObject::connect(&clock, &EmissionClock::phaseChanged, &view, &SpaceView::setPhase);
+            auto clockOwner = EmissionClock::open(view, clockConfig(mode));
+            QVERIFY(clockOwner);
+            EmissionClock &clock = *clockOwner;
             RunControls controls(view, clock);
             view.show();
             QVERIFY(QTest::qWaitForWindowExposed(&view));
@@ -7353,10 +8015,12 @@ private slots:
         const QColor chosen = Colors::chosenColor(chosenIndex);
         const QColor complementary = Colors::complementaryColor(chosenIndex);
         for (int level : levels) {
-            SpaceView view;
+            FixtureView view;
             view.resize(640, 480);
-            EmissionClock clock(view, FrameHandling::Drop);
-            QObject::connect(&clock, &EmissionClock::phaseChanged, &view, &SpaceView::setPhase);
+            auto clockOwner =
+                openClock(view, FrameHandling::Drop, level, true, false);
+            QVERIFY(clockOwner);
+            EmissionClock &clock = *clockOwner;
             RunControls controls(view, clock);
             view.show();
             QVERIFY(QTest::qWaitForWindowExposed(&view));
@@ -7370,9 +8034,6 @@ private slots:
             const QColor background = view.frame()->background;
 
             view.setChosenColorIndex(chosenIndex);
-            view.setResolution(level);
-            view.setAlternatingEnabled(true);
-            view.setComplementaryDisplayEnabled(false);
             QCOMPARE(clock.phase(), RunPhase::Stopped);
             QCOMPARE(view.phase(), RunPhase::Stopped);
             QCOMPARE(view.resolution(), level);
@@ -7401,20 +8062,58 @@ private slots:
             QVERIFY(maxGreenNear(stoppedImage, previewTopPoint(view, 0.5), dpr) >
                     background.green() + 10);
             const int stoppedOtherLevel = level == 2 ? 5 : 2;
-            view.setResolution(stoppedOtherLevel);
-            QCOMPARE(view.resolution(), stoppedOtherLevel);
-            QCOMPARE(view.simulationFrame(), qint64(0));
-            QCOMPARE(view.phase(), RunPhase::Stopped);
-            const auto previewOtherLevel = view.previewCircles();
-            QCOMPARE(previewOtherLevel.size(), previewHalf.size());
-            for (int i = 0; i < previewOtherLevel.size(); ++i) {
-                QVERIFY(near(previewOtherLevel[i].center.x(), previewHalf[i].center.x()));
-                QVERIFY(near(previewOtherLevel[i].center.y(), previewHalf[i].center.y()));
-                QVERIFY(near(previewOtherLevel[i].radius, previewHalf[i].radius));
+            if (level == 1) {
+                // Baseline level 1 is startup-only for a live session; cover the
+                // stopped resolution switch with an un-clocked fresh-session fixture.
+                FixtureView baseline;
+                baseline.resize(640, 480);
+                baseline.show();
+                QVERIFY(QTest::qWaitForWindowExposed(&baseline));
+                baseline.setChosenColorIndex(chosenIndex);
+                baseline.setAlternatingEnabled(true);
+                baseline.setAv(0.5);
+                QCOMPARE(baseline.resolution(), 1);
+                QCOMPARE(baseline.simulationFrame(), qint64(0));
+                QCOMPARE(baseline.phase(), RunPhase::Stopped);
+                const auto baselinePreview = baseline.previewCircles();
+                QCOMPARE(baselinePreview.size(), previewHalf.size());
+                for (int i = 0; i < baselinePreview.size(); ++i) {
+                    QVERIFY(near(baselinePreview[i].center.x(), previewHalf[i].center.x()));
+                    QVERIFY(near(baselinePreview[i].center.y(), previewHalf[i].center.y()));
+                    QVERIFY(near(baselinePreview[i].radius, previewHalf[i].radius));
+                }
+                const QImage baselineStopped = baseline.grab().toImage();
+                QVERIFY(!baselineStopped.isNull());
+                baseline.setResolution(stoppedOtherLevel);
+                QCOMPARE(baseline.resolution(), stoppedOtherLevel);
+                QCOMPARE(baseline.simulationFrame(), qint64(0));
+                QCOMPARE(baseline.phase(), RunPhase::Stopped);
+                const auto previewOtherLevel = baseline.previewCircles();
+                QCOMPARE(previewOtherLevel.size(), previewHalf.size());
+                for (int i = 0; i < previewOtherLevel.size(); ++i) {
+                    QVERIFY(near(previewOtherLevel[i].center.x(), previewHalf[i].center.x()));
+                    QVERIFY(near(previewOtherLevel[i].center.y(), previewHalf[i].center.y()));
+                    QVERIFY(near(previewOtherLevel[i].radius, previewHalf[i].radius));
+                }
+                QCOMPARE(baseline.grab().toImage(), baselineStopped);
+                baseline.setResolution(1);
+                QCOMPARE(baseline.resolution(), 1);
+            } else {
+                view.setResolution(stoppedOtherLevel);
+                QCOMPARE(view.resolution(), stoppedOtherLevel);
+                QCOMPARE(view.simulationFrame(), qint64(0));
+                QCOMPARE(view.phase(), RunPhase::Stopped);
+                const auto previewOtherLevel = view.previewCircles();
+                QCOMPARE(previewOtherLevel.size(), previewHalf.size());
+                for (int i = 0; i < previewOtherLevel.size(); ++i) {
+                    QVERIFY(near(previewOtherLevel[i].center.x(), previewHalf[i].center.x()));
+                    QVERIFY(near(previewOtherLevel[i].center.y(), previewHalf[i].center.y()));
+                    QVERIFY(near(previewOtherLevel[i].radius, previewHalf[i].radius));
+                }
+                QCOMPARE(view.grab().toImage(), stoppedImage);
+                view.setResolution(level);
+                QCOMPARE(view.resolution(), level);
             }
-            QCOMPARE(view.grab().toImage(), stoppedImage);
-            view.setResolution(level);
-            QCOMPARE(view.resolution(), level);
 
             QTest::mouseClick(toggle, Qt::LeftButton);
             QCOMPARE(clock.phase(), RunPhase::Running);
@@ -7721,7 +8420,7 @@ private slots:
         for (int levelIndex = 0; levelIndex < 4; ++levelIndex) {
             const int level = levels[levelIndex];
             for (const ModeCase &mode : modes) {
-                SpaceView view;
+                FixtureView view;
                 view.resize(320, 240);
                 view.show();
                 QVERIFY(QTest::qWaitForWindowExposed(&view));
@@ -7843,7 +8542,7 @@ private slots:
         const qint64 frames[]={0, 30, 59, 60, 61, 89, 90, 91, 179, 180, 599, 600};
         const double probeAv = 0.75;
 
-        SpaceView probe;
+        FixtureView probe;
         probe.resize(400, 300);
         for (int level : levels) {
             probe.setChosenColorIndex(chosenIndex);
@@ -7910,7 +8609,7 @@ private slots:
         const double avStart = 0.5;
         const double avChanged = 2.0;
         for (int level : levels) {
-            SpaceView view;
+            FixtureView view;
             view.resize(600, 400);
             view.show();
             QVERIFY(QTest::qWaitForWindowExposed(&view));
@@ -8031,14 +8730,11 @@ private slots:
         std::chrono::nanoseconds baselineDeadline{0};
         for (auto mode : {FrameHandling::Drop, FrameHandling::Slowdown}) {
             for (int level : levels) {
-                SpaceView view;
+                FixtureView view;
                 view.resize(480, 360);
-                EmissionClock clock(view, mode);
-                QObject::connect(&clock, &EmissionClock::phaseChanged, &view,
-                                 &SpaceView::setPhase);
-                view.setResolution(level);
-                view.setAlternatingEnabled(true);
-                view.setComplementaryDisplayEnabled(true);
+                auto clockOwner = openClock(view, mode, level, true, true);
+                QVERIFY(clockOwner);
+                EmissionClock &clock = *clockOwner;
                 view.setChosenColorIndex(chosenIndex);
                 view.setAv(0.5);
                 view.show();
@@ -8171,29 +8867,60 @@ private slots:
 
         // Drop skips elapsed timing slots while Slowdown displays frame-by-frame, but
         // both converge on the same simulation frame and hold the exact endpoint.
-        FrameSchedule drop(FrameHandling::Drop);
-        drop.advance(std::chrono::seconds(1));
-        QCOMPARE(drop.frame(), qint64(60));
-        FrameSchedule slowStep(FrameHandling::Slowdown);
-        slowStep.advance(std::chrono::seconds(1));
-        QCOMPARE(slowStep.frame(), qint64(1));
-        FrameSchedule slow(FrameHandling::Slowdown);
-        for (qint64 frame = 1; frame <= 60; ++frame) {
-            slow.advance(frameDeadline(frame));
-            QCOMPARE(slow.frame(), frame);
+        const auto openSession = [](FrameHandling handling) {
+            auto opened = Session::open(clockConfig(handling), false);
+            return std::move(*opened.session);
+        };
+        {
+            Session drop = openSession(FrameHandling::Drop);
+            const auto started = drop.dispatch(SessionInput::toggle(), 0ns);
+            QVERIFY(started.effects.wakeToken.has_value());
+            drop.wake(*started.effects.wakeToken, std::chrono::seconds(1));
+            QCOMPARE(drop.view().snapshot.frame, qint64(60));
+
+            Session slowStep = openSession(FrameHandling::Slowdown);
+            const auto slowStarted = slowStep.dispatch(SessionInput::toggle(), 0ns);
+            QVERIFY(slowStarted.effects.paintToken.has_value());
+            const auto slowArmed = slowStep.painted(*slowStarted.effects.paintToken, 0ns);
+            QVERIFY(slowArmed.wakeToken.has_value());
+            slowStep.wake(*slowArmed.wakeToken, std::chrono::seconds(1));
+            QCOMPARE(slowStep.view().snapshot.frame, qint64(1));
+
+            Session slow = openSession(FrameHandling::Slowdown);
+            const auto slowStart = slow.dispatch(SessionInput::toggle(), 0ns);
+            SessionEffects slowEffects = slow.painted(*slowStart.effects.paintToken, 0ns);
+            for (qint64 frame = 1; frame <= 60; ++frame) {
+                const auto due = slow.wake(*slowEffects.wakeToken, frameDeadline(frame));
+                QCOMPARE(slow.view().snapshot.frame, frame);
+                slowEffects = slow.painted(*due.paintToken, frameDeadline(frame));
+            }
+            QCOMPARE(slow.view().snapshot.frame, drop.view().snapshot.frame);
         }
-        QCOMPARE(slow.frame(), drop.frame());
-        FrameSchedule dropHeld(FrameHandling::Drop);
-        dropHeld.advance(std::chrono::seconds(12));
-        QCOMPARE(dropHeld.frame(), finalFrame);
-        FrameSchedule slowHeld(FrameHandling::Slowdown);
-        for (qint64 frame = 1; frame <= finalFrame; ++frame) {
-            slowHeld.advance(frameDeadline(frame));
-            QCOMPARE(slowHeld.frame(), frame);
+        {
+            Session dropHeld = openSession(FrameHandling::Drop);
+            const auto started = dropHeld.dispatch(SessionInput::toggle(), 0ns);
+            dropHeld.wake(*started.effects.wakeToken, std::chrono::seconds(12));
+            QCOMPARE(dropHeld.view().snapshot.frame, finalFrame);
+            QCOMPARE(dropHeld.view().snapshot.phase, RunPhase::Held);
+
+            Session slowHeld = openSession(FrameHandling::Slowdown);
+            const auto slowStarted = slowHeld.dispatch(SessionInput::toggle(), 0ns);
+            SessionEffects effects = slowHeld.painted(*slowStarted.effects.paintToken, 0ns);
+            auto lastWakeToken = effects.wakeToken;
+            for (qint64 frame = 1; frame <= finalFrame; ++frame) {
+                lastWakeToken = effects.wakeToken;
+                const auto due = slowHeld.wake(*effects.wakeToken, frameDeadline(frame));
+                QCOMPARE(slowHeld.view().snapshot.frame, frame);
+                if (frame == finalFrame) {
+                    QCOMPARE(slowHeld.view().snapshot.phase, RunPhase::Held);
+                    const auto stale = slowHeld.wake(*lastWakeToken, std::chrono::seconds(20));
+                    QVERIFY(!stale.requestRepaint);
+                } else {
+                    effects = slowHeld.painted(*due.paintToken, frameDeadline(frame));
+                }
+            }
+            QCOMPARE(slowHeld.view().snapshot.frame, finalFrame);
         }
-        QCOMPARE(slowHeld.frame(), finalFrame);
-        slowHeld.advance(std::chrono::seconds(20));
-        QCOMPARE(slowHeld.frame(), finalFrame);
 
         // The schedule and cadence at a simulation frame are identical whichever timing
         // mode delivered that frame; animation depends only on simulation time.
@@ -8224,14 +8951,12 @@ private slots:
         // One bounded real-clock scenario per timing mode with alternating existence
         // enabled; both cross the t = 1 phase boundary and advance in simulation time.
         for (auto mode : {FrameHandling::Drop, FrameHandling::Slowdown}) {
-            SpaceView view;
+            FixtureView view;
             view.resize(360, 280);
-            EmissionClock clock(view, mode);
-            QObject::connect(&clock, &EmissionClock::phaseChanged, &view, &SpaceView::setPhase);
+            auto clockOwner = openClock(view, mode, 2, true, false);
+            QVERIFY(clockOwner);
+            EmissionClock &clock = *clockOwner;
             view.setChosenColorIndex(chosenIndex);
-            view.setResolution(2);
-            view.setAlternatingEnabled(true);
-            view.setComplementaryDisplayEnabled(false);
             view.setAv(0.5);
             view.show();
             QVERIFY(QTest::qWaitForWindowExposed(&view));
@@ -8357,10 +9082,11 @@ private slots:
         const double initialAv = 0.5;
         const double changedAv = 0.25;
         for (auto mode : {FrameHandling::Drop, FrameHandling::Slowdown}) {
-            SpaceView view;
+            FixtureView view;
             view.resize(640, 480);
-            EmissionClock clock(view, mode);
-            QObject::connect(&clock, &EmissionClock::phaseChanged, &view, &SpaceView::setPhase);
+            auto clockOwner = openClock(view, mode, resolution, true, false);
+            QVERIFY(clockOwner);
+            EmissionClock &clock = *clockOwner;
             RunControls controls(view, clock);
             view.show();
             QVERIFY(QTest::qWaitForWindowExposed(&view));
@@ -8372,9 +9098,6 @@ private slots:
             QVERIFY(toggle && stop && sourcePopup && resolutionPopup && field);
             const double dpr = view.devicePixelRatioF();
             const QColor background = view.frame()->background;
-            view.setResolution(resolution);
-            view.setAlternatingEnabled(true);
-            view.setComplementaryDisplayEnabled(false);
             view.setChosenColorIndex(chosenIndex);
             view.setAv(initialAv);
             auto *timer = clock.findChild<QChronoTimer *>();
@@ -8764,12 +9487,12 @@ private slots:
         const double avStart = 0.5;
         const double avChanged = 2.5;
 
-        SpaceView view;
+        FixtureView view;
         view.resize(400, 300);
         view.show();
         QVERIFY(QTest::qWaitForWindowExposed(&view));
         const double dpr = view.devicePixelRatioF();
-        SpaceView reference;
+        FixtureView reference;
         reference.resize(view.size());
         const auto referenceImage = [&](qint64 frame, double av, int resolution,
                                         bool alternating, bool complementaryDisplay,
@@ -8972,12 +9695,12 @@ private slots:
 
         // Resolution selection through the actual CAP-9 popup segment preserves the
         // alternating state and recomputes the displayed subset in every state.
-        SpaceView popupView;
+        FixtureView popupView;
         popupView.resize(500, 400);
         popupView.show();
         QVERIFY(QTest::qWaitForWindowExposed(&popupView));
         const double popupDpr = popupView.devicePixelRatioF();
-        SpaceView popupReference;
+        FixtureView popupReference;
         popupReference.resize(popupView.size());
         const auto popupReferenceImage = [&](qint64 frame, double av, int resolution,
                                              bool complementaryDisplay, RunPhase phase) {
@@ -9087,7 +9810,7 @@ private slots:
 
         // Source preview at stopped t = 0 stays the continuous chosen-color circle set,
         // independent of impulses, resolution and complementary display.
-        SpaceView previewView;
+        FixtureView previewView;
         previewView.resize(500, 400);
         previewView.show();
         QVERIFY(QTest::qWaitForWindowExposed(&previewView));
@@ -9189,10 +9912,12 @@ private slots:
         previewView.hide();
 
         // One bounded real-clock lifecycle through the public controls/clock seams.
-        SpaceView view;
+        FixtureView view;
         view.resize(700, 480);
-        EmissionClock clock(view, FrameHandling::Drop);
-        QObject::connect(&clock, &EmissionClock::phaseChanged, &view, &SpaceView::setPhase);
+        constexpr int initialResolution = 2;
+        auto clockOwner = openClock(view, FrameHandling::Drop, initialResolution, true, false);
+        QVERIFY(clockOwner);
+        EmissionClock &clock = *clockOwner;
         RunControls controls(view, clock);
         view.show();
         QVERIFY(QTest::qWaitForWindowExposed(&view));
@@ -9205,13 +9930,9 @@ private slots:
         QVERIFY(toggle && stop && sourcePopup && resolutionPopup && field && timer);
         const double dpr = view.devicePixelRatioF();
         const QColor background = view.frame()->background;
-        constexpr int initialResolution = 2;
         const double startAv = 0.25;
         const double pausedAv = 0.4;
         const double heldAv = 0.3;
-        view.setResolution(initialResolution);
-        view.setAlternatingEnabled(true);
-        view.setComplementaryDisplayEnabled(false);
         view.setChosenColorIndex(chosenIndex);
         view.setAv(startAv);
         const auto checkPreviewColorAt = [&](double av) {
@@ -9675,7 +10396,7 @@ private slots:
         QVERIFY(simulationGeometry(0, heldAv, heldResolution).waves.empty());
         checkPreviewColorAt(heldAv);
 
-        SpaceView stoppedReference;
+        FixtureView stoppedReference;
         stoppedReference.resize(view.size());
         stoppedReference.show();
         QVERIFY(QTest::qWaitForWindowExposed(&stoppedReference));
@@ -9699,7 +10420,7 @@ private slots:
 
     void translucentSurfaces()
     {
-        SpaceView view;
+        FixtureView view;
         view.resize(320, 240);
         const auto background = view.frame()->background;
         view.setPhase(RunPhase::Running);
@@ -9738,7 +10459,7 @@ private slots:
 
     void surfaceAcrossViewportBoundary()
     {
-        SpaceView view;
+        FixtureView view;
         view.resize(QSize(320, 240) / view.devicePixelRatioF());
         scroll(view, {0, 2880}); // 8x zoom: the first rim crosses the last corner near frame 25.
         const auto sample = [&view](qint64 frame) {
@@ -9771,7 +10492,7 @@ private slots:
 
     void projectedShells()
     {
-        SpaceView view;
+        FixtureView view;
         view.resize(400, 320);
         const auto initial = view.grab().toImage();
         view.setSimulationFrame(1);
@@ -9846,7 +10567,7 @@ private slots:
 
     void fixedPointAcrossZoomAndResize()
     {
-        SpaceView view;
+        FixtureView view;
         view.resize(320, 240);
         for (int delta : {0, 960, -1920, 1000000, -1000000}) {
             scroll(view, {0, delta});
@@ -9897,7 +10618,7 @@ private slots:
 
         // Orbit parity: background drag (scene target) and source threshold
         // crossing share the same quaternion policy as the live Qt handler.
-        SpaceView orbitView;
+        FixtureView orbitView;
         orbitView.resize(400, 400);
         chaos::interaction::InputEngine orbitEngine;
         QTest::mousePress(&orbitView, Qt::LeftButton, {}, {10, 10});
@@ -9916,7 +10637,7 @@ private slots:
 
         // Wheel parity across angle, horizontal/zero no-op, pixel fallback and
         // both clamps.
-        SpaceView wheelView;
+        FixtureView wheelView;
         wheelView.resize(500, 400);
         chaos::interaction::InputEngine wheelEngine;
         struct WheelCase
@@ -9949,7 +10670,7 @@ private slots:
         // Source threshold parity: below-threshold move keeps the click and
         // opens the popup on release; crossing orbits the full press delta and
         // suppresses the popup.
-        SpaceView clickView;
+        FixtureView clickView;
         clickView.resize(500, 400);
         clickView.show();
         QVERIFY(QTest::qWaitForWindowExposed(&clickView));
@@ -10004,7 +10725,7 @@ private slots:
 
     void diagonalOrbitIgnoresEventCoalescing()
     {
-        SpaceView single, split;
+        FixtureView single, split;
         const auto initialEye = single.frame()->worldToView.inverted().map(QVector3D());
         for (auto *view : {&single, &split}) {
             view->resize(400, 400);
@@ -10024,7 +10745,7 @@ private slots:
 
     void orbitThroughVerticalAndRestart()
     {
-        SpaceView view;
+        FixtureView view;
         view.resize(500, 500);
         const auto initial = view.frame()->worldToView;
         QTest::mousePress(&view, Qt::LeftButton, {}, {40, 20});
@@ -10049,7 +10770,7 @@ private slots:
 
     void wheelDirectionAndLimits()
     {
-        SpaceView view;
+        FixtureView view;
         const float initial = horizontalScale(view);
         scroll(view, {0, 120});
         QVERIFY(horizontalScale(view) > initial);
@@ -10077,7 +10798,7 @@ private slots:
 
     void resizePreservesScale()
     {
-        SpaceView view;
+        FixtureView view;
         view.resize(800, 400);
         scroll(view, {0, 240});
         checkProjection(view);
@@ -10093,7 +10814,7 @@ private slots:
 
     void previewCircleGeometry()
     {
-        SpaceView view;
+        FixtureView view;
         view.resize(500, 400);
         view.show();
         QVERIFY(QTest::qWaitForWindowExposed(&view));

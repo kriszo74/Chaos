@@ -10,7 +10,7 @@ add_library(space-view STATIC
     session-driver.cpp session-driver.h
     ../space-view.cpp ../space-view.h)
 target_compile_features(space-view PUBLIC cxx_std_17)
-target_link_libraries(space-view PUBLIC Qt6::Widgets chaos-simulation chaos-interaction)
+target_link_libraries(space-view PUBLIC Qt6::Widgets chaos-interaction)
 
 set(chaos_config_path "${PROJECT_SOURCE_DIR}/src/config.toml")
 qt_add_executable(chaos ../main.cpp)
@@ -24,7 +24,7 @@ if(BUILD_TESTING)
         ../session-driver-test.cpp
         ../session-input-presentation-test.cpp
         ../session-popup-test.cpp)
-    target_link_libraries(space-view-test PRIVATE space-view Qt6::Test chaos-interaction)
+    target_link_libraries(space-view-test PRIVATE space-view Qt6::Test)
     qt_add_executable(chaos-session-probe ../main.cpp)
     target_link_libraries(chaos-session-probe PRIVATE space-view)
     target_compile_definitions(chaos-session-probe PRIVATE

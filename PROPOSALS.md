@@ -32,6 +32,8 @@ Feature branches never edit `AGENTS.md`, `TESTING.md`, `REVIEW.md` or `_bmad/cus
 
 <!-- Append pending entries here as: `- **<branch/ticket>** — <proposed change + evidence>.` -->
 
+- **feature/gui ticket 3.1** — Update the central GUI/conventions notes that still describe the G2 legacy synthetic branch and `run-controls.h` legacy phase wording. The G3 code removes the legacy frame/phase/preview/AV/resolution/alternating/complementary writers, reduces `EmissionClock` to `EmissionClock::open`/`SessionDriver`, removes the `space-view -> chaos-simulation` link, and migrates desktop tests to fresh-session fixtures with test-local oracles while keeping all pre-existing selectors, both DPR registrations, probe/config lookup and popup/accessibility/rendering assertions. Evidence: `src/emission.h`, `src/space-view.h`, `src/gui/CMakeLists.txt`, `src/space-view-test.cpp`, `tests/architecture/allowlist.json` and the G3 story result.
+
 ## REVIEW.md proposals
 
 <!-- Append pending entries here as: `- **<branch/ticket>** — <proposed change + evidence>.` -->
