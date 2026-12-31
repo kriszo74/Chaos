@@ -48,10 +48,9 @@ def stage_project(root: Path, row: Dict[str, Any], allowlist: Dict[str, Any], st
         if src.exists():
             copy_path(src, stage / rel)
     if "gui" in modules:
-        # Legacy desktop sources stay directly under src/ until the GUI file move.
-        for child in sorted((root / "src").iterdir()):
-            if child.is_file() and child.suffix in {".cpp", ".h", ".toml"}:
-                copy_path(child, stage / "src" / child.name)
+        config = root / "src" / "config.toml"
+        if config.exists():
+            copy_path(config, stage / "src" / "config.toml")
     for test_mod in row.get("test_modules", []):
         src = root / "tests" / test_mod
         if src.exists():

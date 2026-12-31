@@ -2,7 +2,7 @@
 #include "space-view.h"
 #include "colors.h"
 #include "emission.h"
-#include "gui/session-driver.h"
+#include "session-driver.h"
 
 #include <QMouseEvent>
 #include <QPainter>
