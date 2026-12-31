@@ -1874,6 +1874,8 @@ def test_isolation_matrix_gui_staging_fixture() -> None:
         write(root / "src/gui/CMakeLists.txt", "add_library(space-view STATIC space-view.cpp)\n")
         write(root / "src/gui/space-view.cpp", "int fixtureView() { return 0; }\n")
         write(root / "src/config.toml", "resolution = 2\n")
+        write(root / "src/space-view.cpp", "int legacyRootCpp() { return 0; }\n")
+        write(root / "src/space-view.h", "int legacyRootHeader();\n")
         allowlist = {
             "modules": {
                 "gui": {
@@ -1906,7 +1908,12 @@ def test_isolation_matrix_gui_staging_fixture() -> None:
         assert (stage / "src/gui/CMakeLists.txt").exists(), "relocated GUI CMakeLists.txt was not staged"
         assert (stage / "src/gui/space-view.cpp").exists(), "relocated GUI source was not staged"
         assert (stage / "src/config.toml").exists(), "src/config.toml was not staged for the GUI row"
-        assert not (stage / "src/space-view.cpp").exists(), "root legacy desktop src/*.cpp must not be required"
+        staged_root_files = sorted(path.name for path in (stage / "src").iterdir() if path.is_file())
+        assert staged_root_files == ["config.toml"], (
+            f"GUI staging must copy only src/config.toml from root src/, got {staged_root_files}"
+        )
+        assert not (stage / "src/space-view.cpp").exists(), "legacy root src/*.cpp must not be staged for GUI rows"
+        assert not (stage / "src/space-view.h").exists(), "legacy root src/*.h must not be staged for GUI rows"
 
 
 def test_isolation_matrix_dependency_closure_fixture() -> None:

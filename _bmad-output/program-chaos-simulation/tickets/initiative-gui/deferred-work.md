@@ -49,4 +49,6 @@ location: tests/architecture/isolation_matrix.py
 source_spec: `tickets/epic-gui-source-relocation/tickets/story-relocate-gui-sources-with-native-parity-result.md`
 severity: low
 reason: stage_project() still copies src/*.cpp, src/*.h and src/*.toml for GUI rows with the comment "Legacy desktop sources stay directly under src/ until the GUI file move." After M1 only src/config.toml matches that loop; the loop remains functionally required for src/config.toml and no behavior defect is observed. The file is outside the 5.1 trusted task scope, so the comment/dead-filter cleanup is deferred to a future architecture-script change.
-status: open
+status: done 2026-12-31
+resolution: resolved by sweep bundle dw-isolation-matrix-legacy-gui-copy
+resolution-undo: df9f1f8125aae135728bdf60f33b8655113f888e934ad3ae5f33f76f1dd5f5c3 2026-12-31 7374617475733a206f70656e
