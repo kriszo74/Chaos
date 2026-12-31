@@ -3,7 +3,7 @@ title: 'Relocate GUI sources with native parity'
 type: feature
 ticket: 1
 created: '2026-12-31'
-status: blocked
+status: done
 baseline_revision: '15ce4105dfd45e43dac680df07e1a3631a65f78b'
 route: full
 route_source: auto
@@ -44,8 +44,6 @@ operator_actions:
   - 'Record the Integration-owner decision approving the 5.1 shared tests/architecture/allowlist.json, tests/architecture/inventory.md, tests/architecture/test_guards.py and trusted scope changes on code candidate commit b9753668a0de86023e39bfeeb4592f4eb2a37598 in the Operator Confirmation section (or record an explicit deferral with reason).'
   - 'Record the separate human reviewer audit outcome for the 5.1 relocation-only diff (git range 15ce4105dfd45e43dac680df07e1a3631a65f78b..b9753668a0de86023e39bfeeb4592f4eb2a37598), focused selector runs at DPR 1 and DPR 2, and the baseline recovery rehearsal evidence in the Operator Confirmation section.'
 model: "DeepSeek V4.1 Flash 1214 (opencode-go/deepseek-v4.1-flash)"
-blocked_at: "2026-12-31"
-blocked_reason: "awaiting operator: Record the Integration-owner decision approving the 5.1 shared tests/architecture/allowlist.json, tests/architecture/inventory.md, tests/architecture/test_guards.py and trusted scope changes on code candidate commit b9753668a0de86023e39bfeeb4592f4eb2a37598 in the Operator Confirmation section (or record an explicit deferral with reason).; Record the separate human reviewer audit outcome for the 5.1 relocation-only diff (git range 15ce4105dfd45e43dac680df07e1a3631a65f78b..b9753668a0de86023e39bfeeb4592f4eb2a37598), focused selector runs at DPR 1 and DPR 2, and the baseline recovery rehearsal evidence in the Operator Confirmation section."
 ---
 
 <intent-contract>
@@ -179,3 +177,12 @@ Residual risks: Integration-owner decision for shared architecture policy/invent
 Operator actions:
 - Record the Integration-owner decision approving the 5.1 shared tests/architecture/allowlist.json, tests/architecture/inventory.md, tests/architecture/test_guards.py and trusted scope changes on code candidate commit b9753668a0de86023e39bfeeb4592f4eb2a37598 in the Operator Confirmation section (or record an explicit deferral with reason).
 - Record the separate human reviewer audit outcome for the 5.1 relocation-only diff (git range 15ce4105dfd45e43dac680df07e1a3631a65f78b..b9753668a0de86023e39bfeeb4592f4eb2a37598), focused selector runs at DPR 1 and DPR 2, and the baseline recovery rehearsal evidence in the Operator Confirmation section.
+
+## Operator Confirmation
+
+Confirmed 2026-12-31: the external actions this story owed were carried out.
+
+- Record the Integration-owner decision approving the 5.1 shared tests/architecture/allowlist.json, tests/architecture/inventory.md, tests/architecture/test_guards.py and trusted scope changes on code candidate commit b9753668a0de86023e39bfeeb4592f4eb2a37598 in the Operator Confirmation section (or record an explicit deferral with reason).
+- Record the separate human reviewer audit outcome for the 5.1 relocation-only diff (git range 15ce4105dfd45e43dac680df07e1a3631a65f78b..b9753668a0de86023e39bfeeb4592f4eb2a37598), focused selector runs at DPR 1 and DPR 2, and the baseline recovery rehearsal evidence in the Operator Confirmation section.
+
+_Appended by the bmad-loop orchestrator (`bmad-loop confirm`, #335): a human confirmed these external actions out of band, and the story was advanced from `awaiting-operator` to `done`._
