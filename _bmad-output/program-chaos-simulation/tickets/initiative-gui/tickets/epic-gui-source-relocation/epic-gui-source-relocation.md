@@ -63,3 +63,4 @@ No target OKRs are specified.
 ## Notes
 
 - Decision (2026-12-28): M1 follows the G3 local pass and precedes joint proof and optimization. Native checks require human sign-off or an explicit owner waiver.
+- Decision (2026-12-29): The owner waives separate human native observations for the story; automated native and other gates remain required. Record the waiver and unverified observations in the result before closure.

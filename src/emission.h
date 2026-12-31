@@ -40,6 +40,7 @@ struct ImpulseRendering
 SimulationGeometry simulationGeometry(qint64 frame, double av, int resolution = 1);
 ImpulseRendering impulseRendering(const WaveGeometry &wave, bool alternatingEnabled, int chosenColorIndex,
                                   bool complementaryDisplayEnabled);
+QColor sourceColor(qint64 frame, bool alternatingEnabled, int chosenColorIndex);
 
 using chaos::simulation::FrameHandling;
 using RunPhase = chaos::simulation::RunPhase;

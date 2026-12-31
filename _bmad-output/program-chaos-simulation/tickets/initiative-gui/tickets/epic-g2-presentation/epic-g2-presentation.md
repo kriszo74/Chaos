@@ -65,3 +65,4 @@ No target OKRs are specified.
 ## Notes
 
 - Decision (2026-12-27): G2 follows G1 and switches input and presentation adapters with parity after each switch.
+- Decision (2026-12-29): The owner waives separate human native observations for the story; automated native and other gates remain required. Record the waiver and unverified observations in the result before closure.

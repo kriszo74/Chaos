@@ -8,7 +8,7 @@ invariants: ["INV-1", "INV-2", "INV-3"]
 context: ["_bmad-output/program-chaos-simulation/arch-spine-chaos-modules/arch-spine-chaos-modules.md", "_bmad-output/program-chaos-simulation/migration-plan-chaos-modules/migration-plan-chaos-modules.md", "_bmad-output/program-chaos-simulation/tickets/initiative-chaos-simulation/ux-source-preview.md", "_bmad-output/program-chaos-simulation/tickets/initiative-chaos-simulation/ux-resolution-increase.md", "_bmad-output/program-chaos-simulation/tickets/initiative-chaos-simulation/ux-alternating-existence.md", "_bmad-output/program-chaos-simulation/tickets/initiative-chaos-simulation/ux-source-preview-states.svg", "_bmad-output/program-chaos-simulation/tickets/initiative-chaos-simulation/ux-resolution-increase-states.svg"]
 after: ["epic-g2-presentation"]
 refined: true
-hitl: true
+hitl: false
 risk: high
 model: "GPT-6.1 Terra (openai/gpt-6.1-terra); GPT-6.3 Astra (openai/gpt-6.3-astra)"
 ---
@@ -16,7 +16,7 @@ model: "GPT-6.1 Terra (openai/gpt-6.1-terra); GPT-6.3 Astra (openai/gpt-6.3-astr
 
 ## Description
 
-Replace synthetic write access with isolated fixtures and remove obsolete desktop bridges after recovery proof. A person performs the native GUI check.
+Replace synthetic write access with isolated fixtures and remove obsolete desktop bridges after recovery proof. Run the applicable automated native GUI checks.
 
 ## Requirements
 
@@ -38,7 +38,7 @@ Replace synthetic write access with isolated fixtures and remove obsolete deskto
 | REQ-01, REQ-05 | S0 inventory after fixture migration | Every desktop check still runs; candidate duplicates remain until joint G3/T3 proof and the final optimization story | Record current case names, focused commands, fixture changes and overlap candidates. Verify probe location, config lookup and both DPR registrations. |
 | REQ-01, REQ-02, REQ-03 | Synthetic tests and production include/link search | Fixtures isolated; no legacy writer or direct production simulation API access | Search all production callers and inspect target graph. |
 | REQ-02, REQ-03, REQ-05 | GUI production target with Tools disabled; direct Simulation include, declaration, qualified use, call or link | Tools-free desktop builds; every new direct access is rejected and all temporary production exceptions have expired | Run clean builds, guard negative fixtures and the full production caller search. |
-| REQ-04, REQ-05 | Fresh previous-green checkout, desktop and native gate | Recovery rehearsal and all behavior gates pass | Person checks native desktop sequentially. |
+| REQ-04, REQ-05 | Fresh previous-green checkout, desktop and native gate | Recovery rehearsal and all automated behavior gates pass | Run applicable automated native checks sequentially; record unverified human observations. |
 | INV-1, INV-2, INV-3 | All run phases after bridge removal | Orthographic view with no shadows; session is the only run writer; camera and zoom remain usable | Native and lifecycle contract tests. |
 
 Verify: Run final desktop, native and Qt-free gates. The program owns the later joint comparison.
@@ -56,3 +56,4 @@ Verify: Run final desktop, native and Qt-free gates. The program owns the later 
 ## Notes
 
 - Risk: high — removing a live bridge too early can break desktop behavior. Extra check: a separate reviewer audits the no-caller search and recovery evidence before removal.
+- Decision (2026-12-29): The owner waives separate human native observations, including during recovery rehearsal, for unattended execution. Run automated native and other gates; record this waiver and unverified human observations in the result before closure. A waiver is not a passed observation.

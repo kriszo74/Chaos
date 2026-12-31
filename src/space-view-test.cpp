@@ -643,6 +643,12 @@ void sessionDesktopHeldEndpoint(SpaceView &, EmissionClock &);
 void sessionDriverStalePaintToken();
 void sessionDesktopDraftInput(SpaceView &, EmissionClock &);
 void sessionDriverStaleWakeToken();
+void sessionInputRouting();
+void sessionCameraPhases();
+void sessionCommandPath();
+void sessionCoherentPresentation();
+void sessionPopupAccessibilityFocus();
+void sessionPopupEffectsCoexistence();
 
 class SpaceViewTest : public QObject
 {
@@ -655,6 +661,12 @@ private slots:
     void sessionDriverReentrantCancellationTest() { sessionDriverReentrantCancellation(); }
     void sessionDriverStalePaintTokenTest() { sessionDriverStalePaintToken(); }
     void sessionDriverStaleWakeTokenTest() { sessionDriverStaleWakeToken(); }
+    void sessionInputRoutingTest() { sessionInputRouting(); }
+    void sessionCameraPhasesTest() { sessionCameraPhases(); }
+    void sessionCommandPathTest() { sessionCommandPath(); }
+    void sessionCoherentPresentationTest() { sessionCoherentPresentation(); }
+    void sessionPopupAccessibilityFocusTest() { sessionPopupAccessibilityFocus(); }
+    void sessionPopupEffectsCoexistenceTest() { sessionPopupEffectsCoexistence(); }
     void sessionDesktopDraftInputTest()
     {
         for (auto mode : {FrameHandling::Drop, FrameHandling::Slowdown}) {

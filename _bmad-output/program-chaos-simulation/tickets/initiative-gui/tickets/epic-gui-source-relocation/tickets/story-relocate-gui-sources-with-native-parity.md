@@ -8,7 +8,7 @@ invariants: [INV-1, INV-2, INV-3]
 context: [_bmad-output/program-chaos-simulation/arch-spine-chaos-modules/arch-spine-chaos-modules.md, _bmad-output/program-chaos-simulation/migration-plan-chaos-modules/migration-plan-chaos-modules.md, _bmad-output/program-chaos-simulation/tickets/initiative-chaos-simulation/ux-source-preview.md, _bmad-output/program-chaos-simulation/tickets/initiative-chaos-simulation/ux-resolution-increase.md, _bmad-output/program-chaos-simulation/tickets/initiative-chaos-simulation/ux-colors.md, _bmad-output/program-chaos-simulation/tickets/initiative-chaos-simulation/ux-alternating-existence.md, _bmad-output/program-chaos-simulation/tickets/initiative-chaos-simulation/ux-source-preview-states.svg, _bmad-output/program-chaos-simulation/tickets/initiative-chaos-simulation/ux-resolution-increase-states.svg, _bmad-output/program-chaos-simulation/tickets/initiative-chaos-simulation/ux-colors-states.svg, _bmad-output/program-chaos-simulation/tickets/initiative-chaos-simulation/ux-alternating-existence-states.svg]
 after: [epic-g3-cleanup]
 refined: true
-hitl: true
+hitl: false
 risk: high
 model: "GPT-6.1 Terra (openai/gpt-6.1-terra)"
 ---
@@ -17,7 +17,7 @@ model: "GPT-6.1 Terra (openai/gpt-6.1-terra)"
 
 ## Description
 
-The existing desktop, launcher, configuration, probe and selectors continue working after the GUI source files move. A person checks the native desktop on an uncontended X11 display.
+The existing desktop, launcher, configuration, probe and selectors continue working after the GUI source files move. Automated native checks run on an uncontended X11 display.
 
 ## Requirements
 
@@ -45,7 +45,7 @@ The existing desktop, launcher, configuration, probe and selectors continue work
 | REQ-03 | Default startup path and a separate explicit configuration override | Each launch reads its intended configuration; neither path is written | Run two isolated process checks and compare configuration bytes. |
 | REQ-04 | Existing focused selector, config fixture and both scale factors | Selectors run their intended cases; config lookup succeeds; both DPR registrations remain | Inspect registrations and run focused tests at both DPRs. |
 | REQ-04, REQ-05 | Full desktop suite at default DPR and DPR 2 | All registered cases pass at both scale factors without unexplained skips | Run the serial full desktop CTest gate and inspect both suite results. |
-| REQ-05, INV-1, INV-2, INV-3 | Native app on uncontended `DISPLAY=:0` | Controls, popups, rendering, camera and session behavior match the existing native contract | A person runs the sequential native GUI gate and records sign-off or an explicit owner waiver. |
+| REQ-05, INV-1, INV-2, INV-3 | Native app on uncontended `DISPLAY=:0` | Controls, popups, rendering, camera and session behavior match the existing native contract | Run applicable automated native checks sequentially; record unverified human observations. |
 | INV-2 | Start, pause and AV/N edits after the move | Each run mutation goes through the Interaction session; no direct GUI Simulation writer exists | Run the retained instrumented command-path test and the production boundary guards. |
 | REQ-05 | Fresh production graph, Tools disabled | Desktop runs without a direct Simulation dependency or Tools | Run the architecture guards and Tools-free build. |
 | REQ-06 | Injected relocation or path regression | Only the move and related paths are restored; unrelated work remains intact | Rehearse recovery from the recorded green predecessor and rerun affected checks. |
@@ -69,3 +69,4 @@ Verify: Run the M1, desktop, native GUI and boundary gates in the migration plan
 ## Notes
 
 - Risk: high — a mechanical move can silently break configuration lookup or native integration. A separate reviewer verifies the relocation-only diff, focused selectors and recovery evidence.
+- Decision (2026-12-29): The owner waives separate human native observations for unattended execution. Run automated native and other gates; record this waiver and unverified human observations in the result before closure. A waiver is not a passed observation.

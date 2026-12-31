@@ -113,7 +113,9 @@
         "src/*.h"
       ],
       "test_source_paths": [
-        "src/space-view-test.cpp"
+        "src/space-view-test.cpp",
+        "src/session-input-presentation-test.cpp",
+        "src/session-popup-test.cpp"
       ],
       "pure": false,
       "planned": false,
@@ -264,22 +266,6 @@
       }
     },
     {
-      "id": "gui-simulation-bridge-include-space-view",
-      "kind": "temporary-production-exception",
-      "owner": "GUI",
-      "approved_by": "GUI module owner (human-confirmed 2026-12-29)",
-      "expires_on": "2027-06-30",
-      "removal_trigger": "G2 routes SpaceView source roles through the Interaction FrameView",
-      "rule": "forbidden-direct-include",
-      "match": {
-        "rule": "forbidden-direct-include",
-        "source": "src/space-view.cpp",
-        "destination": [
-          "src/simulation/include/chaos/simulation/roles.h"
-        ]
-      }
-    },
-    {
       "id": "gui-simulation-bridge-ref-emission-cpp",
       "kind": "temporary-production-exception",
       "owner": "GUI",
@@ -296,7 +282,9 @@
           "chaos::simulation::StartupParseResult",
           "chaos::simulation::parseStartup",
           "chaos::simulation::shellRole",
-          "chaos::simulation::simulationGeometry"
+          "chaos::simulation::simulationGeometry",
+          "chaos::simulation::SourceRole",
+          "chaos::simulation::sourceRole"
         ]
       }
     },
@@ -320,57 +308,6 @@
           "chaos::simulation::WaveGeometry",
           "chaos::simulation::finalFrame",
           "chaos::simulation::framesPerSecond"
-        ]
-      }
-    },
-    {
-      "id": "gui-simulation-bridge-ref-run-controls",
-      "kind": "temporary-production-exception",
-      "owner": "GUI",
-      "approved_by": "GUI module owner (human-confirmed 2026-12-29)",
-      "expires_on": "2027-06-30",
-      "removal_trigger": "G1/G2 replace run-controls RunPhase declaration with the Interaction facade value",
-      "rule": "forbidden-qualified-reference",
-      "match": {
-        "rule": "forbidden-qualified-reference",
-        "source": "src/run-controls.h",
-        "symbol": [
-          "chaos::simulation::RunPhase"
-        ]
-      }
-    },
-    {
-      "id": "gui-simulation-bridge-forward-run-controls",
-      "kind": "temporary-production-exception",
-      "owner": "GUI",
-      "approved_by": "GUI module owner (human-confirmed 2026-12-29)",
-      "expires_on": "2027-06-30",
-      "removal_trigger": "G1/G2 replace run-controls RunPhase forward declaration with the Interaction facade value",
-      "rule": "forbidden-forward-declaration",
-      "match": {
-        "rule": "forbidden-forward-declaration",
-        "source": "src/run-controls.h",
-        "symbol": [
-          "RunPhase",
-          "namespace:chaos::simulation"
-        ]
-      }
-    },
-    {
-      "id": "gui-simulation-bridge-ref-space-view",
-      "kind": "temporary-production-exception",
-      "owner": "GUI",
-      "approved_by": "GUI module owner (human-confirmed 2026-12-29)",
-      "expires_on": "2027-06-30",
-      "removal_trigger": "G2 routes SpaceView source roles through the Interaction FrameView",
-      "rule": "forbidden-qualified-reference",
-      "match": {
-        "rule": "forbidden-qualified-reference",
-        "source": "src/space-view.cpp",
-        "symbol": [
-          "chaos::simulation::Frame",
-          "chaos::simulation::SourceRole",
-          "chaos::simulation::sourceRole"
         ]
       }
     },
@@ -523,6 +460,57 @@
         "destination": [
           "tests/simulation/fixtures.h",
           "chaos::simulation::fixtures"
+        ]
+      }
+    },
+    {
+      "id": "test-session-input-presentation-interaction",
+      "kind": "test-only-exception",
+      "owner": "GUI and Interaction test owners",
+      "approved_by": "GUI and Interaction test owners (human-confirmed 2026-12-29)",
+      "expires_on": "2027-06-30",
+      "removal_trigger": "G3 and final test optimization review the session input/presentation fixture public facade use",
+      "rule": "forbidden-direct-include/forbidden-qualified-reference",
+      "match": {
+        "rule": [
+          "forbidden-direct-include",
+          "forbidden-qualified-reference"
+        ],
+        "source": "src/session-input-presentation-test.cpp",
+        "provider": "interaction",
+        "destination": [
+          "src/interaction/include/chaos/interaction/session.h",
+          "chaos::interaction::Quaternion",
+          "chaos::interaction::RunPhase",
+          "chaos::interaction::Session",
+          "chaos::interaction::SessionInput",
+          "chaos::interaction::SessionOutcome",
+          "chaos::interaction::ShellRole",
+          "chaos::interaction::SourceRole"
+        ]
+      }
+    },
+    {
+      "id": "test-session-popup-interaction",
+      "kind": "test-only-exception",
+      "owner": "GUI and Interaction test owners",
+      "approved_by": "GUI and Interaction test owners (human-confirmed 2026-12-29)",
+      "expires_on": "2027-06-30",
+      "removal_trigger": "G3 and final test optimization review the session popup fixture public facade use",
+      "rule": "forbidden-direct-include/forbidden-qualified-reference",
+      "match": {
+        "rule": [
+          "forbidden-direct-include",
+          "forbidden-qualified-reference"
+        ],
+        "source": "src/session-popup-test.cpp",
+        "provider": "interaction",
+        "destination": [
+          "src/interaction/include/chaos/interaction/session.h",
+          "chaos::interaction::RunPhase",
+          "chaos::interaction::Session",
+          "chaos::interaction::SessionInput",
+          "chaos::interaction::SessionOutcome"
         ]
       }
     }

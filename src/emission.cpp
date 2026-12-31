@@ -33,6 +33,15 @@ ImpulseRendering impulseRendering(const WaveGeometry &wave, bool alternatingEnab
     return {};
 }
 
+QColor sourceColor(qint64 frame, bool alternatingEnabled, int chosenColorIndex)
+{
+    const auto role = chaos::simulation::sourceRole(
+        static_cast<chaos::simulation::Frame>(frame), alternatingEnabled);
+    return role == chaos::simulation::SourceRole::Chosen
+        ? Colors::chosenColor(chosenColorIndex)
+        : Colors::complementaryColor(chosenColorIndex);
+}
+
 namespace {
 chaos::simulation::StartupParseResult readStartupFile(const QString &path)
 {
@@ -124,9 +133,12 @@ EmissionClock::EmissionClock(SpaceView &view, FrameHandling handling,
 {
     sessionDriver_ = std::make_unique<SessionDriver>(
         std::move(session), [this](const auto &frame, const auto &effects) {
-            if (!effects.requestRepaint && !effects.phaseChanged && !effects.runStarted)
+            const bool popupEffects =
+                effects.sourcePopupRequested || effects.resolutionPopupRequested;
+            if (!effects.requestRepaint && !effects.phaseChanged && !effects.runStarted &&
+                !popupEffects)
                 return;
-            view_.publishSessionView(frame);
+            view_.presentSessionView(frame, effects);
             phase_ = frame.snapshot.phase;
             if (effects.runStarted)
                 emit runStarted();
