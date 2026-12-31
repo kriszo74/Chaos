@@ -4,6 +4,8 @@ Launch a subagent with no prior conversation context, with this prompt:
 
 > Read {plan_file} fully and implement it — the plan is the sole source of truth. Load every file listed in its frontmatter `context:` before you start.
 >
+> Read `AGENTS.md`, `REVIEW.md` and `TESTING.md` at the repository root when present; apply their rules.
+>
 > Implement this plan yourself. Do not invoke `bmad-build`, `bmad-build-auto`, or `bmad-agent-dev`, and do not delegate the plan itself to another subagent. You may delegate only bounded subtasks with explicit deliverables; integrate their results and verify the complete implementation yourself.
 >
 > Do not edit `{plan_file}` or any ticket plan/result artifact; the parent owns plan updates, triage and receipts. Do not run `git restore`, `git checkout`, `git reset` or `git stash` on the plan or the working tree; if you must undo your own edit, revert only the files you changed.
@@ -17,6 +19,10 @@ Launch a subagent with no prior conversation context, with this prompt:
 > - terminate any server or watcher.
 """
 
+persistent_facts = [
+  "In this OpenCode harness the `subagent` tool is always background: it returns a sessionID immediately and delivers `<background-result>` only after you end your turn. Where the workflow steps say to invoke subagents synchronously or never end your turn to await a completion notification, follow the harness contract instead: launch the subagent(s), do not poll or re-launch them, end your turn with a short status note, and resume when `<background-result>` arrives. The same applies to background shell commands: let the harness notify you instead of busy-waiting.",
+]
+
 [[workflow.quick_lenses]]
 id = "quick"
 name = "Quick"
@@ -26,6 +32,86 @@ Launch a context-free subagent with this prompt:
 Read `{plan_file}` — the plan holding the acceptance criteria and intent — and the files its frontmatter `context:` lists. Read the repository review rules at `REVIEW.md` and test conventions at `TESTING.md` when present; apply them. Read the agent instruction files (`AGENTS.md`, `CLAUDE.md`, or equivalents) at the repository root and in the directories the diff touches; those are the rules. Then read the unified diff at `{diff_file}` — it is the change under review.
 
 Report unmet requirements, invariants, OKR measurement checks, or legacy acceptance criteria (citing traced IDs when present), broken rules (including `REVIEW.md` Always check items), and bugs. Each finding: the location, what goes wrong, and evidence checked against the surrounding code. Output a Markdown list of findings only — no severity, priority, or ranking.
+
+Report only defects in the diff's code, tests or verifying documentation; do not report plan/receipt bookkeeping, narrative omissions, formatting, or fixture-count prose that causes no code/test defect, and do not re-report a carried finding whose cited code is unchanged and was previously rejected or deferred.
+
+Review by inspection only. Do not modify code, run builds or tests, or invoke quality gates. Do not invoke any skill, and do not spawn subagents of your own — you are the reviewer. Return your findings as text in your final message; do not route them through any findings-reporting tool the host may offer.
+
+"""
+
+[[workflow.thorough_lenses]]
+id = "blind-hunter"
+name = "Blind Hunter"
+instruction = """
+Launch a context-free subagent with this prompt:
+
+Conduct a review of CONTENT.
+Look for what's missing, not only what's wrong.
+Compute your finding floor N from the diff file's size: N = min(floor(sqrt(kB) + 1), 10), where kB is the file's size in kilobytes. State the arithmetic in one line, then find at least N issues to fix or improve.
+Output a Markdown list of findings only — no severity, priority, or ranking.
+If the content is empty, stop and say so.
+If you have zero findings, re-check and keep thinking; do not stop with an empty list.
+
+CONTENT: the unified diff at `{diff_file}`. Read that file — it is the content under review.
+
+Report only defects in the diff's code, tests or verifying documentation; do not report plan/receipt bookkeeping, narrative omissions, formatting, or fixture-count prose that causes no code/test defect, and do not re-report a carried finding whose cited code is unchanged and was previously rejected or deferred. If fewer than N such scoped defects exist, state that the floor cannot be met within scope instead of padding with out-of-scope findings.
+
+Review by inspection only. Do not modify code, run builds or tests, or invoke quality gates. Do not invoke any skill, and do not spawn subagents of your own — you are the reviewer. Return your findings as text in your final message; do not route them through any findings-reporting tool the host may offer.
+
+"""
+
+[[workflow.thorough_lenses]]
+id = "edge-case-hunter"
+name = "Edge Case Hunter"
+instruction = """
+Launch a context-free subagent with this prompt:
+
+Read `{skill-root}/review-prompts/edge-case-hunter.md` completely and follow it as your review instructions.
+
+claims_file (leave unread until your instructions call for it): {claims_file}
+
+Review content: the unified diff at `{diff_file}`. Read that file — it is the content under review.
+
+Report only defects in the diff's code, tests or verifying documentation; do not report plan/receipt bookkeeping, narrative omissions, formatting, or fixture-count prose that causes no code/test defect, and do not re-report a carried finding whose cited code is unchanged and was previously rejected or deferred.
+
+Review by inspection only. Do not modify code, run builds or tests, or invoke quality gates. Do not invoke any skill, and do not spawn subagents of your own — you are the reviewer. If the instruction file is unreadable, report that exact failure and stop. Return your findings as text in your final message; do not route them through any findings-reporting tool the host may offer.
+
+"""
+
+[[workflow.thorough_lenses]]
+id = "verification-gap"
+name = "Verification Gap Reviewer"
+instruction = """
+Launch a context-free subagent with this prompt:
+
+Read `{skill-root}/review-prompts/verification-gap.md` completely and follow it as your review instructions.
+
+Traced intent:
+{verbatim_intent}
+
+Review content: the unified diff at `{diff_file}`. Read that file — it is the content under review.
+
+Report only defects in the diff's code, tests or verifying documentation; do not report plan/receipt bookkeeping, narrative omissions, formatting, or fixture-count prose that causes no code/test defect, and do not re-report a carried finding whose cited code is unchanged and was previously rejected or deferred.
+
+Review by inspection only. Do not modify code, run builds or tests, or invoke quality gates. Do not invoke any skill, and do not spawn subagents of your own — you are the reviewer. If the instruction file is unreadable, report that exact failure and stop. Return your findings as text in your final message; do not route them through any findings-reporting tool the host may offer.
+
+"""
+
+[[workflow.thorough_lenses]]
+id = "intent-alignment"
+name = "Intent Alignment Auditor"
+instruction = """
+Launch a subagent with this prompt:
+
+You are an intent-alignment auditor. You have no other context about how this change was produced. Here is the verbatim intent this work started from:
+
+{verbatim_intent}
+
+The diff is the unified diff at `{diff_file}`. Read that file — it is the change under review.
+
+Your task is strictly descriptive — do not prescribe additional work. Report: (1) the defensible readings of the intent, enumerated; (2) which reading this diff implements; (3) where the readings and the diff diverge — specifically, which surface the intent's expectations live at versus which surface the diff's changes and its tests exercise.
+
+Report only defects in the diff's code, tests or verifying documentation; do not report plan/receipt bookkeeping, narrative omissions, formatting, or fixture-count prose that causes no code/test defect, and do not re-report a carried finding whose cited code is unchanged and was previously rejected or deferred.
 
 Review by inspection only. Do not modify code, run builds or tests, or invoke quality gates. Do not invoke any skill, and do not spawn subagents of your own — you are the reviewer. Return your findings as text in your final message; do not route them through any findings-reporting tool the host may offer.
 
@@ -40,6 +126,8 @@ Launch a context-free subagent with this prompt:
 Read `REVIEW.md` and `TESTING.md` at the repository root when present, and the agent instruction files (`AGENTS.md`, `CLAUDE.md`, or equivalents). Then read the unified diff at `{diff_file}` — it is the change under review.
 
 Report violations of the `REVIEW.md` Always check rules and the `TESTING.md` conventions only, with the location, which rule is broken, and evidence checked against the surrounding code. Output a Markdown list of findings only — no severity, priority, or ranking.
+
+Report only defects in the diff's code, tests or verifying documentation; do not report plan/receipt bookkeeping, narrative omissions, formatting, or fixture-count prose that causes no code/test defect, and do not re-report a carried finding whose cited code is unchanged and was previously rejected or deferred.
 
 Review by inspection only. Do not modify code, run builds or tests, or invoke quality gates. Do not invoke any skill, and do not spawn subagents of your own — you are the reviewer. Return your findings as text in your final message; do not route them through any findings-reporting tool the host may offer.
 

@@ -50,9 +50,45 @@ Direct and focused commands after the Qt-free build (`build/chaos-core`, or `bui
 
 Focused commands: `./build/chaos-core/state-test`, `./build/chaos-core/startup-test`, or `ctest --test-dir build/chaos-core -R '^(chaos-simulation-state|chaos-simulation-startup)$' --output-on-failure`; use `build/space-view` for the desktop build. Run `./tests/simulation/verify-parameter-definitions-io.sh build/chaos-core` for the isolated I/O check (or pass `build/space-view`).
 
+## L2 disabled-interaction parity coverage
+
+`chaos-simulation` privately links `chaos-source-interaction` for its declared dependency closure and includes the accepted namespace-only boundary `chaos/source_interaction/boundary.h` in `src/simulation/internal/simulation.cpp`. That boundary declares only the module namespace and exposes no model, law, registry, plugin loader or callable calculation API, so the disabled-interaction reference path evaluates no model. `snapshot()` keeps the single-source `simulationGeometry` calculation authoritative and `classify` classifies the unchanged snapshot; no model branch, payload or second writer exists.
+
+- `state-test` (`chaos-simulation-state`) owns the I2 replay check: it creates the simulation at startup AV 0, applies one explicit `SetAv(0.5)` mutation (revision offset +1), replays every `referenceTrace` step with the shifted revisions, verifies both complementary display role counts and ordered roles against independent oracles, and checks the Held endpoint (sourceX 10, 50 emitted, 30 Chosen / 20 Hidden off, 25 / 25 on), a same-frame Held AV edit, Stop and a new run retaining AV and N. Existing `checkAcceptanceTrace()` is unchanged.
+- `geometry-test`, `roles-test`, `state-test` and `snapshot-test` remain the full S4 matrix evidence: frames 0…600, AV `{0, 0.5, 1, 2, 7.25}`, N `{1, 2, 5, 10}`, both flags, source/ordered waves and roles against independent fixtures/formulas with tolerance `1e-9` and zero unexplained differences.
+- The unchanged `chaos-interaction-camera`, `chaos-interaction-input`, `chaos-interaction-session` and `chaos-tools-cli` suites are read-only I2/session fixture consumers run alongside the Simulation suites for replay coverage; do not edit their fixtures or assertions for L2.
+- The `simulation-qt-free` isolation row stages only the Source Interaction production dependency closure alongside Simulation (`modules: ["source-interaction", "simulation"]`), with no Interaction, Tools or GUI modules, so its seven suites pass without Qt; the `interaction-qt-free`, `tools-qt-free` and `gui-without-tools` rows stage the same Source Interaction leaf alongside Simulation.
+
+Focused commands (from the Qt-free build `build/chaos-core`; substitute `build/space-view` for the desktop build):
+
+- `./build/chaos-core/state-test` and `ctest --test-dir build/chaos-core -R '^chaos-simulation-state$' --output-on-failure`
+- `ctest --test-dir build/chaos-core -R '^(chaos-simulation|chaos-simulation-roles|chaos-simulation-state|chaos-simulation-snapshot)$' --output-on-failure`
+- `ctest --test-dir build/space-view -R '^chaos-' --output-on-failure` (all fourteen Qt-free suites during iteration)
+- `tests/architecture/run-isolation-matrix.sh --row simulation-qt-free` (product-only build clean; seven suites pass with the staged Source Interaction closure)
+
+Structural no-model-evaluation inspection after the Qt-free build:
+
+- Archive symbol inspection covers every Simulation translation unit in `libchaos-simulation.a` and fails if `nm` or either archive is missing or if a forbidden symbol is found:
+  ```bash
+  test -f build/chaos-core/libchaos-simulation.a &&
+  test -f build/chaos-core/libchaos-source-interaction.a &&
+  sim_nm="$(nm -C build/chaos-core/libchaos-simulation.a)" &&
+  ! grep -Fq 'chaos::source_interaction' <<<"${sim_nm}" &&
+  si_nm="$(nm -C build/chaos-core/libchaos-source-interaction.a)" &&
+  ! grep -Eq ' (T|W) ' <<<"${si_nm}"
+  ```
+- Source inspection covers every header and implementation under `src/simulation` and fails if `source_interaction` appears anywhere except the boundary include and disabled-path comment in `src/simulation/internal/simulation.cpp`:
+  ```bash
+  test -d src/simulation &&
+  test "$(grep -RIl --include='*.h' --include='*.cpp' -F 'source_interaction' src/simulation)" = "src/simulation/internal/simulation.cpp" &&
+  test "$(grep -RIn --include='*.h' --include='*.cpp' -F 'source_interaction' src/simulation | wc -l)" -eq 2 &&
+  test -z "$(grep -RIn --include='*.h' --include='*.cpp' -E 'chaos::source_interaction[[:space:]]*(::|;)' src/simulation)"
+  ```
+  The expected two source mentions are the `chaos/source_interaction/boundary.h` include and the disabled-path comment; there is no model call, branch or second geometry source.
+
 ## Coverage boundary
 
-- The six Simulation suites own pure simulation rules, cadence, owned snapshots, `classify`, `parseStartup`, validation, commands and immutability, including authoritative D1 `parameterDefinitions()` metadata and its agreement with startup, validation and command behavior. Geometry, roles and startup rules are owned by their pure suites.
+- The six Simulation suites own pure simulation rules, cadence, owned snapshots, `classify`, `parseStartup`, validation, commands and immutability, including authoritative D1 `parameterDefinitions()` metadata and its agreement with startup, validation and command behavior, plus L2 disabled-interaction parity via the I2 replay and S4 matrices. Geometry, roles and startup rules are owned by their pure suites.
 - Simulation tests are Qt-free plain C++ suites. They do not cover Qt event conversion, popups, painting, camera/gesture policy, the live desktop `FrameSchedule` adapter, `EmissionClock` real-timer behavior or desktop `SpaceView` wiring; those residuals stay under the GUI and Interaction guides until G1/G2.
 - Retained Qt legacy adapter/render checks (`geometryDesktopHelperForwardsCore`, `roleAdapterColorMapping`, `startupDecoderLegacyParity`, `startupDecoderProbeWiring`) stay in `src/space-view-test.cpp` under the GUI guide.
 
@@ -67,6 +103,7 @@ Focused commands: `./build/chaos-core/state-test`, `./build/chaos-core/startup-t
 | Change type | Required suites or decision |
 | --- | --- |
 | Module-private Simulation change (for example `src/simulation/internal/`, a Simulation test file or this guide) | All six owned Simulation suites (`chaos-simulation`, `chaos-simulation-roles`, `chaos-simulation-startup`, `chaos-simulation-schedule`, `chaos-simulation-state`, `chaos-simulation-snapshot`) or the affected focused suites; run the guard entry and final gates per the central index. |
+| L2 disabled-interaction parity change (`src/simulation/CMakeLists.txt`, `src/simulation/internal/simulation.cpp`, `tests/simulation/state-test.cpp`, isolation-matrix closure) | All six Simulation suites, `chaos-simulation-parameter-definitions-io`, unchanged Interaction `chaos-interaction-camera`/`chaos-interaction-input`/`chaos-interaction-session` and Tools `chaos-tools-cli` fixture consumers, the structural no-model-evaluation inspection, `tests/architecture/run-isolation-matrix.sh --row simulation-qt-free`, the guard entry, and the clean-candidate local/integration plus final desktop and Qt-free gates per the central index. |
 | Shared Simulation API/value change (`src/simulation/include/**`, `src/simulation/values/include/**`) | All six Simulation suites, Interaction suites in [tests/interaction/TESTING.md](../interaction/TESTING.md), the guard entry and an Integration decision. |
 | Shared-fixture change (`tests/simulation/fixtures.h`) | Simulation test owner updates the fixture, all six Simulation suites, consuming Interaction suites and an Integration decision. |
 | Global shared-file change (`TESTING.md`, root CMake, `AGENTS.md`, `tests/architecture/allowlist.json`, `tests/architecture/inventory.md`, shared scripts) | Do not edit here; requires an Integration decision and central gates. |

@@ -4,6 +4,7 @@
 #include "fixtures.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdint>
 #include <cstdlib>
@@ -676,6 +677,189 @@ void checkAcceptanceTrace()
     EXPECT(held.waves.size() == 50);
 }
 
+void checkI2ReplayWithRevisionOffset()
+{
+    // I2 opens at startup AV 0 and reaches the S4 reference AV 0.5 through one
+    // applied SetAv mutation, so every reference trace revision shifts by one.
+    constexpr std::uint64_t traceRevisionOffset = 1;
+    auto created = Simulation::create(
+        SimulationConfig{fixtures::referenceResolution, fixtures::referenceAlternating}, 0.0);
+    EXPECT(created.simulation.has_value());
+    if (!created.simulation)
+        return;
+    Simulation simulation = std::move(*created.simulation);
+
+    expectState(simulation.snapshot(),
+                ExpectedState{0, 0, RunPhase::Stopped, 0, 0.0,
+                              fixtures::referenceResolution,
+                              fixtures::referenceAlternating},
+                "I2 replay startup AV 0");
+
+    const ApplyResult initialAv = simulation.apply(Command::setAv(fixtures::referenceAv));
+    EXPECT(initialAv.outcome == Outcome::Applied);
+    EXPECT(initialAv.reason.empty());
+    EXPECT(initialAv.revision == traceRevisionOffset);
+    expectState(simulation.snapshot(),
+                ExpectedState{0, traceRevisionOffset, RunPhase::Stopped, 0,
+                              fixtures::referenceAv, fixtures::referenceResolution,
+                              fixtures::referenceAlternating},
+                "I2 replay initial SetAv(0.5)");
+
+    for (const auto &step : fixtures::referenceTrace) {
+        ApplyResult result;
+        if (step.label == "Start")
+            result = simulation.apply(Command::start());
+        else if (step.label == "Advance(60)")
+            result = simulation.advance(60);
+        else if (step.label == "Advance(1)")
+            result = simulation.advance(1);
+        else if (step.label == "Pause")
+            result = simulation.apply(Command::pause());
+        else if (step.label == "SetAv(1)")
+            result = simulation.apply(Command::setAv(1.0));
+        else if (step.label == "SetResolution(5)")
+            result = simulation.apply(Command::setResolution(5));
+        else if (step.label == "Resume")
+            result = simulation.apply(Command::resume());
+        else if (step.label == "Advance(539)")
+            result = simulation.advance(539);
+        else
+            EXPECT(false);
+
+        EXPECT(result.outcome == toOutcome(step.outcome));
+        EXPECT(result.reason.empty());
+        EXPECT(result.revision == step.state.revision + traceRevisionOffset);
+
+        const ExpectedState expected{
+            step.state.runId, step.state.revision + traceRevisionOffset,
+            step.state.phase == fixtures::FixtureRunPhase::Stopped
+                ? RunPhase::Stopped
+                : step.state.phase == fixtures::FixtureRunPhase::Running
+                      ? RunPhase::Running
+                      : step.state.phase == fixtures::FixtureRunPhase::Paused
+                            ? RunPhase::Paused
+                            : RunPhase::Held,
+            step.state.frame, step.state.av, step.state.resolution,
+            step.state.alternating};
+        const Snapshot snapshot = simulation.snapshot();
+        expectState(snapshot, expected, step.label.data());
+        EXPECT(snapshot.sourcePhase ==
+               (step.state.sourcePhase == fixtures::FixtureSourcePhase::Visible
+                    ? SourcePhase::Visible
+                    : SourcePhase::Complementary));
+        EXPECT(near(snapshot.sourceX, step.state.sourceX));
+        EXPECT(snapshot.waves.size() == step.state.waveCount);
+
+        for (bool complementary :
+             {fixtures::referenceComplementaryDisplay, !fixtures::referenceComplementaryDisplay}) {
+            const auto classification = chaos::simulation::classify(snapshot, complementary);
+            const auto &expectedCounts = complementary ? step.displayOn : step.displayOff;
+            std::size_t chosen = 0;
+            std::size_t paired = 0;
+            std::size_t hidden = 0;
+            for (ShellRole role : classification.shells) {
+                switch (role) {
+                case ShellRole::Chosen:
+                    ++chosen;
+                    break;
+                case ShellRole::Paired:
+                    ++paired;
+                    break;
+                case ShellRole::Hidden:
+                    ++hidden;
+                    break;
+                }
+            }
+            EXPECT(chosen == expectedCounts.chosen);
+            EXPECT(paired == expectedCounts.paired);
+            EXPECT(hidden == expectedCounts.hidden);
+            const SourceRole expectedSourceRole = toSourceRole(step.sourceRole);
+            EXPECT(classification.source == expectedSourceRole);
+            EXPECT(classification.source ==
+                   oracleSourceRole(snapshot.frame, snapshot.alternating));
+            EXPECT(classification.shells.size() == snapshot.waves.size());
+            for (std::size_t index = 0;
+                 index < snapshot.waves.size() && index < classification.shells.size();
+                 ++index) {
+                const WaveGeometry &wave = snapshot.waves[index];
+                EXPECT(classification.shells[index] ==
+                       oracleShellRole(wave.emission, wave.resolution, snapshot.alternating,
+                                       complementary));
+            }
+        }
+    }
+
+    const Snapshot held = simulation.snapshot();
+    EXPECT(held.runId == 1);
+    EXPECT(held.revision == fixtures::referenceTrace.back().state.revision + traceRevisionOffset);
+    EXPECT(held.phase == RunPhase::Held);
+    EXPECT(held.frame == 600);
+    EXPECT(near(held.sourceX, fixtures::finalSourceX));
+    EXPECT(held.sourcePhase == SourcePhase::Visible);
+    EXPECT(held.waves.size() == 50);
+
+    const auto heldOff = chaos::simulation::classify(held, false);
+    const auto heldOn = chaos::simulation::classify(held, true);
+    auto countRoles = [](const std::vector<ShellRole> &roles) {
+        std::array<std::size_t, 3> counts{0, 0, 0};
+        for (ShellRole role : roles) {
+            switch (role) {
+            case ShellRole::Chosen:
+                ++counts[0];
+                break;
+            case ShellRole::Paired:
+                ++counts[1];
+                break;
+            case ShellRole::Hidden:
+                ++counts[2];
+                break;
+            }
+        }
+        return counts;
+    };
+    const auto offCounts = countRoles(heldOff.shells);
+    const auto onCounts = countRoles(heldOn.shells);
+    EXPECT(heldOff.source == SourceRole::Chosen);
+    EXPECT(offCounts[0] == 30 && offCounts[1] == 0 && offCounts[2] == 20);
+    EXPECT(heldOn.source == SourceRole::Chosen);
+    EXPECT(onCounts[0] == 25 && onCounts[1] == 25 && onCounts[2] == 0);
+
+    // A same-frame AV edit at Held recomputes centers and keeps radii.
+    const Snapshot heldCopy = held;
+    const ApplyResult heldEdit = simulation.apply(Command::setAv(2.0));
+    EXPECT(heldEdit.outcome == Outcome::Applied);
+    EXPECT(heldEdit.reason.empty());
+    EXPECT(heldEdit.revision == held.revision + 1);
+    const Snapshot edited = simulation.snapshot();
+    expectState(edited,
+                ExpectedState{1, held.revision + 1, RunPhase::Held, 600, 2.0, 5, true},
+                "I2 replay held AV edit");
+    EXPECT(edited.waves.size() == heldCopy.waves.size());
+    for (std::size_t index = 0;
+         index < edited.waves.size() && index < heldCopy.waves.size(); ++index) {
+        EXPECT(edited.waves[index].emission == heldCopy.waves[index].emission);
+        EXPECT(near(edited.waves[index].radius, heldCopy.waves[index].radius));
+        EXPECT(near(edited.waves[index].centerX, heldCopy.waves[index].centerX * 2.0));
+    }
+
+    // Stop and a new run retain AV and N while the held snapshot stays unchanged.
+    const ApplyResult stopped = simulation.apply(Command::stop());
+    EXPECT(stopped.outcome == Outcome::Applied);
+    EXPECT(stopped.reason.empty());
+    EXPECT(stopped.revision == heldEdit.revision + 1);
+    expectState(simulation.snapshot(),
+                ExpectedState{1, stopped.revision, RunPhase::Stopped, 0, 2.0, 5, true},
+                "I2 replay stop after held");
+    const ApplyResult restarted = simulation.apply(Command::start());
+    EXPECT(restarted.outcome == Outcome::Applied);
+    EXPECT(restarted.reason.empty());
+    EXPECT(restarted.revision == stopped.revision + 1);
+    expectState(simulation.snapshot(),
+                ExpectedState{2, restarted.revision, RunPhase::Running, 0, 2.0, 5, true},
+                "I2 replay new run");
+    EXPECT(sameSnapshot(held, heldCopy));
+}
+
 void checkInvariants()
 {
     auto created = Simulation::create(SimulationConfig{2, false}, 1.5);
@@ -1070,6 +1254,7 @@ int main()
     checkStoppedEdits();
     checkPauseResumeNearEndpoint();
     checkAcceptanceTrace();
+    checkI2ReplayWithRevisionOffset();
     checkInvariants();
     checkInvalidImmutability();
     checkParameterDefinitions();

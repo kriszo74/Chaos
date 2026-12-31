@@ -2,6 +2,7 @@
 #include "chaos/simulation/simulation.h"
 
 #include "chaos/simulation/geometry.h"
+#include "chaos/source_interaction/boundary.h"
 
 #include <algorithm>
 #include <cmath>
@@ -148,6 +149,10 @@ ApplyResult Simulation::advance(Frame frames)
 
 Snapshot Simulation::snapshot() const
 {
+    // Disabled-interaction reference path: the accepted Source Interaction
+    // boundary (chaos::source_interaction) declares only a namespace and no
+    // model or calculation API, so no model evaluation occurs here. The
+    // single-source simulationGeometry calculation remains authoritative.
     const SimulationGeometry geometry = simulationGeometry(frame_, av_, resolution_);
     Snapshot result;
     result.runId = runId_;

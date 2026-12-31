@@ -95,6 +95,34 @@ def row_environment(row: Dict[str, Any]) -> Dict[str, str]:
     return env
 
 
+QT_PREFIX_REL = Path("build/toolchain/Qt/6.12.1/gcc_64")
+
+
+def main_worktree_root(root: Path) -> Path | None:
+    proc = run_command(["git", "-C", str(root), "rev-parse", "--path-format=absolute", "--git-common-dir"], root)
+    if proc.returncode != 0:
+        return None
+    common = Path(proc.stdout.strip()).resolve()
+    if common.name != ".git":
+        return None
+    return common.parent
+
+
+def resolve_qt_prefix(root: Path, environ: Dict[str, str] | None = None) -> Path:
+    env = os.environ if environ is None else environ
+    explicit = env.get("CHAOS_QT_PREFIX")
+    if explicit:
+        return Path(explicit)
+    candidates = [root / QT_PREFIX_REL]
+    main_root = main_worktree_root(root)
+    if main_root is not None and main_root != root:
+        candidates.append(main_root / QT_PREFIX_REL)
+    for candidate in candidates:
+        if candidate.exists():
+            return candidate
+    return candidates[0]
+
+
 def configure_and_build(stage: Path, build: Path, row: Dict[str, Any], testing: bool, root: Path) -> subprocess.CompletedProcess:
     cmake_args = [
         "cmake", "-S", str(stage), "-B", str(build),
@@ -105,7 +133,7 @@ def configure_and_build(stage: Path, build: Path, row: Dict[str, Any], testing: 
         cmake_args.append("-DCMAKE_DISABLE_FIND_PACKAGE_Qt6=ON")
     env = row_environment(row)
     if row.get("qt"):
-        qt_prefix = Path(os.environ.get("CHAOS_QT_PREFIX", str(root / "build/toolchain/Qt/6.12.1/gcc_64")))
+        qt_prefix = resolve_qt_prefix(root, env)
         if qt_prefix.exists():
             existing = env.get("CMAKE_PREFIX_PATH", "")
             env["CMAKE_PREFIX_PATH"] = str(qt_prefix) + (":" + existing if existing else "")
@@ -197,7 +225,63 @@ def _string_list(value: Any, label: str, errors: List[str], *, allow_empty: bool
     return list(value)
 
 
-def config_policy_errors(config: Dict[str, Any], allowlist: Dict[str, Any]) -> List[str]:
+def production_dependency_errors(root: Path, allowlist: Dict[str, Any], config: Dict[str, Any]) -> List[str]:
+    """Require every row's staged modules to include the transitive production links."""
+    if not isinstance(config, dict) or not isinstance(config.get("rows"), list):
+        return []
+    sys.path.insert(0, str(HERE))
+    import guard as architecture_guard  # local checker model for the actual CMake links
+
+    try:
+        model = architecture_guard.parse_build(root)
+    except Exception as exc:
+        return [f"cannot parse CMake build graph for isolation dependency closure: {exc}"]
+    prod_map, test_map = architecture_guard.module_target_map(allowlist)
+    modules = allowlist.get("modules", {})
+    if not isinstance(modules, dict):
+        modules = {}
+    direct: Dict[str, set[str]] = {name: set() for name in modules}
+    for target_name, target in model.targets.items():
+        from_mod = prod_map.get(target_name) or test_map.get(target_name)
+        if from_mod not in direct:
+            continue
+        for item, _visibility in target.links:
+            resolved = model.aliases.get(item, item)
+            to_mod = prod_map.get(resolved)
+            if to_mod and to_mod != from_mod:
+                direct[from_mod].add(to_mod)
+
+    def closure(module: str) -> set[str]:
+        required: set[str] = set()
+        stack = [module]
+        while stack:
+            current = stack.pop()
+            for dep in direct.get(current, ()):
+                if dep not in required:
+                    required.add(dep)
+                    stack.append(dep)
+        return required
+
+    errors: List[str] = []
+    for row in config.get("rows", []):
+        if not isinstance(row, dict):
+            continue
+        row_id = row.get("id")
+        if not isinstance(row_id, str) or not row_id.strip():
+            continue
+        row_modules = row.get("modules")
+        if not isinstance(row_modules, list) or not all(isinstance(item, str) for item in row_modules):
+            continue
+        staged = set(row_modules)
+        for module in sorted(staged):
+            for missing in sorted(closure(module) - staged):
+                errors.append(
+                    f"{row_id}: modules omit required production dependency {missing} for {module}"
+                )
+    return errors
+
+
+def config_policy_errors(config: Dict[str, Any], allowlist: Dict[str, Any], root: Path | None = None) -> List[str]:
     errors: List[str] = []
     if not isinstance(config, dict):
         return ["isolation matrix config must be a JSON object"]
@@ -258,6 +342,8 @@ def config_policy_errors(config: Dict[str, Any], allowlist: Dict[str, Any]) -> L
         errors.append(f"product target {target} is not covered by any isolation matrix row")
     for target in sorted(known_test - covered_test):
         errors.append(f"test target {target} is not covered by any isolation matrix row")
+    if root is not None:
+        errors.extend(production_dependency_errors(root, allowlist, config))
     return errors
 
 
@@ -275,7 +361,7 @@ def main() -> int:
     except Exception as exc:
         print(f"FAIL config: cannot load matrix or allowlist JSON: {exc}", file=sys.stderr)
         return 2
-    policy_errors = config_policy_errors(config, allowlist)
+    policy_errors = config_policy_errors(config, allowlist, root)
     if policy_errors:
         for message in policy_errors:
             print(f"FAIL config: {message}", file=sys.stderr)

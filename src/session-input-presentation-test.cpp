@@ -8,8 +8,10 @@
 #include <QAbstractButton>
 #include <QApplication>
 #include <QChronoTimer>
+#include <QLabel>
 #include <QLineEdit>
 #include <QMouseEvent>
+#include <QSignalSpy>
 #include <QSlider>
 #include <QTest>
 #include <QToolButton>
@@ -41,6 +43,9 @@ constexpr const char *dropConfig =
     "visible_phase_duration = 1\n"
     "imperceptible_phase_duration = 1\n"
     "complementary_display = false\n";
+
+const QColor approvedTurquoise(0x40, 0xE0, 0xD0);
+const QColor approvedCoral(0xFF, 0x52, 0x63);
 
 std::chrono::nanoseconds secondsNs(double seconds)
 {
@@ -288,6 +293,9 @@ void sessionInputRoutingImpl()
         QTest::mouseRelease(&view, Qt::LeftButton, {}, source);
         QVERIFY(sourcePopup->isVisible());
         const QPoint sourceOpened = sourcePopup->pos();
+        QCOMPARE(sourceOpened,
+                 QPoint(source.x() - sourcePopup->width() / 2,
+                        source.y() - 24 - sourcePopup->height()));
         QTest::mouseClick(&view, Qt::LeftButton, {}, source);
         QVERIFY(sourcePopup->isVisible());
         QCOMPARE(sourcePopup->pos(), sourceOpened);
@@ -317,7 +325,74 @@ void sessionInputRoutingImpl()
         QCOMPARE(view.frame()->worldToView, beforeInvalid.worldToView);
         QCOMPARE(view.frame()->projection, beforeInvalid.projection);
         QCOMPARE(view.grab().toImage(), imageBeforeInvalid);
-        QTest::mouseRelease(&view, Qt::LeftButton, {}, {20, 20});
+        // The active gesture survives the rejected move and still orbits.
+        QTest::mouseMove(&view, {120, 80});
+        QVERIFY(view.frame()->worldToView != beforeInvalid.worldToView);
+        QTest::mouseRelease(&view, Qt::LeftButton, {}, {120, 80});
+
+        // Non-finite and out-of-range presses/releases are rejected without
+        // opening popups or changing the camera/image.
+        const auto stableFrame = *view.frame();
+        const QImage stableImage = view.grab().toImage();
+        const auto sendPointer = [&](QEvent::Type type, const QPointF &position,
+                                     Qt::MouseButton button, Qt::MouseButtons buttons) {
+            QMouseEvent event(type, position, QPointF(view.mapToGlobal(QPoint(0, 0))),
+                              button, buttons, Qt::NoModifier);
+            QApplication::sendEvent(&view, &event);
+            return event.isAccepted();
+        };
+        const QPointF nanPosition(std::numeric_limits<double>::quiet_NaN(),
+                                  std::numeric_limits<double>::quiet_NaN());
+        const QPointF hugePosition(1e300, 1e300);
+        QVERIFY(!sendPointer(QEvent::MouseButtonPress, nanPosition, Qt::LeftButton,
+                             Qt::LeftButton));
+        QVERIFY(!sendPointer(QEvent::MouseButtonPress, hugePosition, Qt::LeftButton,
+                             Qt::LeftButton));
+        QVERIFY(!sendPointer(QEvent::MouseButtonPress, nanPosition, Qt::RightButton,
+                             Qt::RightButton));
+        QVERIFY(!sendPointer(QEvent::MouseButtonPress, hugePosition, Qt::RightButton,
+                             Qt::RightButton));
+        QVERIFY(!sourcePopup->isVisible());
+        QVERIFY(!resolutionPopup->isVisible());
+        QCOMPARE(view.frame()->worldToView, stableFrame.worldToView);
+        QCOMPARE(view.frame()->projection, stableFrame.projection);
+        QCOMPARE(view.grab().toImage(), stableImage);
+
+        // An invalid release cancels the active gesture instead of leaving it stuck.
+        QTest::mousePress(&view, Qt::LeftButton, {}, {30, 30});
+        const auto beforeInvalidRelease = *view.frame();
+        QVERIFY(!sendPointer(QEvent::MouseButtonRelease, nanPosition, Qt::LeftButton,
+                             Qt::NoButton));
+        QMouseEvent heldMove(QEvent::MouseMove, QPointF(150, 100),
+                             QPointF(view.mapToGlobal(QPoint(150, 100))),
+                             Qt::NoButton, Qt::LeftButton, Qt::NoModifier);
+        QApplication::sendEvent(&view, &heldMove);
+        QCOMPARE(view.frame()->worldToView, beforeInvalidRelease.worldToView);
+        QVERIFY(!resolutionPopup->isVisible());
+
+        // Middle-button events are not swallowed by the session pointer route.
+        QMouseEvent middlePress(QEvent::MouseButtonPress, QPointF(40, 40),
+                                QPointF(view.mapToGlobal(QPoint(40, 40))),
+                                Qt::MiddleButton, Qt::MiddleButton, Qt::NoModifier);
+        QApplication::sendEvent(&view, &middlePress);
+        QVERIFY(!middlePress.isAccepted());
+        QMouseEvent middleRelease(QEvent::MouseButtonRelease, QPointF(40, 40),
+                                  QPointF(view.mapToGlobal(QPoint(40, 40))),
+                                  Qt::MiddleButton, Qt::NoButton, Qt::NoModifier);
+        QApplication::sendEvent(&view, &middleRelease);
+        QVERIFY(!middleRelease.isAccepted());
+
+        // Losing the mouse grab cancels an active gesture instead of leaving it stuck.
+        QTest::mousePress(&view, Qt::LeftButton, {}, {30, 30});
+        const auto beforeCancel = *view.frame();
+        QEvent ungrab(QEvent::UngrabMouse);
+        QApplication::sendEvent(&view, &ungrab);
+        QMouseEvent postCancelMove(QEvent::MouseMove, QPointF(150, 100),
+                                   QPointF(view.mapToGlobal(QPoint(150, 100))),
+                                   Qt::NoButton, Qt::LeftButton, Qt::NoModifier);
+        QApplication::sendEvent(&view, &postCancelMove);
+        QCOMPARE(view.frame()->worldToView, beforeCancel.worldToView);
+        QTest::mouseRelease(&view, Qt::LeftButton, {}, {150, 100});
     }
 
     // Right-click anchor placement, overlay consumption and hit targets.
@@ -448,11 +523,98 @@ void sessionInputRoutingImpl()
         QCOMPARE(sourcePopup->pos(), sourceOpenedAgain);
 
         // Outside click closes both and still starts an orbit drag.
-        QTest::mousePress(&view, Qt::LeftButton, {}, {750 - 20, 20});
+        QTest::mousePress(&view, Qt::LeftButton, {}, {view.width() - 20, 20});
         QVERIFY(!sourcePopup->isVisible() && !resolutionPopup->isVisible());
         QTest::mouseMove(&view, {600, 90});
         QVERIFY(view.frame()->worldToView != beforeOverlay.worldToView);
         QTest::mouseRelease(&view, Qt::LeftButton, {}, {600, 90});
+
+        // An active left drag continues orbiting while crossing the controls overlay.
+        const auto beforeCrossing = *view.frame();
+        QTest::mousePress(&view, Qt::LeftButton, {}, {80, 80});
+        QTest::mouseMove(&view, controlsPoint);
+        QVERIFY(view.frame()->worldToView != beforeCrossing.worldToView);
+        const auto afterOverlayCrossing = *view.frame();
+        QTest::mouseMove(&view, {200, 160});
+        QVERIFY(view.frame()->worldToView != afterOverlayCrossing.worldToView);
+        QTest::mouseRelease(&view, Qt::LeftButton, {}, {200, 160});
+        QVERIFY(!sourcePopup->isVisible());
+    }
+
+    // Programmatic session right-press fallback and stale-anchor protection.
+    {
+        auto opened = openSession(dropConfig);
+        QVERIFY(opened);
+        SpaceView view;
+        view.resize(700, 520);
+        view.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&view));
+        AttachedSession attached(view, std::move(*opened),
+                                 [&view](const auto &frame, const auto &effects) {
+                                     view.presentSessionView(frame, effects);
+                                 });
+        auto *sourcePopup = view.findChild<QWidget *>("source-popup");
+        auto *resolutionPopup = view.findChild<QWidget *>("resolution-popup");
+        QVERIFY(sourcePopup && resolutionPopup);
+
+        const QPoint source = view.rect().center();
+        QTest::mouseClick(&view, Qt::RightButton, {}, source);
+        QVERIFY(resolutionPopup->isVisible());
+        const QPoint centerPlacement = resolutionPopup->pos();
+        QTest::keyClick(resolutionPopup, Qt::Key_Escape);
+        QVERIFY(!resolutionPopup->isVisible());
+
+        QTest::mouseClick(&view, Qt::LeftButton, {}, source);
+        QVERIFY(sourcePopup->isVisible());
+        QTest::mouseClick(&view, Qt::RightButton, {}, sourcePopup->geometry().center());
+        QVERIFY(!resolutionPopup->isVisible());
+        QTest::keyClick(sourcePopup, Qt::Key_Escape);
+        QVERIFY(!sourcePopup->isVisible());
+
+        chaos::interaction::PointerInput rightPress;
+        rightPress.action = chaos::interaction::PointerAction::Press;
+        rightPress.changedButton = chaos::interaction::PointerButton::Right;
+        rightPress.heldMask = chaos::interaction::PointerButton::Right;
+        rightPress.x = 10.0;
+        rightPress.y = 10.0;
+        rightPress.target = chaos::interaction::HitTarget::Scene;
+        attached.driver().dispatch(SessionInput::pointerInput(rightPress));
+        QVERIFY(resolutionPopup->isVisible());
+        QCOMPARE(resolutionPopup->pos(), centerPlacement);
+        QVERIFY(view.rect().adjusted(8, 8, -8, -8).contains(resolutionPopup->geometry()));
+    }
+
+    // Session-backed source popup placement flips below near the top edge.
+    {
+        auto opened = openSession(dropConfig);
+        QVERIFY(opened);
+        QVERIFY(setStoppedAv(*opened, 7.25));
+        QVERIFY(runDropTo(*opened, 2.0, true));
+        SpaceView view;
+        view.resize(700, 400);
+        view.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&view));
+        AttachedSession attached(view, std::move(*opened),
+                                 [&view](const auto &frame, const auto &effects) {
+                                     view.presentSessionView(frame, effects);
+                                 });
+        auto *sourcePopup = view.findChild<QWidget *>("source-popup");
+        QVERIFY(sourcePopup);
+        QVERIFY(sendWheel(view, {0, -1920}));
+        QTest::mousePress(&view, Qt::LeftButton, {}, {100, 100});
+        QTest::mouseMove(&view, {200, 200});
+        QTest::mouseRelease(&view, Qt::LeftButton, {}, {200, 200});
+        const auto frameView = attached.driver().view();
+        const QPointF projected =
+            independentProject(view.size(), view.devicePixelRatioF(), frameView.orientation,
+                               frameView.log2Zoom, {frameView.snapshot.sourceX, 0.0, 0.0});
+        QVERIFY(view.rect().adjusted(16, 16, -16, -16).contains(projected.toPoint()));
+        QTest::mouseClick(&view, Qt::LeftButton, {}, projected.toPoint());
+        QVERIFY(sourcePopup->isVisible());
+        QCOMPARE(sourcePopup->pos(),
+                 QPoint(qRound(projected.x()) - sourcePopup->width() / 2,
+                        qRound(projected.y()) + 24));
+        QVERIFY(view.rect().adjusted(8, 8, -8, -8).contains(sourcePopup->geometry()));
     }
 
     // Hit target follows the session FrameView projection after a camera change.
@@ -482,8 +644,7 @@ void sessionInputRoutingImpl()
                                {beforeOrbit.snapshot.sourceX, 0.0, 0.0});
         QTest::mouseClick(&view, Qt::LeftButton, {}, projected.toPoint());
         QVERIFY(sourcePopup->isVisible());
-        QVERIFY(view.jelenpontColor() == view.chosenColor() ||
-                view.jelenpontColor() == view.complementaryColor());
+        QCOMPARE(view.jelenpontColor(), approvedTurquoise);
         QTest::keyClick(sourcePopup, Qt::Key_Escape);
         QVERIFY(!sourcePopup->isVisible());
 
@@ -556,6 +717,7 @@ void sessionCameraPhasesImpl()
             // Start through the production driver edge so the wake token and
             // timer are live while camera input is applied.
             attached.driver().toggle();
+            timer->setInterval(std::chrono::minutes(1));
             QCOMPARE(attached.driver().view().snapshot.phase, RunPhase::Running);
             QCOMPARE(attached.driver().view().snapshot.frame, qint64(0));
             QVERIFY(attached.driver().pendingWakeToken().has_value());
@@ -573,9 +735,13 @@ void sessionCameraPhasesImpl()
             QVERIFY(beforeWake.has_value());
 
         // Orbit and zoom work in every phase without touching simulation state.
+        QSignalSpy paintSpy(&view, &SpaceView::framePainted);
+        QVERIFY(paintSpy.isValid());
         QTest::mousePress(&view, Qt::LeftButton, {}, {20, 20});
         QTest::mouseMove(&view, {140, 90});
         QTest::mouseRelease(&view, Qt::LeftButton, {}, {140, 90});
+        QCoreApplication::processEvents();
+        QVERIFY(paintSpy.count() > 0);
         const auto afterOrbit = attached.driver().view();
         QVERIFY(afterOrbit.orientation.x != before.orientation.x ||
                 afterOrbit.orientation.y != before.orientation.y ||
@@ -591,9 +757,12 @@ void sessionCameraPhasesImpl()
         QCOMPARE(timer->isActive(), runningCase);
 
         const auto beforeWheel = *view.frame();
+        const int paintsBeforeWheel = paintSpy.count();
         QVERIFY(sendWheel(view, {0, 120}));
+        QCoreApplication::processEvents();
+        QVERIFY(paintSpy.count() > paintsBeforeWheel);
         const auto afterWheel = attached.driver().view();
-        QVERIFY(afterWheel.log2Zoom != afterOrbit.log2Zoom);
+        QVERIFY(std::abs(afterWheel.log2Zoom - (afterOrbit.log2Zoom + 120.0 / 960.0)) < 1e-12);
         QVERIFY(view.frame()->projection != beforeWheel.projection);
         QCOMPARE(view.frame()->worldToView, beforeWheel.worldToView);
         QCOMPARE(afterWheel.snapshot.revision, beforeRevision);
@@ -603,6 +772,20 @@ void sessionCameraPhasesImpl()
         QCOMPARE(timer->isActive(), runningCase);
         QVERIFY(!attached.driver().pendingPaintToken().has_value());
         QVERIFY(checkOrthographicFrame(view, afterWheel.orientation, afterWheel.log2Zoom));
+
+        // Angle delta takes precedence over pixel delta and zoom changes exactly.
+        const int paintsBeforePrecedence = paintSpy.count();
+        QVERIFY(sendWheel(view, {0, 120}, {0, -65}));
+        QCoreApplication::processEvents();
+        QVERIFY(paintSpy.count() > paintsBeforePrecedence);
+        const auto afterPrecedenceWheel = attached.driver().view();
+        QVERIFY(std::abs(afterPrecedenceWheel.log2Zoom -
+                         (afterWheel.log2Zoom + 120.0 / 960.0)) < 1e-12);
+        QCOMPARE(afterPrecedenceWheel.snapshot.revision, beforeRevision);
+        QCOMPARE(afterPrecedenceWheel.snapshot.frame, phaseCase.frame);
+        QCOMPARE(afterPrecedenceWheel.snapshot.phase, phaseCase.phase);
+        QVERIFY(checkOrthographicFrame(view, afterPrecedenceWheel.orientation,
+                                       afterPrecedenceWheel.log2Zoom));
 
         if (phaseCase.phase == RunPhase::Stopped || phaseCase.phase == RunPhase::Held) {
             const auto cameraOrientation = attached.driver().view().orientation;
@@ -624,6 +807,73 @@ void sessionCameraPhasesImpl()
             QCOMPARE(attached.driver().view().log2Zoom, zoom);
             attached.driver().stop();
         }
+    }
+
+    // Slowdown camera input echoes the pending paint token without arming the timer.
+    {
+        constexpr const char *slowdown =
+            "frame_handling = \"slowdown\"\n"
+            "resolution = 2\n"
+            "preview_count = 4\n"
+            "alternating_existence = true\n"
+            "visible_phase_duration = 1\n"
+            "imperceptible_phase_duration = 1\n"
+            "complementary_display = false\n";
+        auto opened = openSession(slowdown);
+        QVERIFY(opened);
+        SpaceView view;
+        view.resize(520, 400);
+        AttachedSession attached(view, std::move(*opened),
+                                 [&view](const auto &frame, const auto &effects) {
+                                     view.presentSessionView(frame, effects);
+                                 });
+        auto *timer = attached.driver().findChild<QChronoTimer *>();
+        QVERIFY(timer);
+        attached.driver().toggle();
+        QCOMPARE(attached.driver().view().snapshot.phase, RunPhase::Running);
+        QCOMPARE(attached.driver().view().snapshot.frame, qint64(0));
+        QVERIFY(!attached.driver().pendingWakeToken().has_value());
+        const auto pendingPaint = attached.driver().pendingPaintToken();
+        QVERIFY(pendingPaint.has_value());
+        QVERIFY(!timer->isActive());
+        const auto before = attached.driver().view();
+
+        QMouseEvent press(QEvent::MouseButtonPress, QPointF(20, 20), QPointF(20, 20),
+                          Qt::LeftButton, Qt::LeftButton, Qt::NoModifier);
+        QApplication::sendEvent(&view, &press);
+        QMouseEvent move(QEvent::MouseMove, QPointF(140, 90), QPointF(140, 90),
+                         Qt::NoButton, Qt::LeftButton, Qt::NoModifier);
+        QApplication::sendEvent(&view, &move);
+        QMouseEvent release(QEvent::MouseButtonRelease, QPointF(140, 90), QPointF(140, 90),
+                            Qt::LeftButton, Qt::NoButton, Qt::NoModifier);
+        QApplication::sendEvent(&view, &release);
+        QCOMPARE(attached.driver().pendingPaintToken(), pendingPaint);
+        QVERIFY(!attached.driver().pendingWakeToken().has_value());
+        QVERIFY(!timer->isActive());
+        const auto afterOrbit = attached.driver().view();
+        QVERIFY(afterOrbit.orientation.x != before.orientation.x ||
+                afterOrbit.orientation.y != before.orientation.y ||
+                afterOrbit.orientation.z != before.orientation.z);
+        QVERIFY(checkOrthographicFrame(view, afterOrbit.orientation, afterOrbit.log2Zoom));
+        QCOMPARE(afterOrbit.snapshot.revision, before.snapshot.revision);
+        QCOMPARE(afterOrbit.snapshot.frame, before.snapshot.frame);
+        QCOMPARE(afterOrbit.snapshot.phase, before.snapshot.phase);
+
+        QVERIFY(sendWheel(view, {0, 120}));
+        QCOMPARE(attached.driver().pendingPaintToken(), pendingPaint);
+        QVERIFY(!attached.driver().pendingWakeToken().has_value());
+        QVERIFY(!timer->isActive());
+        const auto afterWheel = attached.driver().view();
+        QCOMPARE(afterWheel.snapshot.revision, before.snapshot.revision);
+        QCOMPARE(afterWheel.snapshot.frame, before.snapshot.frame);
+        QCOMPARE(afterWheel.snapshot.phase, before.snapshot.phase);
+
+        attached.driver().painted();
+        QVERIFY(!attached.driver().pendingPaintToken().has_value());
+        QVERIFY(attached.driver().pendingWakeToken().has_value());
+        QVERIFY(timer->isActive());
+        timer->setInterval(std::chrono::minutes(1));
+        attached.driver().stop();
     }
 }
 
@@ -711,6 +961,26 @@ void sessionCommandPathImpl()
     QVERIFY(attached.driver().view().snapshot.revision > afterOpenRevision);
     QVERIFY(records.back().repaint);
 
+    // Rejected AV edits leave the session, presentation records and field unchanged.
+    const auto beforeInvalidText = attached.driver().view().snapshot;
+    const int recordsBeforeInvalidText = int(records.size());
+    field->setText("not-a-number");
+    QTest::keyClick(field, Qt::Key_Return);
+    QCOMPARE(attached.driver().view().snapshot.revision, beforeInvalidText.revision);
+    QCOMPARE(attached.driver().view().snapshot.av, beforeInvalidText.av);
+    QCOMPARE(view.av(), beforeInvalidText.av);
+    QCOMPARE(int(records.size()), recordsBeforeInvalidText);
+    QVERIFY(field->property("invalid").toBool());
+    QCOMPARE(field->text(), QStringLiteral("0.5"));
+
+    const int recordsBeforeInvalidAv = int(records.size());
+    view.setAv(std::numeric_limits<double>::quiet_NaN());
+    view.setAv(-1.0);
+    QCOMPARE(attached.driver().view().snapshot.revision, beforeInvalidText.revision);
+    QCOMPARE(attached.driver().view().snapshot.av, beforeInvalidText.av);
+    QCOMPARE(view.av(), beforeInvalidText.av);
+    QCOMPARE(int(records.size()), recordsBeforeInvalidAv);
+
     // Resolution selection from the right-click popup goes through the session.
     const auto beforeResolutionRevision = attached.driver().view().snapshot.revision;
     QTest::mouseClick(&view, Qt::RightButton, {}, {620, 80});
@@ -727,6 +997,21 @@ void sessionCommandPathImpl()
     QVERIFY(attached.driver().view().snapshot.revision > beforeResolutionRevision);
     QVERIFY(records.back().repaint);
     QCOMPARE(int(records.size()), beforeSelection + 1);
+
+    // Rejected programmatic resolution fallback leaves state, records and popup controls unchanged.
+    auto *resolutionCurrent = view.findChild<QLabel *>("resolution-current");
+    QVERIFY(resolutionCurrent);
+    const auto beforeProgrammaticResolution = attached.driver().view().snapshot;
+    const int recordsBeforeProgrammaticResolution = int(records.size());
+    view.setResolution(1);
+    QCOMPARE(view.resolution(), beforeProgrammaticResolution.resolution);
+    QCOMPARE(attached.driver().view().snapshot.resolution,
+             beforeProgrammaticResolution.resolution);
+    QCOMPARE(attached.driver().view().snapshot.revision,
+             beforeProgrammaticResolution.revision);
+    QCOMPARE(int(records.size()), recordsBeforeProgrammaticResolution);
+    QCOMPARE(resolutionCurrent->text(), QStringLiteral("5"));
+    QVERIFY(segment5->isChecked());
 
     // Toggle/Stop command path effects are emitted through the same session edge.
     const auto beforeStart = attached.driver().view().snapshot;
@@ -778,15 +1063,25 @@ void sessionCommandPathImpl()
     QTest::mouseClick(&controlView, Qt::LeftButton, {}, controlSource);
     auto *controlField = controlView.findChild<QLineEdit *>("av-field");
     QVERIFY(controlField && controlField->isVisible());
+    QSignalSpy paintSpy(&controlView, &SpaceView::framePainted);
+    QVERIFY(paintSpy.isValid());
+    QCoreApplication::processEvents();
+    paintSpy.clear();
     controlField->setText("2.25");
     QTest::keyClick(controlField, Qt::Key_Return);
     QCOMPARE(controlView.av(), 2.25);
+    QCoreApplication::processEvents();
+    QVERIFY(paintSpy.count() > 0);
+    paintSpy.clear();
     QTest::mouseClick(&controlView, Qt::RightButton, {}, {650, 80});
     auto *controlSegment = controlView.findChild<QAbstractButton *>("resolution-5");
     QVERIFY(controlSegment && controlSegment->isVisible());
+    paintSpy.clear();
     QTest::mouseClick(controlSegment, Qt::LeftButton);
     QCOMPARE(controlView.resolution(), 5);
     QCOMPARE(controlView.av(), 2.25);
+    QCoreApplication::processEvents();
+    QVERIFY(paintSpy.count() > 0);
 }
 
 void sessionCoherentPresentationImpl()
@@ -835,16 +1130,30 @@ void sessionCoherentPresentationImpl()
         // Ring uses the chosen color at 65% opacity over the background.
         const QPointF ringTop(circles[0].center.x(), circles[0].center.y() - circles[0].radius);
         const QImage stoppedImage = view.grab().toImage();
-        int bestRed = 0;
-        int bestBlue = 0;
+        const QColor ringBackground(3, 5, 12);
+        const double ringAlpha = 166.0 / 255.0;
+        const QColor expectedRing(
+            qRound(chosen.red() * ringAlpha + ringBackground.red() * (1.0 - ringAlpha)),
+            qRound(chosen.green() * ringAlpha + ringBackground.green() * (1.0 - ringAlpha)),
+            qRound(chosen.blue() * ringAlpha + ringBackground.blue() * (1.0 - ringAlpha)));
+        QColor closestRingPixel;
+        int closestDistance = std::numeric_limits<int>::max();
         for (int dy = -2; dy <= 2; ++dy) {
             for (int dx = -2; dx <= 2; ++dx) {
                 const QColor pixel = pixelAt(stoppedImage, ringTop + QPointF(dx, dy));
-                bestRed = std::max(bestRed, pixel.red());
-                bestBlue = std::max(bestBlue, pixel.blue());
+                const int distance = std::abs(pixel.red() - expectedRing.red()) +
+                                     std::abs(pixel.green() - expectedRing.green()) +
+                                     std::abs(pixel.blue() - expectedRing.blue());
+                if (distance < closestDistance) {
+                    closestDistance = distance;
+                    closestRingPixel = pixel;
+                }
             }
         }
-        QVERIFY(bestRed > bestBlue + 40);
+        QVERIFY2(closestDistance <= 12,
+                 qPrintable(QStringLiteral("ring actual %1 expected %2")
+                                .arg(closestRingPixel.name(), expectedRing.name())));
+        QCOMPARE(pixelAt(stoppedImage, circles[0].center), ringBackground);
 
         // Orbiting the stopped view rotates the preview family axis with the camera.
         QTest::mousePress(&view, Qt::LeftButton, {}, {15, 15});
@@ -866,7 +1175,10 @@ void sessionCoherentPresentationImpl()
         }
 
         // Starting a run hides the preview immediately at frame 0.
+        auto *timer = attached.driver().findChild<QChronoTimer *>();
+        QVERIFY(timer);
         attached.driver().toggle();
+        timer->setInterval(std::chrono::minutes(1));
         QCOMPARE(view.phase(), RunPhase::Running);
         QCOMPARE(view.simulationFrame(), qint64(0));
         QVERIFY(view.previewCircles().isEmpty());
@@ -875,6 +1187,45 @@ void sessionCoherentPresentationImpl()
         QVERIFY(pixelAt(runningImage, probe) == QColor(3, 5, 12));
         attached.driver().stop();
         QVERIFY(!view.previewCircles().isEmpty());
+
+        // Paused at frame 0 hides previews too; Stop restores them.
+        attached.driver().toggle();
+        timer->setInterval(std::chrono::minutes(1));
+        attached.driver().toggle();
+        QCOMPARE(view.phase(), RunPhase::Paused);
+        QCOMPARE(view.simulationFrame(), qint64(0));
+        QVERIFY(view.previewCircles().isEmpty());
+        const QImage pausedImage = view.grab().toImage();
+        QVERIFY(pixelAt(pausedImage, probe) == QColor(3, 5, 12));
+        attached.driver().stop();
+        QCOMPARE(view.phase(), RunPhase::Stopped);
+        QVERIFY(!view.previewCircles().isEmpty());
+    }
+
+    // Session-backed paired source role at an odd impulse and its rendered color.
+    {
+        auto opened = openSession(dropConfig);
+        QVERIFY(opened);
+        QVERIFY(runDropTo(*opened, 1.0, true));
+        QCOMPARE(opened->view().snapshot.frame, qint64(60));
+        QCOMPARE(opened->view().snapshot.phase, RunPhase::Paused);
+        SpaceView view;
+        view.resize(500, 400);
+        view.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&view));
+        AttachedSession attached(view, std::move(*opened),
+                                 [&view](const auto &frame, const auto &effects) {
+                                     view.presentSessionView(frame, effects);
+                                 });
+        const auto frameView = attached.driver().view();
+        QCOMPARE(frameView.snapshot.frame, qint64(60));
+        QCOMPARE(frameView.roles.source, chaos::interaction::SourceRole::Paired);
+        QCOMPARE(view.jelenpontColor(), approvedCoral);
+        QVERIFY(view.previewCircles().isEmpty());
+        const QPointF source = independentProject(view.size(), view.devicePixelRatioF(),
+                                                  frameView.orientation, frameView.log2Zoom,
+                                                  {frameView.snapshot.sourceX, 0.0, 0.0});
+        QVERIFY(pairedColorPixel(pixelAt(view, source)));
     }
 
     // Shell roles, palette, hidden interiors, opacity and diffuse lighting at
@@ -943,7 +1294,7 @@ void sessionCoherentPresentationImpl()
             QCOMPARE(frameView.roles.shells[static_cast<std::size_t>(k)], expectedRole);
         }
         QCOMPARE(frameView.roles.source, chaos::interaction::SourceRole::Chosen);
-        QCOMPARE(view.jelenpontColor(), view.chosenColor());
+        QCOMPARE(view.jelenpontColor(), approvedTurquoise);
 
         const auto shellCenter = [&](int index) {
             const double emissionTime = double(index) / resolution;

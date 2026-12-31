@@ -19,8 +19,11 @@ temporary exceptions. The checker reports `rule`, `target`, `source`,
   runs the live graph/header guards with exceptions, all checker fixtures, and
   the git scope comparison for the trusted task scope.
 - Integration candidate:
-  `tests/architecture/run-integration-check.sh <scope.json>` runs the local
-  verification and the complete isolation matrix.
+  `tests/architecture/run-integration-check.sh <scope.json> [<revision>]` runs
+  the local verification and the complete isolation matrix; with `<revision>`
+  it creates and cleans a temporary detached worktree at that committed
+  candidate, and the matrix resolves the Qt prefix from the current root or
+  the main-worktree fallback.
 - Isolation matrix: `tests/architecture/run-isolation-matrix.sh` stages each
   module row with only its declared dependency closure, checks product-only
   builds with `BUILD_TESTING=OFF`, and runs its registered suites with testing
@@ -143,9 +146,11 @@ model, law, registry, plugin loader or payload), keeps its private unit under
 `src/source-interaction/internal/`, and has no Chaos or Qt links. The
 allowlist keeps no outgoing edge from `source-interaction` and an explicit
 empty `value_header_roots: []`; the only approved incoming production edge is
-the existing private `simulation -> source-interaction` permission, which L2
-may use later. Required suite `chaos-source-interaction` is registered under
-`BUILD_TESTING` and the `source-interaction-qt-free` isolation row is active.
+the approved private `simulation -> source-interaction` permission, which L2
+activated in story 15.1 (`6ae572f`, isolation closure fix `6c01287`) via a
+private link and the namespace-only boundary include. Required suite
+`chaos-source-interaction` is registered under `BUILD_TESTING` and the
+`source-interaction-qt-free` isolation row is active.
 
 Reverse dependency evidence is covered by three fixture families: the
 existing reverse link fixture (`mut_reverse_model_edge`) adds a
@@ -238,8 +243,10 @@ above are removed from `allowlist.json`; the legacy color adapter remains in
 `src/session-popup-test.cpp` (`sessionInputRoutingTest`, `sessionCameraPhasesTest`,
 `sessionCommandPathTest`, `sessionCoherentPresentationTest`,
 `sessionPopupAccessibilityFocusTest`, `sessionPopupEffectsCoexistenceTest`) and
-are documented in `tests/gui/TESTING.md`. Trusted scope:
-`tests/architecture/scopes/2-1-route-input-and-paint-through-one-view.json`.
+are documented in `tests/gui/TESTING.md`. Successor trusted scope:
+`tests/architecture/scopes/2-1-route-input-and-paint-through-one-view-merged-follow-up.json`
+(base `6ba8de7`, keeping the earlier trusted records unchanged and covering the
+committed G2 follow-up and record-only paths after the merged mainline baseline).
 Final candidate receipts are recorded in the story result.
 
 ## Verification record
@@ -567,11 +574,13 @@ Final candidate receipts are recorded in the story result.
     passed, planned `tools-qt-free` skipped.
   - Protected Simulation/Interaction/GUI sources and tests, `src/config.toml`,
     ticket plans and other ticket artifacts remained unchanged. This record is
-    the L1 handoff receipt for L2; Integration/owner acceptance of the shared
-    root registration, the new public boundary and the policy/documentation
-    updates remains an explicit pending operator action and is not fabricated
-    by automation. The pre-existing stale `tests/gui/TESTING.md` count is
-    deferred to the GUI owner; no source or test defect results from it.
+    the L1 handoff receipt for L2; the Operator Confirmation recorded in the L1
+    result receipt (`story-establish-an-independent-model-boundary-result.md#operator-confirmation`)
+    and `70fd64d` accepted the shared root registration, the new public boundary
+    and the policy/documentation updates, and the program decision of
+    2026-12-31 cleared the L2 start gate. The stale `tests/gui/TESTING.md` count
+    was fixed by the G2 retrospective on main (`0b510f4`); no source or test
+    defect results from it.
 
 - T1 explicit headless case (2026-12-29, baseline `3c296735ab8a0f81576c610ebedd01143f386a60`):
   - Added optional `CHAOS_BUILD_TOOLS` (default `ON`), the `chaos-tools`
@@ -642,6 +651,20 @@ Final candidate receipts are recorded in the story result.
     G2 result.
   - The four G2 production bridge exceptions were retired; the two new named
     test-only exceptions were trimmed to referenced facade headers/symbols.
+  - Integration-owner approval for these shared allowlist/inventory changes
+    was recorded on 2026-12-30; concurrent mainline edits to these shared files
+    are to be resolved preserving both sides during integration.
+  - On 2026-12-31 the operator approved the successor scope record
+    `tests/architecture/scopes/2-1-route-input-and-paint-through-one-view-follow-up.json`
+    covering the orchestrator-owned `deferred-work.md` ledger path while the
+    original trusted scope record stayed unchanged; local verification passed
+    with 125/125 fixtures and the successor scope check.
+  - On 2026-12-31 the operator approved the merged-mainline successor scope
+    record
+    `tests/architecture/scopes/2-1-route-input-and-paint-through-one-view-merged-follow-up.json`
+    based at `6ba8de7` so the merged mainline paths are outside the checked
+    range and only the committed G2 follow-up and record-only paths remain;
+    local verification passed with 128/128 fixtures and that scope check.
 
 - T2 replay and bounded scenarios (2026-12-31, baseline
   `6ba8de7ad02ce1b63aa988a065997a23a8ea6c4f`):

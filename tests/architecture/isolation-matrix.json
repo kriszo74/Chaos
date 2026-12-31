@@ -5,7 +5,7 @@
     {
       "id": "simulation-qt-free",
       "planned": false,
-      "modules": ["simulation"],
+      "modules": ["source-interaction", "simulation"],
       "test_modules": ["simulation"],
       "product_targets": ["chaos-simulation"],
       "test_targets": [
@@ -31,7 +31,7 @@
     {
       "id": "interaction-qt-free",
       "planned": false,
-      "modules": ["simulation", "interaction"],
+      "modules": ["source-interaction", "simulation", "interaction"],
       "test_modules": ["interaction"],
       "product_targets": ["chaos-interaction"],
       "test_targets": ["camera-test", "input-test", "session-test"],
@@ -46,7 +46,7 @@
     {
       "id": "tools-qt-free",
       "planned": false,
-      "modules": ["simulation", "tools", "cli"],
+      "modules": ["source-interaction", "simulation", "tools", "cli"],
       "test_modules": ["tools"],
       "product_targets": ["chaos-tools", "chaos-headless"],
       "test_targets": ["case-test", "cli-test", "replay-test"],
@@ -70,7 +70,7 @@
     {
       "id": "gui-without-tools",
       "planned": false,
-      "modules": ["simulation", "interaction", "gui"],
+      "modules": ["source-interaction", "simulation", "interaction", "gui"],
       "test_modules": [],
       "product_targets": ["space-view", "chaos"],
       "test_targets": ["space-view-test", "chaos-session-probe"],
