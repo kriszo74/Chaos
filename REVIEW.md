@@ -11,3 +11,4 @@ model: "DeepSeek V4.1 Flash 1214 (opencode-go/deepseek-v4.1-flash)"
 - For changes to popup layout or the minimum view size, run the native X11 check in addition to the offscreen suites.
 - Feature branches do not modify `AGENTS.md`, `TESTING.md`, `REVIEW.md` or `_bmad/custom/rules.toml`; proposed changes belong in `PROPOSALS.md` instead.
 - When a change adds, renames or moves a test, CTest case, build option or target, verify that any needed `TESTING.md` or `AGENTS.md` suite roster/command update is captured as a `PROPOSALS.md` entry.
+- For CLI/JSON adapters, verify every typed report field is serialized and covered by the report contract fixture, untrusted input is validated and bounded before use (string bytes, finite numeric values, depth/bytes/array limits, linear duplicate-key checks), and stdout write/flush failures produce the documented stderr diagnostic and exit code.

@@ -35,7 +35,6 @@ Feature branches never edit `AGENTS.md`, `TESTING.md`, `REVIEW.md` or `_bmad/cus
 ## REVIEW.md proposals
 
 <!-- Append pending entries here as: `- **<branch/ticket>** — <proposed change + evidence>.` -->
-- **feature/tools — epic-t2-scenarios / story 2.1** — Add this `Always check` bullet for CLI/JSON adapter changes: `- For CLI/JSON adapters, verify every typed report field is serialized and covered by the report contract fixture, stdout write/flush failures produce the documented stderr diagnostic and exit code, and untrusted JSON is bounded before allocation (depth/bytes/array limits, linear duplicate-key checks).` Evidence: T1 retrospective already proposed a CLI/report boundary checklist (`epic-t1-headless-retrospective.md` lines 29–40); T2 review hit the same boundary classes — missing `output: write-error` diagnostic, omitted command `framesAdvanced` serialization, missing JSON nesting/file-size limits, late array-limit checks and quadratic duplicate-key scanning (`story-replay-and-compare-bounded-scenarios-result.md` lines 124–126, 141, 163, 171, 174); `REVIEW.md` still has only GUI/popup and suite-roster checks (lines 7–12), while `tests/tools/report-schema.json` now provides the machine-readable report contract for the automated half.
 
 ## `_bmad/custom/rules.toml` proposals
 
