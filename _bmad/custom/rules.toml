@@ -102,12 +102,12 @@ match = "bmad-*"
 
 [rules.agent]
 persistent_facts = [
-  "Feature branches never edit `AGENTS.md`, `TESTING.md`, `REVIEW.md` or `_bmad/custom/rules.toml`; append a pending entry to `PROPOSALS.md` instead. On `main`, adjudicate entries with the owner named in `PROPOSALS.md`.",
+  "Feature branches never edit `AGENTS.md`, `TESTING.md`, `REVIEW.md` or `_bmad/custom/rules.toml`; record any proposed change in the story result or deferred-work ledger for `main` adjudication, without editing the target document. On `main`, `bmad-project-context` adjudicates `AGENTS.md`, Integration adjudicates `TESTING.md`, `bmad-retrospective` adjudicates `REVIEW.md`, and `bmad-customize` adjudicates `_bmad/custom/rules.toml`.",
 ]
 
 [rules.workflow]
 persistent_facts = [
-  "Feature branches never edit `AGENTS.md`, `TESTING.md`, `REVIEW.md` or `_bmad/custom/rules.toml`; append a pending entry to `PROPOSALS.md` instead. On `main`, adjudicate entries with the owner named in `PROPOSALS.md`.",
+  "Feature branches never edit `AGENTS.md`, `TESTING.md`, `REVIEW.md` or `_bmad/custom/rules.toml`; record any proposed change in the story result or deferred-work ledger for `main` adjudication, without editing the target document. On `main`, `bmad-project-context` adjudicates `AGENTS.md`, Integration adjudicates `TESTING.md`, `bmad-retrospective` adjudicates `REVIEW.md`, and `bmad-customize` adjudicates `_bmad/custom/rules.toml`.",
 ]
 
 [[rules]]

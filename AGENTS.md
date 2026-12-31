@@ -16,7 +16,7 @@ Chaos is a C++17/Qt 6 Widgets simulation built with CMake. Planning artifacts an
 
 ## Policy
 
-- Feature branches never edit `AGENTS.md`, `TESTING.md`, `REVIEW.md` or `_bmad/custom/rules.toml`; append proposed changes to `PROPOSALS.md` and leave adjudication and edits to `main`.
+- Feature branches never edit `AGENTS.md`, `TESTING.md`, `REVIEW.md` or `_bmad/custom/rules.toml`; record proposed changes in the story result or deferred-work ledger and leave adjudication and edits to `main`.
 
 ## BMad-managed repo
 
@@ -38,7 +38,7 @@ These are gitignored and can be regenerated. Don't edit them expecting changes t
 
 - Planning artifacts and tickets: `_bmad-output/`.
 - Test artifacts (TEA): `_bmad-output/test-artifacts/`, as configured in `_bmad/config.toml` (regenerable, keep uncommitted).
-- Never write generated agent output into the repository root or into `_bmad/`; the only root write is appending a proposal entry to `PROPOSALS.md`. `_bmad/` is managed by the BMad setup flow.
+- Never write generated agent output into the repository root or into `_bmad/`; root policy documents are edited only on `main` by their owning flow. `_bmad/` is managed by the BMad setup flow.
 - Reviewing code before finalizing: follow `REVIEW.md`.
 
 ## Useful commands
@@ -56,12 +56,12 @@ These are gitignored and can be regenerated. Don't edit them expecting changes t
 - While iterating, run the Qt-free selector `ctest --test-dir build/space-view -R '^chaos-' --output-on-failure` (the sixteen Qt-free tests, about 1 minute) and focused desktop selectors as needed. On the final code state the full desktop suite runs once: `ctest --test-dir build/space-view --output-on-failure` (18 tests, about 10–13 minutes; 600000 ms timeout, background continuation). In a `bmad-loop` story the orchestrator's `[verify]` owns that single run after the dev session; dev sessions do not run the full desktop suite separately and the result receipt cites the orchestrator verify log/journal. For manual work outside the loop, run it once before handoff and expect the 600000 ms foreground cap to hand it to background continuation; wait for the harness notification instead of polling. Do not rerun the full suite or integration for receipt-only or documentation-only commits.
 - Build options (`CHAOS_BUILD_GUI`, `CHAOS_BUILD_TOOLS`), module boundaries, suite roster, gates and clean-candidate sequence: follow `TESTING.md`; Tools public API and format details: follow `tests/tools/TESTING.md`.
 - Architecture/task-scope policy, exceptions and receipts: follow `tests/architecture/allowlist.json` and `tests/architecture/inventory.md`; run `python3 tests/architecture/test_guards.py --root .` for the guard fixture suite.
-- A ticket's trusted scope record must list every bookkeeping or policy path the story may touch up front (`_bmad-output/**/deferred-work.md`, the story result file, `.bmad-loop/operator/<ticket>.json` and `PROPOSALS.md` when root-doc or rules changes are proposed); adding them later is rejected as `untrusted-scope-rewrite` and blocks the scope gate.
+- A ticket's trusted scope record must list every bookkeeping or policy path the story may touch up front (`_bmad-output/**/deferred-work.md`, the story result file and `.bmad-loop/operator/<ticket>.json`); record any proposed root-doc or rules change in the story result, never in the target document. Adding paths later is rejected as `untrusted-scope-rewrite` and blocks the scope gate.
 - Run one test function: `./build/space-view/space-view-test <function> -platform offscreen`; prefix `QT_SCALE_FACTOR=2` for DPR 2.
 - Native GUI checks: `DISPLAY=:0 QT_QPA_PLATFORM=xcb ./src/run.sh`; run the app and native GUI tests sequentially on `DISPLAY=:0`, never concurrently (a competing app window made native widget tests fail).
 - For `hitl` stories or gates requiring a person, do not mark the story done while the human check is pending: record the sign-off or an explicit owner waiver in the result or deferred work first.
 - For an `awaiting-operator` story, perform each `operator_actions` item and record its outcome with evidence (commit, verification result or waiver) under the story's Operator Confirmation before running `bmad-loop confirm`; the tool's boilerplate confirmation line alone is not the record.
-- Run an epic's retrospective on `main` right after its feature branch merges, before the next story starts; its accepted `AGENTS.md`, `TESTING.md`, `REVIEW.md` or `_bmad/custom/rules.toml` edits apply directly on `main` without a `PROPOSALS.md` entry.
+- Run an epic's retrospective on `main` right after its feature branch merges, before the next story starts; its accepted `AGENTS.md`, `TESTING.md`, `REVIEW.md` or `_bmad/custom/rules.toml` edits apply directly on `main`.
 - Use the repo's own scripts rather than guessed invocations.
 
 ## Running the application
