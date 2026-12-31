@@ -3,7 +3,7 @@ title: 'Remove legacy writers after parity'
 type: feature
 ticket: 1
 created: '2026-12-31'
-status: blocked
+status: done
 baseline_revision: '078fb1d172f781a5a2c604ebbd44d9c9603ede84'
 route: full
 route_source: auto
@@ -36,8 +36,6 @@ operator_actions:
   - 'Record the Integration decision approving the G3 shared tests/architecture/allowlist.json, tests/architecture/inventory.md and trusted scope changes on candidate commit 03559e58d6200c349aa33a2b74e36ab1ec0b8d2f.'
   - 'Confirm the separate reviewer audit of the G3 production no-caller search and previous-green recovery rehearsal evidence before closure.'
 model: "DeepSeek V4.1 Flash 1214 (opencode-go/deepseek-v4.1-flash)"
-blocked_at: "2026-12-31"
-blocked_reason: "awaiting operator: Record the Integration decision approving the G3 shared tests/architecture/allowlist.json, tests/architecture/inventory.md and trusted scope changes on candidate commit 03559e58d6200c349aa33a2b74e36ab1ec0b8d2f.; Confirm the separate reviewer audit of the G3 production no-caller search and previous-green recovery rehearsal evidence before closure."
 ---
 
 <intent-contract>
@@ -191,3 +189,12 @@ Residual risks: Integration-owner approval for shared `tests/architecture/allowl
 Operator actions:
 - Record the Integration decision approving the G3 shared `tests/architecture/allowlist.json`, `tests/architecture/inventory.md` and trusted scope changes on candidate commit `03559e58d6200c349aa33a2b74e36ab1ec0b8d2f`.
 - Confirm the separate reviewer audit of the G3 production no-caller search and previous-green recovery rehearsal evidence before closure.
+
+## Operator Confirmation
+
+Confirmed 2026-12-31: the external actions this story owed were carried out.
+
+- Record the Integration decision approving the G3 shared tests/architecture/allowlist.json, tests/architecture/inventory.md and trusted scope changes on candidate commit 03559e58d6200c349aa33a2b74e36ab1ec0b8d2f.
+- Confirm the separate reviewer audit of the G3 production no-caller search and previous-green recovery rehearsal evidence before closure.
+
+_Appended by the bmad-loop orchestrator (`bmad-loop confirm`, #335): a human confirmed these external actions out of band, and the story was advanced from `awaiting-operator` to `done`._
