@@ -3,7 +3,7 @@ title: 'Preserve the disabled-interaction reference run'
 type: feature
 ticket: '1'
 created: '2026-12-31'
-status: blocked
+status: done
 baseline_revision: '55523d5fa972a3d51df0ce5ed48e6b8a92d5ddfe'
 route: full
 route_source: auto
@@ -25,8 +25,6 @@ operator_actions:
   - 'Record the Integration decision approving the L2 shared isolation-matrix dependency-closure and architecture guard-fixture updates in candidate c9a8bf054b4fdd6af7ed67bc407867d3eca54919.'
   - 'Confirm the separate reviewer audit of the independent S4 parity matrix and I2 revision evidence before joint migration acceptance.'
 model: 'DeepSeek V4.1 Flash 1214 (opencode-go/deepseek-v4.1-flash)'
-blocked_at: "2026-12-31"
-blocked_reason: "awaiting operator: Record the Integration decision approving the L2 shared isolation-matrix dependency-closure and architecture guard-fixture updates in candidate c9a8bf054b4fdd6af7ed67bc407867d3eca54919.; Confirm the separate reviewer audit of the independent S4 parity matrix and I2 revision evidence before joint migration acceptance."
 ---
 
 <intent-contract>
@@ -185,3 +183,12 @@ Residual risks: Integration approval for the shared isolation-matrix and guard-f
 Operator actions:
 - Record the Integration decision approving the L2 shared isolation-matrix dependency-closure and architecture guard-fixture updates in candidate c9a8bf054b4fdd6af7ed67bc407867d3eca54919.
 - Confirm the separate reviewer audit of the independent S4 parity matrix and I2 revision evidence before joint migration acceptance.
+
+## Operator Confirmation
+
+Confirmed 2026-12-31: the external actions this story owed were carried out.
+
+- Record the Integration decision approving the L2 shared isolation-matrix dependency-closure and architecture guard-fixture updates in candidate c9a8bf054b4fdd6af7ed67bc407867d3eca54919.
+- Confirm the separate reviewer audit of the independent S4 parity matrix and I2 revision evidence before joint migration acceptance.
+
+_Appended by the bmad-loop orchestrator (`bmad-loop confirm`, #335): a human confirmed these external actions out of band, and the story was advanced from `awaiting-operator` to `done`._
