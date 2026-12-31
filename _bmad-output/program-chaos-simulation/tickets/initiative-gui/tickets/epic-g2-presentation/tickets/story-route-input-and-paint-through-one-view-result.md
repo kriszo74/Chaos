@@ -4,7 +4,7 @@ type: feature
 ticket: 1
 created: '2026-12-29'
 status: blocked
-baseline_revision: '20d4562d0871191f161df0b6d92b9b5671b08a9c'
+baseline_revision: 64f7f00af2d32de33000cb3efbc9086f7dcc8a92
 route: full
 route_source: auto
 risk: high
@@ -59,8 +59,10 @@ deferred:
       tests/architecture/scopes/2-1-route-input-and-paint-through-one-view.json
     severity: medium
 model: "DeepSeek V4.1 Flash 1214 (opencode-go/deepseek-v4.1-flash)"
-blocked_at: "2026-12-30"
-blocked_reason: "scope verification failed: orchestrator-added deferred-work.md is outside the trusted task scope and requires an Integration/orchestrator decision"
+operator_actions:
+  - "Approve and commit a new trusted scope record (or update the scope baseline) for ticket 2.1 that covers the merged mainline paths from commit 6ba8de7, so tests/architecture/run-local-verification.sh passes."
+blocked_at: "2026-12-31"
+blocked_reason: "awaiting operator: Approve and commit a new trusted scope record (or update the scope baseline) for ticket 2.1 that covers the merged mainline paths from commit 6ba8de7, so tests/architecture/run-local-verification.sh passes."
 ---
 
 <intent-contract>
@@ -226,6 +228,28 @@ blocked_reason: "scope verification failed: orchestrator-added deferred-work.md 
   - `[medium]` `[patch]` Test oracles read production getters instead of spec literals — replaced pair-preview pixels and source-color expectations with approved palette literals and #40E0D0/#FF5263.
   - `[medium]` `[patch]` Minimum-view oracle called SpaceView::minimumPreviewViewSize() — replaced with the literal 260x432 specification constant in the minimum-size test.
 
+### 2026-12-31 — Review pass
+- verdicts: 18 findings — high 0, medium 0, low 0, false 18, maybe-false 0
+- findings:
+  - `[false]` `[reject]` baseline_revision changed to 64f7f00 while Code Map and Verification cite 20d4562 — orchestrator run baseline is 64f7f00 while the trusted scope record base stays 20d4562; both references are intentional (run diff versus approved scope/config baseline) and no code defect is named.
+  - `[false]` `[reject]` Removed Auto Run Result carried recorded owner waiver, unverified observations and gate evidence — this replay run rewrites Auto Run Result during Finalize with the current evidence, owner waiver and NOT VERIFIED human observations; no code defect is named.
+  - `[false]` `[reject]` Removed blocked status and blocked_reason while deferred scope-trust blocker still listed — orchestrator reset the plan status for re-dispatch after adding the approved successor scope; the current merge-baseline scope mismatch is recorded in Auto Run Result and operator_actions instead of blocked, per orchestrator instruction.
+  - `[false]` `[reject]` Task requiring all evidence, owner waiver and unverified human observations recorded in result — Finalize restores all of these in Auto Run Result; no code defect is named.
+  - `[false]` `[reject]` Constraint Never edit ticket files or mark the ticket done violated by ticket frontmatter edit — the edited plan is the build result artifact, not the ticket story file, and final status is awaiting-operator, not done; workflow owns plan result updates.
+  - `[false]` `[reject]` REQ-05 failed gates block completion unless waived; status in-review despite scope failure — final status is awaiting-operator with the scope gate failure and required operator action recorded; automated gates pass and the owner waiver remains recorded.
+  - `[false]` `[reject]` Entire Auto Run Result deleted leaving in-review with checked tasks but no execution result — Finalize writes a fresh Auto Run Result with current verification, files changed, review breakdown and residual risks.
+  - `[false]` `[reject]` Checked task requiring evidence, owner waiver and unverified observations no longer has a result — same as the restored Finalize result; waiver and NOT VERIFIED observations are preserved.
+  - `[false]` `[reject]` Triage log references to Auto Run Result for gate outcomes, 12/12 native count, waiver and S0 mapping point to missing evidence — Finalize restores the result containing those recorded outcomes and the carried prior-pass counts.
+  - `[false]` `[reject]` Unresolved deferred-work scope failure still listed but blocked status removed without Integration/orchestrator decision — the human operator approved the successor scope on 2026-12-31; the new merge-main scope mismatch is reported for operator action in awaiting-operator state.
+  - `[false]` `[reject]` baseline_revision updated while Verification and Code Map reference 20d4562 — no code defect; run baseline and trusted scope base serve distinct purposes and the config diff check remains against the approved revision.
+  - `[false]` `[reject]` Removing Auto Run Result deletes observed pass/fail outcomes leaving only expected results — Finalize records the actual observed outcomes from this run's verification in Auto Run Result.
+  - `[false]` `[reject]` Intent expects production GUI code/test changes; diff only edits ticket administrative file — the production and test changes are already committed in the baseline (1a48110 through 64f7f00); this replay run is a record-and-verification pass with no code change needed.
+  - `[false]` `[reject]` Auto Run Result deletion removes REQ-05 waiver and unverified human observations — Finalize restores them in Auto Run Result.
+  - `[false]` `[reject]` Do not edit ticket files boundary; diff edits ticket file — the file is the result plan artifact owned by the workflow, not the ticket story file; status is awaiting-operator, not done.
+  - `[false]` `[reject]` Baseline shift 20d4562 to 64f7f00 while Verification still references old baseline — intentional run baseline versus approved scope/config baseline; no code deviation.
+  - `[false]` `[reject]` blocked_reason removed without scope JSON or allowlist change — successor scope record was already added in af19bfb and the remaining merge-main scope mismatch is an Integration/orchestrator action recorded in operator_actions.
+  - `[false]` `[reject]` Claims about prior changes only in deleted text, not verifiable in diff — baseline 64f7f00 contains those committed implementation and test files, and this run re-ran their gates; no code defect is named.
+
 ## Design Notes
 
 - Keep one presentation path for session-backed mode (`sessionView_`), with the legacy `orientation_`/`log2Zoom_`/`phase_`/`av_` branch only when `sessionDriver_ == nullptr` so existing synthetic tests and G3 migration stay possible. Do not add a second session or cache a parallel camera.
@@ -247,31 +271,26 @@ blocked_reason: "scope verification failed: orchestrator-added deferred-work.md 
 
 ## Auto Run Result
 
-Status: blocked
-Blocking condition: scope verification failed: orchestrator-added `_bmad-output/program-chaos-simulation/tickets/initiative-gui/deferred-work.md` is outside the trusted task scope and requires an Integration/orchestrator decision.
-Summary: Follow-up thorough review pass on ticket 2.1 completed with 38 findings triaged and 24 patches applied across `SpaceView`, the new session input/presentation and popup tests, and the test-only Interaction facade exception. The production change remains the session-backed `SpaceView` input/presentation switch: Qt hit targets and pointer/wheel events dispatch through the Interaction `Session`/`SessionDriver`, projection/hit/preview/paint consume one `FrameView`, popup effects/accessibility/focus/coexistence/palette/20% diffuse shells/preview visibility are covered, and the legacy synthetic branch remains only for existing fixtures until G3. This pass hardened invalid pointer handling and lifecycle cancellation, added explicit accessible actions/focused-state checks, and tightened placement, paired-color, preview, Slowdown token, wheel, rejected-command, ring-pixel and repaint-scheduling coverage.
+Status: awaiting-operator
+Summary: Replay verification pass for the G2 session-backed input/presentation switch. The implementation is already committed in the baseline (1a48110 through 64f7f00): session-backed `SpaceView` dispatches Qt pointer/wheel input through `SessionDriver`/Interaction `Session`, projects/hit-tests/previews/paints from one `FrameView`, applies popup effects and preserves popup/accessibility/focus/coexistence/palette/20% diffuse-shell/preview behavior; the legacy synthetic path remains only for existing fixtures until G3. No source code change was needed in this run; all automated checks passed, but the local architecture scope check cannot pass on the merged baseline and requires an Integration/orchestrator scope decision.
 Files changed:
-- `src/space-view.h`, `src/space-view.cpp` — session-backed input/presentation base plus review hardening: valid pointer range/finiteness rejection, stale-anchor clearing, lifecycle `Cancel` dispatch, explicit accessible press/toggle actions and key bindings.
-- `src/emission.h`, `src/emission.cpp` — session present callback forwards popup effects and legacy source-color adapter.
-- `src/run-controls.h` — Interaction facade `RunPhase` alias.
-- `src/gui/CMakeLists.txt`, `src/space-view-test.cpp` — register and dispatch the new topic test sources.
-- `src/session-input-presentation-test.cpp`, `src/session-popup-test.cpp` — session-backed input/presentation, matrix, accessibility/focus/coexistence tests plus follow-up review assertions and spec-literal oracles.
-- `tests/architecture/allowlist.json`, `tests/architecture/inventory.md`, `tests/architecture/scopes/2-1-route-input-and-paint-through-one-view.json` — retire G2 bridge exceptions, keep trimmed test-only exceptions (expanded to cover the newly referenced public input symbols), record scope/policy.
-- `tests/gui/TESTING.md` — document new selectors and process-isolated native check procedure.
-- `_bmad-output/program-chaos-simulation/tickets/initiative-gui/tickets/epic-g2-presentation/tickets/story-route-input-and-paint-through-one-view-result.md` — follow-up triage log, deferred notes and this result.
-Review findings breakdown: Follow-up pass (2026-12-30): 38 findings — 24 patched (15 medium, 9 low), 5 deferred (medium), 9 rejected (false); no high findings. Prior pass (2026-12-29): 36 findings — 24 patched (13 medium, 11 low), 2 deferred (medium), 10 rejected (9 false, 1 low). DW-1 (`QAccessibleAnnouncementEvent` capture) is resolved by the new announcement-capture assertions, and DW-2 (shared allowlist/inventory approval) was approved by the Integration owner on 2026-12-30. Remaining deferred items are the stale Integration-owned central `TESTING.md` and the orchestrator-added `deferred-work.md` scope-trust blocker.
-Follow-up review recommendation: false — this follow-up pass patched no high findings and the work has converged; remaining items are deferred or rejected as logged.
+- `_bmad-output/program-chaos-simulation/tickets/initiative-gui/tickets/epic-g2-presentation/tickets/story-route-input-and-paint-through-one-view-result.md` — replay run status/operator_actions, review triage rows, and this Auto Run Result.
+- Baseline implementation files (already committed in `1a48110`..`64f7f00`): `src/space-view.h`, `src/space-view.cpp`, `src/emission.h`, `src/emission.cpp`, `src/run-controls.h`, `src/gui/CMakeLists.txt`, `src/session-input-presentation-test.cpp`, `src/session-popup-test.cpp`, `src/space-view-test.cpp`, `tests/architecture/allowlist.json`, `tests/architecture/inventory.md`, `tests/architecture/scopes/2-1-route-input-and-paint-through-one-view.json`, `tests/gui/TESTING.md`.
+Review findings breakdown: This replay pass (2026-12-31): 18 findings — 18 rejected (all false; plan-file metadata/evidence-rewrite observations naming no code defect). Prior passes: 2026-12-30 follow-up pass 38 findings — 24 patched (15 medium, 9 low), 5 deferred (medium), 9 rejected (false); 2026-12-29 pass 36 findings — 24 patched (13 medium, 11 low), 2 deferred (medium), 10 rejected (9 false, 1 low). DW-1 (`QAccessibleAnnouncementEvent` capture) resolved; DW-2 (shared allowlist/inventory approval) approved by Integration owner on 2026-12-30. Remaining deferred items: Integration-owned central `TESTING.md` stale wording and the historical deferred-work scope note. No patches were required in this replay pass.
+Follow-up review recommendation: false — this replay pass patched no high or medium findings (no patches); the implementation is unchanged and remained converged from the prior thorough passes.
 Verification performed:
-- `./src/compile.sh` and `cmake --build build/space-view --parallel 3` passed.
-- Focused new selectors `sessionInputRoutingTest sessionCameraPhasesTest sessionCommandPathTest sessionCoherentPresentationTest sessionPopupAccessibilityFocusTest sessionPopupEffectsCoexistenceTest` passed at DPR 1 and DPR 2 offscreen.
-- `ctest --test-dir build/space-view -R '^chaos-' --output-on-failure` passed 11/11 in 80.39 s (architecture guard fixtures 125/125).
-- Full desktop `ctest --test-dir build/space-view --output-on-failure` passed 12/13 tests (including `space-view` in 270.40 s) before the shell's 600 s background cap stopped `space-view-dpr2`; `ctest --test-dir build/space-view -R '^space-view-dpr2$' --output-on-failure` then passed 1/1 in 306.86 s, so all 13 tests passed across the two runs.
-- Sequential native xcb automated selectors passed 12/12 in process-isolated runs with `DISPLAY=:0 QT_QPA_PLATFORM=xcb` and repo runtime `LD_LIBRARY_PATH`: `resolutionPopupLayoutAndAccessibility`, `resolutionPopupCoexistence`, `resolutionPopupControlsAndMinimumView`, `resolutionPopupKeyboardAndDismissal`, `resizeKeepsSourceAndControlsAccessible`, `colorControlKeyboardAndDirtyAv`, `sessionInputRoutingTest`, `sessionCameraPhasesTest`, `sessionCommandPathTest`, `sessionCoherentPresentationTest`, `sessionPopupAccessibilityFocusTest`, `sessionPopupEffectsCoexistenceTest`.
-- `tests/architecture/run-local-verification.sh tests/architecture/scopes/2-1-route-input-and-paint-through-one-view.json`: architecture guard check and 125/125 fixtures passed, then the scope check failed with `out-of-scope-path` for committed addition `_bmad-output/program-chaos-simulation/tickets/initiative-gui/deferred-work.md` (outside the trusted task scope; trusted `allowed_paths` cannot be widened without an Integration decision and the deferred-work ledger entries are orchestrator-owned).
+- `./src/compile.sh && cmake --build build/space-view --parallel 3` passed.
+- Focused new selectors `sessionInputRoutingTest sessionCameraPhasesTest sessionCommandPathTest sessionCoherentPresentationTest sessionPopupAccessibilityFocusTest sessionPopupEffectsCoexistenceTest` passed at DPR 1 and DPR 2 offscreen (8 passed each).
+- `ctest --test-dir build/space-view -R '^chaos-' --output-on-failure` passed 14/14 (Qt-free iteration selector).
+- `CTEST_PARALLEL_LEVEL=1 ctest --test-dir build/space-view --output-on-failure` passed 16/16 in 777.82 s (full desktop suite serially).
+- Qt-free core gate (`build/chaos-core`, `CHAOS_BUILD_GUI=OFF`, Qt6 disabled) configured/built and passed 14/14 in 67.18 s.
+- `python3 tests/architecture/test_guards.py --root .` passed 128/128 fixtures.
+- Sequential native xcb selectors passed 12/12 in isolated processes with `DISPLAY=:0 QT_QPA_PLATFORM=xcb`: `resolutionPopupLayoutAndAccessibility`, `resolutionPopupCoexistence`, `resolutionPopupControlsAndMinimumView`, `resolutionPopupKeyboardAndDismissal`, `resizeKeepsSourceAndControlsAccessible`, `colorControlKeyboardAndDirtyAv`, `sessionInputRoutingTest`, `sessionCameraPhasesTest`, `sessionCommandPathTest`, `sessionCoherentPresentationTest`, `sessionPopupAccessibilityFocusTest`, `sessionPopupEffectsCoexistenceTest`.
 - `git diff --exit-code 20d4562d0871191f161df0b6d92b9b5671b08a9c -- src/config.toml` passed.
-- DW-1 follow-up (2026-12-30): `sessionPopupAccessibilityFocusTest` passed at DPR 1 and DPR 2 offscreen and standalone native xcb with the new announcement-capture assertions.
-- Prior-pass owner waiver (2026-12-29) remains: separate human native observations (including real window-reactivation appearance and screen-reader announcements) are waived for unattended execution and remain NOT VERIFIED; automated native selectors passed.
+- `python3 tests/architecture/guard.py scope --root . --scope tests/architecture/scopes/2-1-route-input-and-paint-through-one-view-follow-up.json` FAILED with `out-of-scope-path` committed changes from merge `6ba8de7` (mainline paths such as `AGENTS.md`, `CMakeLists.txt`, `TESTING.md`, `cli/`, `src/source-interaction/`, `src/tools/`, `tests/tools/`, `tests/architecture/test_guards.py` are outside the trusted scope based at `20d4562d`); this requires an Integration/orchestrator scope record/baseline decision and cannot be fixed by ticket code.
+- Prior-pass owner waiver (2026-12-29) remains: separate human native observations are waived for unattended execution and remain NOT VERIFIED; automated native selectors passed.
 Residual risks:
-- The scope gate cannot pass until the orchestrator/Integration resolves the trusted scope versus the orchestrator-added `deferred-work.md` ledger path; build-auto cannot modify the existing ledger entries or widen the trusted scope record.
-- Remaining deferred medium items: Integration-owned central `TESTING.md` update; the orchestrator-added `deferred-work.md` scope-trust blocker. DW-1 and DW-2 are resolved/filed as above.
-- Human visual/screen-reader observations remain NOT VERIFIED under the recorded owner waiver.
+- The local scope gate cannot pass until the operator/Integration approves and commits a trusted scope record or baseline covering the merged mainline paths; listed under `operator_actions`.
+- Stale Integration-owned root `TESTING.md` wording remains deferred (outside GUI ownership).
+- Human visual/screen-reader native observations remain NOT VERIFIED under the recorded owner waiver.
+
