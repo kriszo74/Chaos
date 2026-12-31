@@ -1,0 +1,208 @@
+{
+  "schemaVersion": 1,
+  "reports": {
+    "case": "caseReport",
+    "batch": "batchReport"
+  },
+  "definitions": {
+    "caseReport": {
+      "required": ["formatVersion", "caseId", "initial", "commands"],
+      "fields": {
+        "formatVersion": "integer",
+        "caseId": "string",
+        "initial": "observation",
+        "commands": {"array": "step"}
+      }
+    },
+    "step": {
+      "required": ["ordinal", "command", "outcome", "reason", "observation"],
+      "fields": {
+        "ordinal": "integer",
+        "command": "string",
+        "outcome": "string",
+        "reason": "string",
+        "observation": "observation"
+      }
+    },
+    "observation": {
+      "required": [
+        "runId",
+        "revision",
+        "phase",
+        "frame",
+        "av",
+        "resolution",
+        "alternating",
+        "sourcePhase",
+        "sourceX",
+        "waves",
+        "sourceRole",
+        "shellRoles"
+      ],
+      "fields": {
+        "runId": "integer",
+        "revision": "integer",
+        "phase": "string",
+        "frame": "integer",
+        "av": "number",
+        "resolution": "integer",
+        "alternating": "boolean",
+        "sourcePhase": "string",
+        "sourceX": "number",
+        "waves": {"array": "waveObservation"},
+        "sourceRole": "string",
+        "shellRoles": {"array": "string"}
+      }
+    },
+    "waveObservation": {
+      "required": ["emission", "centerX", "radius", "resolution", "emissionTime"],
+      "fields": {
+        "emission": "integer",
+        "centerX": "number",
+        "radius": "number",
+        "resolution": "integer",
+        "emissionTime": "number"
+      }
+    },
+    "batchReport": {
+      "required": [
+        "formatVersion",
+        "passed",
+        "executedCases",
+        "executedOperations",
+        "cases",
+        "firstDivergence"
+      ],
+      "fields": {
+        "formatVersion": "integer",
+        "passed": "boolean",
+        "executedCases": "integer",
+        "executedOperations": "integer",
+        "cases": {"array": "scenarioReport"},
+        "firstDivergence": {"nullable": "divergence"}
+      }
+    },
+    "scenarioReport": {
+      "required": [
+        "caseId",
+        "drive",
+        "frameHandling",
+        "passed",
+        "executedOperations",
+        "initial",
+        "operations",
+        "firstDivergence"
+      ],
+      "fields": {
+        "caseId": "string",
+        "drive": "string",
+        "frameHandling": "string",
+        "passed": "boolean",
+        "executedOperations": "integer",
+        "initial": "observation",
+        "operations": {"array": "operation"},
+        "firstDivergence": {"nullable": "divergence"}
+      }
+    },
+    "operation": {
+      "required": ["ordinal", "kind", "observation"],
+      "fields": {
+        "ordinal": "integer",
+        "kind": "string",
+        "observation": "observation"
+      },
+      "variants": {
+        "discriminator": "kind",
+        "cases": {
+          "command": {
+            "required": ["command", "outcome", "reason", "framesAdvanced"],
+            "fields": {
+              "command": "string",
+              "outcome": "string",
+              "reason": "string",
+              "framesAdvanced": "integer"
+            }
+          },
+          "elapsed": {
+            "required": ["elapsedNanoseconds", "outcome", "reason", "framesAdvanced"],
+            "fields": {
+              "elapsedNanoseconds": "integer",
+              "outcome": "string",
+              "reason": "string",
+              "framesAdvanced": "integer"
+            }
+          },
+          "checkpoint": {
+            "required": ["checkpoint"],
+            "fields": {
+              "checkpoint": {"nullable": "checkpoint"}
+            }
+          }
+        }
+      }
+    },
+    "checkpoint": {
+      "required": [
+        "ordinal",
+        "checkpointIndex",
+        "passed",
+        "expected",
+        "actual",
+        "divergence"
+      ],
+      "fields": {
+        "ordinal": "integer",
+        "checkpointIndex": "integer",
+        "passed": "boolean",
+        "expected": "expectedObservation",
+        "actual": "observation",
+        "divergence": {"nullable": "divergence"}
+      }
+    },
+    "expectedObservation": {
+      "required": [],
+      "fields": {
+        "runId": "integer",
+        "revision": "integer",
+        "phase": "string",
+        "frame": "integer",
+        "av": "continuousExpectation",
+        "resolution": "integer",
+        "alternating": "boolean",
+        "sourcePhase": "string",
+        "sourceX": "continuousExpectation",
+        "waveCount": "integer",
+        "waves": {"array": "expectedWave"},
+        "sourceRole": "string",
+        "shellRoles": {"array": "string"}
+      }
+    },
+    "expectedWave": {
+      "required": [],
+      "fields": {
+        "emission": "integer",
+        "centerX": "continuousExpectation",
+        "radius": "continuousExpectation",
+        "resolution": "integer",
+        "emissionTime": "continuousExpectation"
+      }
+    },
+    "continuousExpectation": {
+      "required": ["value", "absoluteTolerance"],
+      "fields": {
+        "value": "number",
+        "absoluteTolerance": "number"
+      }
+    },
+    "divergence": {
+      "required": ["caseId", "field", "expected", "actual", "tolerance"],
+      "fields": {
+        "caseId": "string",
+        "field": "string",
+        "expected": "string",
+        "actual": "string",
+        "tolerance": {"nullable": "number"}
+      }
+    }
+  }
+}

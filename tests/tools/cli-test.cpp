@@ -398,6 +398,218 @@ Json parseJson(const std::string &text)
 }
 
 // ---------------------------------------------------------------------------
+// Checked-in report contract validation.
+
+[[noreturn]] void schemaFailure(const std::string &path, const std::string &message)
+{
+    throw std::runtime_error("at " + path + ": " + message);
+}
+
+bool isPrimitiveSchema(const std::string &name)
+{
+    return name == "string" || name == "integer" || name == "number" ||
+           name == "boolean" || name == "null";
+}
+
+void validateSchemaPrimitive(const Json &value, const std::string &type,
+                             const std::string &path)
+{
+    if (type == "string") {
+        if (value.type != Json::Type::String)
+            schemaFailure(path, "expected string");
+    } else if (type == "integer") {
+        if (value.type != Json::Type::Number)
+            schemaFailure(path, "expected integer");
+        try {
+            (void)value.asInt64();
+        } catch (const std::exception &) {
+            schemaFailure(path, "expected integer");
+        }
+    } else if (type == "number") {
+        if (value.type != Json::Type::Number)
+            schemaFailure(path, "expected number");
+        try {
+            (void)value.asDouble();
+        } catch (const std::exception &) {
+            schemaFailure(path, "expected number");
+        }
+    } else if (type == "boolean") {
+        if (value.type != Json::Type::Bool)
+            schemaFailure(path, "expected boolean");
+    } else if (type == "null") {
+        if (value.type != Json::Type::Null)
+            schemaFailure(path, "expected null");
+    } else {
+        schemaFailure("$schema", "unknown primitive " + type);
+    }
+}
+
+void validateSchemaValue(const Json &value, const Json &schema, const Json &root,
+                         const std::string &path);
+
+void validateSchemaObject(const Json &value, const Json &schema, const Json &root,
+                          const std::string &path)
+{
+    if (schema.type != Json::Type::Object)
+        schemaFailure("$schema", "schema node is not an object");
+    if (schema.object.find("required") == schema.object.end() ||
+        schema.object.find("fields") == schema.object.end())
+        schemaFailure("$schema", "object schema needs required and fields");
+
+    if (value.type != Json::Type::Object)
+        schemaFailure(path, "expected object");
+
+    const Json &fields = schema.at("fields");
+    const Json &requiredJson = schema.at("required");
+    if (fields.type != Json::Type::Object || requiredJson.type != Json::Type::Array)
+        schemaFailure("$schema", "invalid object schema");
+
+    std::map<std::string, Json> allowed = fields.object;
+    std::vector<std::string> required;
+    for (const Json &entry : requiredJson.array) {
+        if (entry.type != Json::Type::String)
+            schemaFailure("$schema", "required name is not a string");
+        required.push_back(entry.text);
+    }
+
+    const auto variants = schema.object.find("variants");
+    if (variants != schema.object.end()) {
+        const Json &variantsJson = variants->second;
+        if (variantsJson.type != Json::Type::Object ||
+            variantsJson.object.find("discriminator") == variantsJson.object.end() ||
+            variantsJson.object.find("cases") == variantsJson.object.end())
+            schemaFailure("$schema", "invalid variants schema");
+        const std::string discriminator = variantsJson.at("discriminator").asString();
+        const auto discriminatorValue = value.object.find(discriminator);
+        if (discriminatorValue == value.object.end() ||
+            discriminatorValue->second.type != Json::Type::String ||
+            discriminatorValue->second.text.empty())
+            schemaFailure(path + "." + discriminator, "missing string discriminator");
+        const Json &cases = variantsJson.at("cases");
+        if (cases.type != Json::Type::Object)
+            schemaFailure("$schema", "variant cases are not an object");
+        const auto variant = cases.object.find(discriminatorValue->second.text);
+        if (variant == cases.object.end())
+            schemaFailure(path + "." + discriminator,
+                          "unknown variant " + discriminatorValue->second.text);
+        const Json &variantSchema = variant->second;
+        if (variantSchema.type != Json::Type::Object ||
+            variantSchema.object.find("required") == variantSchema.object.end() ||
+            variantSchema.object.find("fields") == variantSchema.object.end())
+            schemaFailure("$schema", "invalid variant schema");
+        for (const Json &entry : variantSchema.at("required").array) {
+            if (entry.type != Json::Type::String)
+                schemaFailure("$schema", "variant required name is not a string");
+            required.push_back(entry.text);
+        }
+        for (const auto &entry : variantSchema.at("fields").object) {
+            if (!allowed.emplace(entry.first, entry.second).second)
+                schemaFailure("$schema", "duplicate field in variant schema " + entry.first);
+        }
+    }
+
+    for (const std::string &name : required) {
+        if (value.object.find(name) == value.object.end())
+            schemaFailure(path, "missing required field " + name);
+    }
+    for (const auto &entry : value.object) {
+        const auto field = allowed.find(entry.first);
+        if (field == allowed.end())
+            schemaFailure(path, "unknown field " + entry.first);
+        validateSchemaValue(entry.second, field->second, root,
+                            path + "." + entry.first);
+    }
+}
+
+void validateSchemaValue(const Json &value, const Json &schema, const Json &root,
+                         const std::string &path)
+{
+    if (schema.type == Json::Type::String) {
+        if (isPrimitiveSchema(schema.text)) {
+            validateSchemaPrimitive(value, schema.text, path);
+            return;
+        }
+        const Json &definitions = root.at("definitions");
+        if (definitions.type != Json::Type::Object)
+            schemaFailure("$schema", "definitions is not an object");
+        const auto definition = definitions.object.find(schema.text);
+        if (definition == definitions.object.end())
+            schemaFailure("$schema", "unknown definition " + schema.text);
+        validateSchemaValue(value, definition->second, root, path);
+        return;
+    }
+    if (schema.type != Json::Type::Object)
+        schemaFailure("$schema", "schema node is neither a string nor an object");
+    const auto nullable = schema.object.find("nullable");
+    if (nullable != schema.object.end()) {
+        if (value.type == Json::Type::Null)
+            return;
+        validateSchemaValue(value, nullable->second, root, path);
+        return;
+    }
+    const auto array = schema.object.find("array");
+    if (array != schema.object.end()) {
+        if (value.type != Json::Type::Array)
+            schemaFailure(path, "expected array");
+        for (std::size_t index = 0; index < value.array.size(); ++index)
+            validateSchemaValue(value.array[index], array->second, root,
+                                path + "[" + std::to_string(index) + "]");
+        return;
+    }
+    validateSchemaObject(value, schema, root, path);
+}
+
+const Json &reportSchema()
+{
+    static const Json schema = [] {
+        const fs::path schemaPath =
+            fs::path(__FILE__).parent_path() / "report-schema.json";
+        std::ifstream input(schemaPath, std::ios::binary);
+        require(static_cast<bool>(input),
+                "could not read report schema " + schemaPath.string());
+        const std::string bytes((std::istreambuf_iterator<char>(input)),
+                                std::istreambuf_iterator<char>());
+        const Json root = parseJson(bytes);
+        require(root.at("schemaVersion").asInt64() == 1,
+                "unsupported report schema version");
+        return root;
+    }();
+    return schema;
+}
+
+void validateReportContract(const Json &report, const std::string &reportKind, int line)
+{
+    try {
+        const Json &root = reportSchema();
+        const Json &reports = root.at("reports");
+        if (reports.type != Json::Type::Object)
+            schemaFailure("$schema", "reports is not an object");
+        const auto reportDefinition = reports.object.find(reportKind);
+        if (reportDefinition == reports.object.end() ||
+            reportDefinition->second.type != Json::Type::String)
+            schemaFailure("$schema", "unknown report kind " + reportKind);
+        const Json &definitions = root.at("definitions");
+        const auto definition =
+            definitions.object.find(reportDefinition->second.text);
+        if (definition == definitions.object.end())
+            schemaFailure("$schema",
+                          "unknown report definition " + reportDefinition->second.text);
+        validateSchemaValue(report, definition->second, root, "$");
+    } catch (const std::exception &error) {
+        ++failures;
+        std::cerr << "cli-test.cpp:" << line << ": " << reportKind
+                  << " report schema violation " << error.what() << '\n';
+    }
+}
+
+Json parseReport(const std::string &text, const std::string &reportKind, int line)
+{
+    Json report = parseJson(text);
+    validateReportContract(report, reportKind, line);
+    return report;
+}
+
+// ---------------------------------------------------------------------------
 // Independent naming oracles for report comparison.
 
 std::string phaseName(RunPhase phase)
@@ -643,7 +855,7 @@ void expectObservationMatchesJson(const Observation &observation, const Json &js
 
 void expectReportMatchesResult(const std::string &stdoutText, const RunResult &result)
 {
-    const Json report = parseJson(stdoutText);
+    const Json report = parseReport(stdoutText, "case", __LINE__);
     EXPECT(report.at("formatVersion").asInt64() == result.formatVersion);
     EXPECT(report.at("caseId").asString() == result.caseId);
     expectObservationMatchesJson(result.initial, report.at("initial"));
@@ -870,7 +1082,7 @@ void expectScenarioResultMatchesJson(const ScenarioResult &scenario, const Json 
 void expectBatchReportMatchesResult(const std::string &stdoutText,
                                     const BatchResult &result)
 {
-    const Json report = parseJson(stdoutText);
+    const Json report = parseReport(stdoutText, "batch", __LINE__);
     EXPECT(report.at("formatVersion").asInt64() == result.formatVersion);
     EXPECT(report.at("passed").asBool() == result.passed);
     EXPECT(report.at("executedCases").asUint64() ==
@@ -1505,7 +1717,7 @@ void checkCommandTokenForms()
     const ProcessResult result = spawnProcess(args, env);
     EXPECT(result.exitCode == 0);
     EXPECT(result.err.empty());
-    const Json report = parseJson(result.out);
+    const Json report = parseReport(result.out, "case", __LINE__);
     EXPECT(report.at("formatVersion").asInt64() == 1);
     EXPECT(report.at("caseId").asString() == "tokens");
     const Json &commands = report.at("commands");
@@ -1576,7 +1788,7 @@ void checkUtf8CaseId()
         makeArgs(caseId, "0.5", "2", "on", "off", {"start"}), env);
     EXPECT(result.exitCode == 0);
     EXPECT(result.err.empty());
-    const Json report = parseJson(result.out);
+    const Json report = parseReport(result.out, "case", __LINE__);
     EXPECT(report.at("caseId").asString() == caseId);
 }
 
@@ -1653,7 +1865,7 @@ void checkScenarioReferenceRepeatAndIsolation()
     expectBatchReportMatchesResult(first.out, typed);
     expectBatchReportMatchesResult(second.out, typed);
 
-    const Json report = parseJson(first.out);
+    const Json report = parseReport(first.out, "batch", __LINE__);
     EXPECT(report.at("formatVersion").asInt64() == 1);
     EXPECT(report.at("passed").asBool());
     EXPECT(report.at("executedCases").asUint64() == 1);
@@ -1777,7 +1989,7 @@ void checkScenarioBatchIsolationAndWrongCheckpoint()
     const BatchResult typed = runBatch(typedBatch);
     expectBatchReportMatchesResult(first.out, typed);
 
-    const Json report = parseJson(first.out);
+    const Json report = parseReport(first.out, "batch", __LINE__);
     EXPECT(report.at("formatVersion").asInt64() == 1);
     EXPECT(!report.at("passed").asBool());
     EXPECT(report.at("executedCases").asUint64() == 2);
@@ -1840,7 +2052,7 @@ void checkScenarioLimits()
         spawnScenario((temp.path / "cases-256.json").string(), env);
     EXPECT(accepted256.exitCode == 0);
     EXPECT(accepted256.err.empty());
-    const Json report256 = parseJson(accepted256.out);
+    const Json report256 = parseReport(accepted256.out, "batch", __LINE__);
     EXPECT(report256.at("passed").asBool());
     EXPECT(report256.at("executedCases").asUint64() == 256);
     EXPECT(report256.at("executedOperations").asUint64() == 512);
@@ -1862,7 +2074,7 @@ void checkScenarioLimits()
         spawnScenario((temp.path / "limit-2048.json").string(), env);
     EXPECT(accepted2048.exitCode == 0);
     EXPECT(accepted2048.err.empty());
-    const Json report2048 = parseJson(accepted2048.out);
+    const Json report2048 = parseReport(accepted2048.out, "batch", __LINE__);
     EXPECT(report2048.at("passed").asBool());
     EXPECT(report2048.at("executedCases").asUint64() == 1);
     EXPECT(report2048.at("executedOperations").asUint64() == 2048);
@@ -1913,7 +2125,7 @@ void checkScenarioLimits()
     EXPECT(exactResult.exitCode == 0);
     EXPECT(exactResult.err.empty());
     if (exactResult.exitCode == 0) {
-        const Json exactReport = parseJson(exactResult.out);
+        const Json exactReport = parseReport(exactResult.out, "batch", __LINE__);
         EXPECT(exactReport.at("passed").asBool());
         EXPECT(exactReport.at("executedCases").asUint64() == 1);
     }
@@ -1935,7 +2147,7 @@ void checkScenarioVirtualModeCli()
     EXPECT(typed.diagnostics.empty());
     EXPECT(typed.passed);
     expectBatchReportMatchesResult(result.out, typed);
-    const Json report = parseJson(result.out);
+    const Json report = parseReport(result.out, "batch", __LINE__);
     EXPECT(report.at("executedCases").asUint64() == 2);
     EXPECT(report.at("executedOperations").asUint64() == 5);
     EXPECT(typed.cases.size() == 2);
@@ -1974,7 +2186,7 @@ void checkScenarioDisplayOnCli()
         spawnScenario((temp.path / "display-on.json").string(), env);
     EXPECT(result.exitCode == 0);
     EXPECT(result.err.empty());
-    const Json report = parseJson(result.out);
+    const Json report = parseReport(result.out, "batch", __LINE__);
     EXPECT(report.at("passed").asBool());
     const Json &roles = report.at("cases").array[0].at("operations").array[2]
                             .at("observation").at("shellRoles");
@@ -2075,7 +2287,7 @@ void checkScenarioReportDetailsCli()
     EXPECT(typed.cases.size() == 5);
     expectBatchReportMatchesResult(result.out, typed);
 
-    const Json report = parseJson(result.out);
+    const Json report = parseReport(result.out, "batch", __LINE__);
     EXPECT(report.at("formatVersion").asInt64() == 1);
     EXPECT(!report.at("passed").asBool());
     EXPECT(report.at("executedCases").asUint64() == 5);
