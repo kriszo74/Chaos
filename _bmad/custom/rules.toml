@@ -88,6 +88,24 @@ persistent_facts = [
 ]
 
 [[rules]]
+id = "required-native-x11-evidence-build-auto"
+match = "bmad-build-auto"
+
+[rules.workflow]
+persistent_facts = [
+  "When a story, epic acceptance criterion, or applicable test guide requires automated native X11 checks, identify the required selectors and run them sequentially on an uncontended display as documented in tests/gui/TESTING.md. Record the commands, revision, outcomes, and any unverified human observations in the story result. Do not treat the offscreen CTest suite or a waiver of human observations as a substitute. Delegate these checks to the bmad-loop orchestrator only after verifying that its configured commands explicitly execute the required native checks; otherwise the dev session must run them. If required checks cannot be completed, do not report the story as built or done without an explicit owner waiver covering those automated checks; report the missing evidence and reason.",
+]
+
+[[rules]]
+id = "required-native-x11-evidence-dev"
+match = "bmad-agent-dev"
+
+[rules.agent]
+persistent_facts = [
+  "When a story, epic acceptance criterion, or applicable test guide requires automated native X11 checks, identify the required selectors and run them sequentially on an uncontended display as documented in tests/gui/TESTING.md. Record the commands, revision, outcomes, and any unverified human observations in the story result. Do not treat the offscreen CTest suite or a waiver of human observations as a substitute. Delegate these checks to the bmad-loop orchestrator only after verifying that its configured commands explicitly execute the required native checks; otherwise the dev session must run them. If required checks cannot be completed, do not report the story as built or done without an explicit owner waiver covering those automated checks; report the missing evidence and reason.",
+]
+
+[[rules]]
 id = "build-auto-immutable-scope-evidence"
 match = "bmad-build-auto"
 
