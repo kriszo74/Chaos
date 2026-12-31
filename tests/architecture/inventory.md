@@ -76,6 +76,8 @@ bootstrap record.
 
 ## Current violation inventory (P1 baseline `69d0ffcef355d585fede8fb15e40b37c601aed2c`)
 
+Historical entries dated before M1 (2026-12-31) record the pre-relocation `src/` paths; the current desktop sources live in `src/gui/`.
+
 Every item below is a current violation or named test-only access with an
 owner and a removal/review trigger. Production exceptions live in the allowlist
 and are rejected when unapproved, expired or unused. P1 does not broaden
@@ -216,10 +218,10 @@ scope: `tests/architecture/scopes/2-1-replay-and-compare-bounded-scenarios.json`
 
 | Exception | Named consumer / operation | Owner | Removal or review trigger |
 | --- | --- | --- | --- |
-| `test-space-view-interaction-camera-parity` | `src/space-view-test.cpp` includes the relocated internal `src/interaction/internal/{camera,input}.h` headers and references the hidden `Camera`, `InputEngine` and plain interaction input values for `cameraEngineParity` and live input parity. | GUI and Interaction test owners | G3 fixture migration replaced legacy synthetic writers; final test optimization isolates `cameraEngineParity`; expires 2027-06-30. |
-| `test-space-view-interaction-fixture` | `src/space-view-test.cpp` names the public Interaction session/facade values (`Session`, `SessionInput`, `SessionEffects`, `FrameView`, `SessionOpenResult`, `SessionOutcome`, roles, snapshot, startup settings and `WaveGeometry`) to build fresh-session fixtures and test-local oracles. | GUI test owner | G3 removes legacy writers with fresh-session fixtures; final test optimization isolates the fixture helpers; expires 2027-06-30. |
-| `test-session-input-presentation-interaction` | `src/session-input-presentation-test.cpp` includes the public Interaction session facade and names the public session/input/value types for seeded session-backed routing, camera, command and coherent presentation checks. | GUI and Interaction test owners | G3 and final test optimization review the session presentation fixture's public facade use; expires 2027-06-30. |
-| `test-session-popup-interaction` | `src/session-popup-test.cpp` includes the public Interaction session facade and names the public session/value types for session-backed popup focus, effects and coexistence checks. | GUI and Interaction test owners | G3 and final test optimization review the session popup fixture's public facade use; expires 2027-06-30. |
+| `test-space-view-interaction-camera-parity` | `src/gui/space-view-test.cpp` includes the relocated internal `src/interaction/internal/{camera,input}.h` headers and references the hidden `Camera`, `InputEngine` and plain interaction input values for `cameraEngineParity` and live input parity. | GUI and Interaction test owners | G3 fixture migration replaced legacy synthetic writers; final test optimization isolates `cameraEngineParity`; expires 2027-06-30. |
+| `test-space-view-interaction-fixture` | `src/gui/space-view-test.cpp` names the public Interaction session/facade values (`Session`, `SessionInput`, `SessionEffects`, `FrameView`, `SessionOpenResult`, `SessionOutcome`, roles, snapshot, startup settings and `WaveGeometry`) to build fresh-session fixtures and test-local oracles. | GUI test owner | G3 removes legacy writers with fresh-session fixtures; final test optimization isolates the fixture helpers; expires 2027-06-30. |
+| `test-session-input-presentation-interaction` | `src/gui/session-input-presentation-test.cpp` includes the public Interaction session facade and names the public session/input/value types for seeded session-backed routing, camera, command and coherent presentation checks. | GUI and Interaction test owners | G3 and final test optimization review the session presentation fixture's public facade use; expires 2027-06-30. |
+| `test-session-popup-interaction` | `src/gui/session-popup-test.cpp` includes the public Interaction session facade and names the public session/value types for session-backed popup focus, effects and coexistence checks. | GUI and Interaction test owners | G3 and final test optimization review the session popup fixture's public facade use; expires 2027-06-30. |
 | `test-input-simulation-link` | `input-test` directly links `chaos-simulation` for phase isolation checks. | Interaction test owner | G3 review and final test optimization replace direct use where possible; expires 2027-06-30. |
 | `test-input-simulation-access` | `tests/interaction/input-test.cpp` includes the relocated `chaos/simulation/simulation.h` operation header/shared fixture and references Simulation types/operations for phase isolation; its GUI-visible values use Interaction aliases. | Interaction test owner | G3 review and final test optimization; expires 2027-06-30. |
 | `test-session-simulation-fixtures` | `tests/interaction/session-test.cpp` includes the shared Simulation fixture header and names the `chaos::simulation::fixtures` namespace for replay assertions; GUI-visible values use Interaction aliases. | Interaction test owner | G3/final optimization review; expires 2027-06-30. |
@@ -819,3 +821,54 @@ removes the legacy GUI writers and direct Simulation bridge:
     `tests/architecture/inventory.md` and G3 trusted scope changes remains an
     explicit operator action recorded in the story result; it is not fabricated
     in this unattended run.
+
+- M1 GUI source relocation (2026-12-31, baseline
+  `15ce4105dfd45e43dac680df07e1a3631a65f78b`, candidate
+  `f8ccdf0`):
+  - Moved the nine production desktop sources (`colors`, `emission`,
+    `run-controls`, `space-view`, `main`) and four Qt test sources
+    (`space-view-test`, `session-driver-test`, `session-input-presentation-test`,
+    `session-popup-test`) from `src/` into `src/gui/` with `git mv`; updated only
+    `"session-driver.h"` / `"../interaction/internal/{camera,input}.h"` includes,
+    `QFINDTESTDATA("../config.toml")` lookups and `src/gui/CMakeLists.txt` source
+    lists/comments. `src/config.toml`, launcher/handoff scripts, target names,
+    launch/probe locations, selectors, DPR registrations and behavior stayed
+    unchanged.
+  - Narrowed `gui.source_paths` to `src/gui/**`, updated
+    `gui.test_source_paths` and every GUI test-only exception source to the
+    moved `src/gui/` paths, and updated live path references in
+    `tests/architecture/test_guards.py`; destinations, targets, exports, edges
+    and exception triggers stay unchanged.
+  - Trusted scope:
+    `tests/architecture/scopes/5-1-relocate-gui-sources-with-native-parity.json`
+    (base `15ce4105dfd45e43dac680df07e1a3631a65f78b`), covering both old and new
+    relocated paths, architecture allowlist/inventory/test_guards/scope paths,
+    `tests/gui/TESTING.md`, `PROPOSALS.md` and the parent-owned result,
+    deferred-work and operator bookkeeping paths. `tests/gui/TESTING.md`
+    documents the relocated owned paths and points at `src/config.toml` staying
+    in `src/`; `PROPOSALS.md` carries central-index GUI path proposals.
+  - Verification at candidate `f8ccdf0`: `./src/compile.sh` and
+    `cmake --build build/space-view --parallel 3` built all targets at existing
+    locations; `ctest --test-dir build/space-view -N` listed 17 tests including
+    `space-view`, `space-view-dpr2` and 15 Qt-free tests; focused selectors
+    `configIndependenceForColors startupDecoderLegacyParity startupDecoderProbeWiring startupBesideExecutableConfig geometryDesktopHelperForwardsCore` passed at DPR 1 and 2 (`7 passed` each); default and explicit-config
+    `chaos-session-probe` smokes read the expected settings and left
+    `src/config.toml` and the explicit copy byte-identical; offscreen
+    `./src/run.sh` launched without error; Qt-free selector passed 15/15 in
+    76.24 s; Tools-free fresh build in `build/chaos-gui-m1-notools` built
+    `chaos` only with zero tests and no Tools artifacts; 12 sequential native
+    xcb selectors passed on `DISPLAY=:0` with the recorded runtime
+    `LD_LIBRARY_PATH`.
+  - Local verification at clean candidate `f8ccdf0`:
+    `tests/architecture/run-local-verification.sh tests/architecture/scopes/5-1-relocate-gui-sources-with-native-parity.json`
+    passed (`LOCAL VERIFICATION PASSED`, 130/130 guard fixtures, trusted M1
+    scope). Recovery rehearsal in a fresh detached worktree at baseline
+    `15ce4105dfd45e43dac680df07e1a3631a65f78b`: fresh configure/build, Qt-free
+    selector 15/15 (74.03 s), focused desktop selectors at both DPRs and probe
+    smoke passed (`BASELINE_REHEARSAL_PASSED`); worktree removed. Only relocation
+    and related path/architecture/documentation changes exist relative to the
+    baseline. Human visual native observations remain unverified; the story
+    result records the owner waiver separately. The full desktop suite remains
+    orchestration-owned and was not run by this dev session; Integration-owner
+    approval for shared allowlist/inventory/scope changes remains an explicit
+    operator action recorded by the parent workflow.

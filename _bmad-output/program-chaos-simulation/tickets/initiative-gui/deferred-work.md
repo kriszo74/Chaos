@@ -37,3 +37,11 @@ source_spec: `tickets/epic-g3-cleanup/tickets/story-remove-legacy-writers-after-
 severity: medium
 reason: tests/architecture/allowlist.json, tests/architecture/inventory.md and tests/architecture/scopes/3-1-remove-legacy-writers-after-parity.json are Integration-owned shared policy paths; TESTING.md requires an Integration decision. The scope records GUI module-owner approval and the new test-only exception records GUI test-owner approval, but no human Integration decision was available; the check remains an operator action.
 status: open
+
+### DW-6: tests/architecture/isolation_matrix.py still carries the legacy GUI root-source copy branch and comment that predate the M1 relocation.
+origin: spec-deferred 41f58cf91c6d
+location: tests/architecture/isolation_matrix.py
+source_spec: `tickets/epic-gui-source-relocation/tickets/story-relocate-gui-sources-with-native-parity-result.md`
+severity: low
+reason: stage_project() still copies src/*.cpp, src/*.h and src/*.toml for GUI rows with the comment "Legacy desktop sources stay directly under src/ until the GUI file move." After M1 only src/config.toml matches that loop; the loop remains functionally required for src/config.toml and no behavior defect is observed. The file is outside the 5.1 trusted task scope, so the comment/dead-filter cleanup is deferred to a future architecture-script change.
+status: open

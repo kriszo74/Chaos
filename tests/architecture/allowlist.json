@@ -109,14 +109,13 @@
         "chaos-session-probe"
       ],
       "source_paths": [
-        "src/gui/**",
-        "src/*.cpp",
-        "src/*.h"
+        "src/gui/**"
       ],
       "test_source_paths": [
-        "src/space-view-test.cpp",
-        "src/session-input-presentation-test.cpp",
-        "src/session-popup-test.cpp"
+        "src/gui/space-view-test.cpp",
+        "src/gui/session-driver-test.cpp",
+        "src/gui/session-input-presentation-test.cpp",
+        "src/gui/session-popup-test.cpp"
       ],
       "pure": false,
       "planned": false,
@@ -230,7 +229,7 @@
           "forbidden-internal-include",
           "forbidden-qualified-reference"
         ],
-        "source": "src/space-view-test.cpp",
+        "source": "src/gui/space-view-test.cpp",
         "provider": "interaction",
         "destination": [
           "src/interaction/internal/camera.h",
@@ -344,7 +343,7 @@
           "forbidden-direct-include",
           "forbidden-qualified-reference"
         ],
-        "source": "src/session-input-presentation-test.cpp",
+        "source": "src/gui/session-input-presentation-test.cpp",
         "provider": "interaction",
         "destination": [
           "src/interaction/include/chaos/interaction/session.h",
@@ -375,7 +374,7 @@
           "forbidden-direct-include",
           "forbidden-qualified-reference"
         ],
-        "source": "src/session-popup-test.cpp",
+        "source": "src/gui/session-popup-test.cpp",
         "provider": "interaction",
         "destination": [
           "src/interaction/include/chaos/interaction/session.h",
@@ -396,7 +395,7 @@
       "rule": "forbidden-qualified-reference",
       "match": {
         "rule": "forbidden-qualified-reference",
-        "source": "src/space-view-test.cpp",
+        "source": "src/gui/space-view-test.cpp",
         "provider": "interaction",
         "destination": [
           "chaos::interaction::FrameView",

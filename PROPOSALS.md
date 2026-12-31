@@ -32,6 +32,8 @@ Feature branches never edit `AGENTS.md`, `TESTING.md`, `REVIEW.md` or `_bmad/cus
 
 <!-- Append pending entries here as: `- **<branch/ticket>** — <proposed change + evidence>.` -->
 
+- **feature/gui 5.1 (relocate GUI sources with native parity)** — Update the central-index GUI path references from `src/main.cpp`, `src/space-view-test.cpp`, `src/session-*.cpp` to `src/gui/main.cpp`, `src/gui/space-view-test.cpp` and `src/gui/session-*.cpp` throughout the desktop suite roster, GUI guide entry, test-file layout, ownership/hotspot map and conventions. Evidence: story 5.1 moved the nine production desktop sources and four Qt test sources into `src/gui/` with only path-only include/CMake/test-data updates; `tests/gui/TESTING.md` now documents the relocated owned paths while launcher scripts and `src/config.toml` stay in `src/`.
+
 ## REVIEW.md proposals
 
 <!-- Append pending entries here as: `- **<branch/ticket>** — <proposed change + evidence>.` -->
@@ -43,3 +45,5 @@ Feature branches never edit `AGENTS.md`, `TESTING.md`, `REVIEW.md` or `_bmad/cus
 ## Other proposals
 
 <!-- New or unlisted file: append pending entries here as: `- **<branch/ticket>** — <new file or unlisted target, proposed change + evidence>.` -->
+
+- **feature/gui 5.1 (relocate GUI sources with native parity)** — `tests/simulation/TESTING.md` line 93 still names `src/space-view-test.cpp` as the location of the retained Qt legacy adapter checks (`geometryDesktopHelperForwardsCore`, `roleAdapterColorMapping`, `startupDecoderLegacyParity`, `startupDecoderProbeWiring`); update that GUI-owned path reference to `src/gui/space-view-test.cpp` on `main` (the Simulation guide is not edited from this GUI feature branch). Evidence: story 5.1 relocated `space-view-test.cpp` into `src/gui/` and updated `tests/gui/TESTING.md` and the architecture allowlist paths accordingly.
