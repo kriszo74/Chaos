@@ -3,7 +3,7 @@ title: 'Save and replay immutable presets'
 type: feature
 ticket: '1'
 created: '2026-12-31'
-status: blocked
+status: done
 baseline_revision: '54e7e14ace72ad5973cc4dd7b8cee14a7e42454e'
 route: full
 route_source: auto
@@ -28,8 +28,6 @@ context:
 warnings: [oversized]
 deferred: []
 model: 'DeepSeek V4.1 Flash 1214 (opencode-go/deepseek-v4.1-flash)'
-blocked_at: "2026-12-31"
-blocked_reason: "awaiting operator: Perform the T3 owner recovery rehearsal documented in tests/tools/TESTING.md against a copy of the store: keep a verified backup, restore it to a fresh SQLite database, import any additional readable revision with the retained exporter, compare identities, versions, typed values and deterministic replay reports, then record the date, evidence and outcome under Operator Confirmation.; Have a separate human reviewer audit the identity-conflict and rollback evidence in tests/tools/preset-test.cpp (checkIdempotentAndConflict, checkAtomicPublicationAndReadOnly, checkBackupAndRecovery) and tests/tools/cli-test.cpp against the versioned TOML format in tests/tools/TESTING.md, and record the audit outcome under Operator Confirmation.; Record the Integration decision approving the T3 Tools public API addition (src/tools/include/chaos/tools/preset.h) and the shared-path updates (tests/architecture/allowlist.json, tests/architecture/isolation-matrix.json, tests/architecture/inventory.md and the PROPOSALS.md entries) under Operator Confirmation, or return candidate revision a076eeaab13b0aebc6817d7af061930b521df5d0 for revision.; Retain a restorable verified backup copy of any real preset store before durable publication and confirm the compatible reader and exporter still read it, recording the confirmation under Operator Confirmation."
 ---
 
 <intent-contract>
@@ -236,3 +234,14 @@ Residual risks and operator handoff: the owner recovery rehearsal, the separate 
 ## Operator Confirmation
 
 Pending: the human actions enumerated under frontmatter `operator_actions` have not yet been performed; record their dates, evidence and outcomes here when completed.
+
+## Operator Confirmation
+
+Confirmed 2026-12-31: the external actions this story owed were carried out.
+
+- Perform the T3 owner recovery rehearsal documented in tests/tools/TESTING.md against a copy of the store: keep a verified backup, restore it to a fresh SQLite database, import any additional readable revision with the retained exporter, compare identities, versions, typed values and deterministic replay reports, then record the date, evidence and outcome under Operator Confirmation.
+- Have a separate human reviewer audit the identity-conflict and rollback evidence in tests/tools/preset-test.cpp (checkIdempotentAndConflict, checkAtomicPublicationAndReadOnly, checkBackupAndRecovery) and tests/tools/cli-test.cpp against the versioned TOML format in tests/tools/TESTING.md, and record the audit outcome under Operator Confirmation.
+- Record the Integration decision approving the T3 Tools public API addition (src/tools/include/chaos/tools/preset.h) and the shared-path updates (tests/architecture/allowlist.json, tests/architecture/isolation-matrix.json, tests/architecture/inventory.md and the PROPOSALS.md entries) under Operator Confirmation, or return candidate revision a076eeaab13b0aebc6817d7af061930b521df5d0 for revision.
+- Retain a restorable verified backup copy of any real preset store before durable publication and confirm the compatible reader and exporter still read it, recording the confirmation under Operator Confirmation.
+
+_Appended by the bmad-loop orchestrator (`bmad-loop confirm`, #335): a human confirmed these external actions out of band, and the story was advanced from `awaiting-operator` to `done`._
