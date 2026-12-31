@@ -1654,7 +1654,7 @@ def test_undeclared_target_consumer_classification() -> None:
             {"target": target, "source": "tests/simulation/state-test.cpp"}, allowlist
         ), "tests source with an undeclared target must classify as test"
         assert guard.is_test_consumer_violation(
-            {"target": target, "source": "src/gui/space-view-test.cpp"}, allowlist
+            {"target": target, "source": "src/gui/gui-rendering-test.cpp"}, allowlist
         ), "module test_source_paths source with an undeclared target must classify as test"
 
 
@@ -1743,14 +1743,15 @@ def test_live_test_only_consumers_and_selectors_are_isolated() -> None:
             )
 
     strip = strip_cpp_code
-    space_view_test = strip((HERE.parents[1] / "src/gui/space-view-test.cpp").read_text(encoding="utf-8"))
-    for selector in (
-        "geometryDesktopHelperForwardsCore",
-        "roleAdapterColorMapping",
-        "startupDecoderLegacyParity",
-        "cameraEngineParity",
-    ):
-        body = cpp_function_body(space_view_test, selector)
+    selector_sources = {
+        "geometryDesktopHelperForwardsCore": "src/gui/gui-rendering-test.cpp",
+        "roleAdapterColorMapping": "src/gui/gui-rendering-test.cpp",
+        "startupDecoderLegacyParity": "src/gui/gui-run-lifecycle-test.cpp",
+        "cameraEngineParity": "src/gui/gui-input-test.cpp",
+    }
+    for selector, rel_path in selector_sources.items():
+        topic_source = strip((HERE.parents[1] / rel_path).read_text(encoding="utf-8"))
+        body = cpp_function_body(topic_source, selector)
         assert re.search(r"\bQ(?:VERIFY|COMPARE)", body), (
             f"named desktop test selector {selector} lacks assertion macros"
         )
@@ -2555,6 +2556,155 @@ def test_live_repo(repo: Path) -> None:
     assert proc.returncode == 0, f"live architecture guards failed:\n{proc.stdout}{proc.stderr}"
 
 
+def test_live_split_gui_suites(repo: Path) -> None:
+    gui_dir = repo / "src/gui"
+    assert not (gui_dir / "space-view-test.cpp").exists(), (
+        "the monolithic desktop test source must stay deleted after the topic split"
+    )
+    support = gui_dir / "gui-test-support.h"
+    assert support.exists(), "shared GUI test support header is missing"
+    support_text = support.read_text(encoding="utf-8")
+    assert "#pragma once" in support_text, "GUI test support header must be self-guarding"
+    assert "QTEST_MAIN" not in support_text, "test support header must not define a test executable entry"
+    assert "../interaction/internal/" not in support_text, (
+        "internal Interaction headers must not be included from shared GUI test support"
+    )
+    assert not re.search(r'#include\s+"[^"]*\.cpp"', support_text), (
+        "shared GUI test support must not include test bodies"
+    )
+
+    topics = {
+        "gui-rendering-test.cpp": "GuiRenderingTest",
+        "gui-input-test.cpp": "GuiInputTest",
+        "gui-popup-test.cpp": "GuiPopupTest",
+        "gui-run-lifecycle-test.cpp": "GuiRunLifecycleTest",
+    }
+    combined = support_text
+    for source_name, class_name in topics.items():
+        text = (gui_dir / source_name).read_text(encoding="utf-8")
+        combined += text
+        assert '#include "gui-test-support.h"' in text, f"{source_name} does not use the shared support header"
+        assert text.count("QTEST_MAIN(") == 1 and f"QTEST_MAIN({class_name})" in text, (
+            f"{source_name} must define one QTEST_MAIN entry for {class_name}"
+        )
+        assert f'#include "{source_name[:-4]}.moc"' in text, (
+            f"{source_name} must include its own generated moc file"
+        )
+        quoted_cpp_includes = re.findall(r'#include\s+"([^"]+\.cpp)"', text)
+        assert not quoted_cpp_includes, (
+            f"{source_name} must not aggregate test bodies via .cpp includes: {quoted_cpp_includes}"
+        )
+        has_internal_headers = "../interaction/internal/" in text
+        assert has_internal_headers == (source_name == "gui-input-test.cpp"), (
+            f"internal Interaction test headers must appear only in gui-input-test.cpp, checked {source_name}"
+        )
+
+    for retired in (
+        "geometryDerivation",
+        "resolutionCadenceGeometry",
+        "frameDeadlines",
+        "configuration",
+        "previewConfiguration",
+        "startupResolutionAndAlternatingConfiguration",
+        "complementaryDisplayImpulseRendering",
+    ):
+        assert not re.search(rf"\bvoid\s+{retired}\s*\(", combined), (
+            f"retired selector {retired} remains in the split desktop GUI suite"
+        )
+
+    dispatcher = gui_dir / "space-view-test-dispatch.cpp"
+    assert dispatcher.exists(), "thin space-view-test selector dispatcher is missing"
+    dispatcher_text = dispatcher.read_text(encoding="utf-8")
+    assert "QTEST_MAIN" not in dispatcher_text, "dispatcher must not contain test bodies"
+    assert not re.search(r'#include\s+"[^"]*\.cpp"', dispatcher_text), (
+        "dispatcher must not include test bodies"
+    )
+    for target in topics:
+        assert target[:-4] in dispatcher_text, f"dispatcher does not route to {target[:-4]}"
+
+    dispatcher_script = gui_dir / "dispatcher-compat-test.sh"
+    assert dispatcher_script.exists(), "dispatcher compatibility test script is missing"
+    script_text = dispatcher_script.read_text(encoding="utf-8")
+    for token in (
+        "space-view-test",
+        "--show-only=json-v1",
+        "space-view-dispatcher",
+        "RESOURCE_LOCK",
+        "desktop-display",
+        "QT_SCALE_FACTOR=2",
+        "83",
+        "sourcePopup()",
+        "-output",
+    ):
+        assert token in script_text, f"dispatcher compatibility script lacks {token!r}"
+    for retired in (
+        "geometryDerivation",
+        "resolutionCadenceGeometry",
+        "frameDeadlines",
+        "configuration",
+        "previewConfiguration",
+        "startupResolutionAndAlternatingConfiguration",
+        "complementaryDisplayImpulseRendering",
+    ):
+        assert retired in script_text, f"dispatcher compatibility script does not reject retired {retired}"
+
+    cmake_text = (gui_dir / "CMakeLists.txt").read_text(encoding="utf-8")
+    assert "src/gui/dispatcher-compat-test.sh" in cmake_text, (
+        "CMakeLists.txt does not register the dispatcher compatibility script"
+    )
+    assert re.search(r"add_test\(\s*NAME\s+space-view-dispatcher\b", cmake_text), (
+        "CMakeLists.txt lacks the space-view-dispatcher CTest case"
+    )
+    lock_blocks = re.findall(r"set_tests_properties\((.*?)\)", cmake_text, re.S)
+    assert any(
+        "space-view-dispatcher" in block
+        and "RESOURCE_LOCK" in block
+        and "desktop-display" in block
+        for block in lock_blocks
+    ), "space-view-dispatcher lacks the desktop-display resource lock in CMakeLists.txt"
+    assert "add_dependencies(gui-popup-test chaos-session-probe)" in cmake_text, (
+        "gui-popup-test must depend on chaos-session-probe for focused builds"
+    )
+    assert "add_dependencies(gui-run-lifecycle-test chaos-session-probe)" in cmake_text, (
+        "gui-run-lifecycle-test must depend on chaos-session-probe for focused builds"
+    )
+    expected_topic_targets = {
+        "gui-rendering-test": ["gui-rendering-test.cpp", "gui-test-support.h"],
+        "gui-input-test": [
+            "gui-input-test.cpp",
+            "session-input-presentation-test.cpp",
+            "gui-test-support.h",
+        ],
+        "gui-popup-test": [
+            "gui-popup-test.cpp",
+            "session-popup-test.cpp",
+            "gui-test-support.h",
+        ],
+        "gui-run-lifecycle-test": [
+            "gui-run-lifecycle-test.cpp",
+            "session-driver-test.cpp",
+            "gui-test-support.h",
+        ],
+    }
+    for target, expected_sources in expected_topic_targets.items():
+        match = re.search(
+            rf"qt_add_executable\(\s*{re.escape(target)}\s+(.*?)\)", cmake_text, re.S
+        )
+        assert match, f"CMakeLists.txt lacks a separate qt_add_executable target for {target}"
+        actual_sources = re.findall(r"[\w./-]+\.(?:cpp|h)", match.group(1))
+        assert actual_sources == expected_sources, (
+            f"{target} sources differ from the expected topic translation units: {actual_sources}"
+        )
+    dispatcher_dependencies = re.search(
+        r"add_dependencies\(\s*space-view-test(.*?)\)", cmake_text, re.S
+    )
+    assert dispatcher_dependencies, "space-view-test dispatcher lacks target dependencies"
+    for target in expected_topic_targets:
+        assert target in dispatcher_dependencies.group(1), (
+            f"space-view-test dispatcher does not depend on {target}"
+        )
+
+
 def main() -> int:
     if not __debug__:
         print("FAIL: fixture suite must not run with Python optimization (-O/PYTHONOPTIMIZE)", file=sys.stderr)
@@ -2575,6 +2725,8 @@ def main() -> int:
     runner.case("positive: current source-interaction boundary reader compiles, links and runs with only its usage root",
                 lambda: test_current_source_interaction_boundary_reader(repo))
     runner.case("positive: live repository graph and header guards pass", lambda: test_live_repo(repo))
+    runner.case("positive: live desktop GUI suites are split by topic without test-body aggregation",
+                lambda: test_live_split_gui_suites(repo))
     runner.expect_pass("positive: baseline fixture project passes")
     runner.expect_pass("positive: approved matching exception suppresses violation", mut_used_exception)
     runner.expect_pass("positive: named test-only exception suppresses test consumer violation", mut_used_test_exception)
