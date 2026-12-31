@@ -8,3 +8,7 @@ target_link_libraries(cli-test PRIVATE chaos-tools)
 add_test(NAME chaos-tools-cli
     COMMAND cli-test "${PROJECT_BINARY_DIR}/chaos-headless"
     WORKING_DIRECTORY "${PROJECT_BINARY_DIR}")
+
+add_executable(replay-test replay-test.cpp)
+target_link_libraries(replay-test PRIVATE chaos-tools)
+add_test(NAME chaos-tools-replay COMMAND replay-test WORKING_DIRECTORY "${PROJECT_BINARY_DIR}")

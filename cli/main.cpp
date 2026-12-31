@@ -3,9 +3,12 @@
 
 #include <charconv>
 #include <csignal>
+#include <cstddef>
 #include <cstdint>
+#include <fstream>
 #include <iostream>
 #include <limits>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <system_error>
@@ -14,13 +17,24 @@
 
 namespace {
 
+using chaos::tools::BatchResult;
 using chaos::tools::Case;
+using chaos::tools::CheckpointResult;
 using chaos::tools::Command;
+using chaos::tools::ContinuousExpectation;
 using chaos::tools::Diagnostic;
+using chaos::tools::Divergence;
+using chaos::tools::DriveMode;
+using chaos::tools::ExpectedObservation;
+using chaos::tools::ExpectedWave;
+using chaos::tools::FrameHandling;
 using chaos::tools::Observation;
+using chaos::tools::OperationKind;
+using chaos::tools::OperationResult;
 using chaos::tools::Outcome;
 using chaos::tools::RunPhase;
 using chaos::tools::RunResult;
+using chaos::tools::ScenarioResult;
 using chaos::tools::ShellRole;
 using chaos::tools::SourcePhase;
 using chaos::tools::SourceRole;
@@ -221,6 +235,290 @@ std::string serializeReport(const RunResult &result)
     return out;
 }
 
+const char *driveModeText(DriveMode mode)
+{
+    return mode == DriveMode::Explicit ? "explicit" : "virtual-elapsed";
+}
+
+const char *frameHandlingText(FrameHandling handling)
+{
+    return handling == FrameHandling::Drop ? "drop" : "slowdown";
+}
+
+const char *operationKindText(OperationKind kind)
+{
+    switch (kind) {
+    case OperationKind::Command:
+        return "command";
+    case OperationKind::ElapsedSample:
+        return "elapsed";
+    case OperationKind::Checkpoint:
+        return "checkpoint";
+    }
+    return "command";
+}
+
+void appendContinuous(std::string &out, const ContinuousExpectation &value)
+{
+    out += "{\"value\":";
+    out += formatDouble(value.value);
+    out += ",\"absoluteTolerance\":";
+    out += formatDouble(value.absoluteTolerance);
+    out.push_back('}');
+}
+
+void appendExpectedWave(std::string &out, const ExpectedWave &wave)
+{
+    out.push_back('{');
+    bool first = true;
+    const auto separate = [&]() {
+        if (!first)
+            out.push_back(',');
+        first = false;
+    };
+    if (wave.emission) {
+        separate();
+        out += "\"emission\":";
+        out += std::to_string(*wave.emission);
+    }
+    if (wave.centerX) {
+        separate();
+        out += "\"centerX\":";
+        appendContinuous(out, *wave.centerX);
+    }
+    if (wave.radius) {
+        separate();
+        out += "\"radius\":";
+        appendContinuous(out, *wave.radius);
+    }
+    if (wave.resolution) {
+        separate();
+        out += "\"resolution\":";
+        out += std::to_string(*wave.resolution);
+    }
+    if (wave.emissionTime) {
+        separate();
+        out += "\"emissionTime\":";
+        appendContinuous(out, *wave.emissionTime);
+    }
+    out.push_back('}');
+}
+
+void appendExpectedObservation(std::string &out, const ExpectedObservation &expected)
+{
+    out.push_back('{');
+    bool first = true;
+    const auto separate = [&]() {
+        if (!first)
+            out.push_back(',');
+        first = false;
+    };
+    if (expected.runId) {
+        separate();
+        out += "\"runId\":";
+        out += std::to_string(*expected.runId);
+    }
+    if (expected.revision) {
+        separate();
+        out += "\"revision\":";
+        out += std::to_string(*expected.revision);
+    }
+    if (expected.phase) {
+        separate();
+        out += "\"phase\":";
+        out += quote(phaseText(*expected.phase));
+    }
+    if (expected.frame) {
+        separate();
+        out += "\"frame\":";
+        out += std::to_string(*expected.frame);
+    }
+    if (expected.av) {
+        separate();
+        out += "\"av\":";
+        appendContinuous(out, *expected.av);
+    }
+    if (expected.resolution) {
+        separate();
+        out += "\"resolution\":";
+        out += std::to_string(*expected.resolution);
+    }
+    if (expected.alternating) {
+        separate();
+        out += "\"alternating\":";
+        out += *expected.alternating ? "true" : "false";
+    }
+    if (expected.sourcePhase) {
+        separate();
+        out += "\"sourcePhase\":";
+        out += quote(sourcePhaseText(*expected.sourcePhase));
+    }
+    if (expected.sourceX) {
+        separate();
+        out += "\"sourceX\":";
+        appendContinuous(out, *expected.sourceX);
+    }
+    if (expected.waveCount) {
+        separate();
+        out += "\"waveCount\":";
+        out += std::to_string(*expected.waveCount);
+    }
+    if (expected.waves) {
+        separate();
+        out += "\"waves\":[";
+        for (std::size_t index = 0; index < expected.waves->size(); ++index) {
+            if (index)
+                out.push_back(',');
+            appendExpectedWave(out, (*expected.waves)[index]);
+        }
+        out.push_back(']');
+    }
+    if (expected.sourceRole) {
+        separate();
+        out += "\"sourceRole\":";
+        out += quote(sourceRoleText(*expected.sourceRole));
+    }
+    if (expected.shellRoles) {
+        separate();
+        out += "\"shellRoles\":[";
+        for (std::size_t index = 0; index < expected.shellRoles->size(); ++index) {
+            if (index)
+                out.push_back(',');
+            out += quote(shellRoleText((*expected.shellRoles)[index]));
+        }
+        out.push_back(']');
+    }
+    out.push_back('}');
+}
+
+void appendDivergence(std::string &out, const Divergence &divergence)
+{
+    out += "{\"caseId\":";
+    out += quote(divergence.caseId);
+    out += ",\"field\":";
+    out += quote(divergence.field);
+    out += ",\"expected\":";
+    out += quote(divergence.expected);
+    out += ",\"actual\":";
+    out += quote(divergence.actual);
+    out += ",\"tolerance\":";
+    if (divergence.hasTolerance)
+        out += formatDouble(divergence.tolerance);
+    else
+        out += "null";
+    out.push_back('}');
+}
+
+void appendCheckpoint(std::string &out, const CheckpointResult &checkpoint)
+{
+    out += "{\"ordinal\":";
+    out += std::to_string(checkpoint.ordinal);
+    out += ",\"checkpointIndex\":";
+    out += std::to_string(checkpoint.checkpointIndex);
+    out += ",\"passed\":";
+    out += checkpoint.passed ? "true" : "false";
+    out += ",\"expected\":";
+    appendExpectedObservation(out, checkpoint.expected);
+    out += ",\"actual\":";
+    appendObservation(out, checkpoint.actual);
+    out += ",\"divergence\":";
+    if (checkpoint.passed)
+        out += "null";
+    else
+        appendDivergence(out, checkpoint.divergence);
+    out.push_back('}');
+}
+
+void appendOperationResult(std::string &out, const OperationResult &operation)
+{
+    out += "{\"ordinal\":";
+    out += std::to_string(operation.ordinal);
+    out += ",\"kind\":";
+    out += quote(operationKindText(operation.kind));
+    if (operation.kind == OperationKind::Command) {
+        out += ",\"command\":";
+        out += quote(operation.command);
+        out += ",\"outcome\":";
+        out += quote(outcomeText(operation.outcome));
+        out += ",\"reason\":";
+        out += quote(operation.reason);
+        out += ",\"framesAdvanced\":";
+        out += std::to_string(operation.framesAdvanced);
+    } else if (operation.kind == OperationKind::ElapsedSample) {
+        out += ",\"elapsedNanoseconds\":";
+        out += std::to_string(operation.elapsedNanoseconds);
+        out += ",\"outcome\":";
+        out += quote(outcomeText(operation.outcome));
+        out += ",\"reason\":";
+        out += quote(operation.reason);
+        out += ",\"framesAdvanced\":";
+        out += std::to_string(operation.framesAdvanced);
+    } else if (operation.kind == OperationKind::Checkpoint) {
+        out += ",\"checkpoint\":";
+        if (operation.checkpoint)
+            appendCheckpoint(out, *operation.checkpoint);
+        else
+            out += "null";
+    }
+    out += ",\"observation\":";
+    appendObservation(out, operation.observation);
+    out.push_back('}');
+}
+
+void appendScenarioResult(std::string &out, const ScenarioResult &scenario)
+{
+    out += "{\"caseId\":";
+    out += quote(scenario.caseId);
+    out += ",\"drive\":";
+    out += quote(driveModeText(scenario.drive));
+    out += ",\"frameHandling\":";
+    out += quote(frameHandlingText(scenario.frameHandling));
+    out += ",\"passed\":";
+    out += scenario.passed ? "true" : "false";
+    out += ",\"executedOperations\":";
+    out += std::to_string(scenario.executedOperations);
+    out += ",\"initial\":";
+    appendObservation(out, scenario.initial);
+    out += ",\"operations\":[";
+    for (std::size_t index = 0; index < scenario.operations.size(); ++index) {
+        if (index)
+            out.push_back(',');
+        appendOperationResult(out, scenario.operations[index]);
+    }
+    out += "],\"firstDivergence\":";
+    if (scenario.firstDivergence)
+        appendDivergence(out, *scenario.firstDivergence);
+    else
+        out += "null";
+    out.push_back('}');
+}
+
+std::string serializeBatchReport(const BatchResult &result)
+{
+    std::string out;
+    out += "{\"formatVersion\":";
+    out += std::to_string(result.formatVersion);
+    out += ",\"passed\":";
+    out += result.passed ? "true" : "false";
+    out += ",\"executedCases\":";
+    out += std::to_string(result.executedCases);
+    out += ",\"executedOperations\":";
+    out += std::to_string(result.executedOperations);
+    out += ",\"cases\":[";
+    for (std::size_t index = 0; index < result.cases.size(); ++index) {
+        if (index)
+            out.push_back(',');
+        appendScenarioResult(out, result.cases[index]);
+    }
+    out += "],\"firstDivergence\":";
+    if (result.firstDivergence)
+        appendDivergence(out, *result.firstDivergence);
+    else
+        out += "null";
+    out += "}\n";
+    return out;
+}
+
 bool startsWithOption(const std::string &text)
 {
     return text.size() >= 2 && text[0] == '-' && text[1] == '-';
@@ -302,6 +600,82 @@ int usageError(const std::string &field, const std::string &code)
 int parseFailure(const std::string &field, const std::string &code)
 {
     return usageError(field, code);
+}
+
+constexpr std::size_t maxScenarioFileBytes = 8u * 1024u * 1024u;
+
+enum class ScenarioReadStatus { Ok, ReadError, TooLarge };
+
+ScenarioReadStatus readScenarioFile(const std::string &path, std::string &bytes)
+{
+    std::ifstream input(path, std::ios::binary);
+    if (!input)
+        return ScenarioReadStatus::ReadError;
+    std::string content;
+    char buffer[4096];
+    while (input) {
+        input.read(buffer, sizeof(buffer));
+        const std::streamsize count = input.gcount();
+        if (count > 0) {
+            if (content.size() >
+                maxScenarioFileBytes - static_cast<std::size_t>(count))
+                return ScenarioReadStatus::TooLarge;
+            content.append(buffer, static_cast<std::size_t>(count));
+        }
+    }
+    if (!input.eof())
+        return ScenarioReadStatus::ReadError;
+    bytes = std::move(content);
+    return ScenarioReadStatus::Ok;
+}
+
+int runScenarioMode(int argc, char **argv)
+{
+    std::string path;
+    bool havePath = false;
+    for (int index = 1; index < argc; ++index) {
+        const std::string option = argv[index];
+        if (option != "--scenario")
+            return usageError(option, "invalid-option");
+        if (havePath)
+            return usageError("--scenario", "duplicate-option");
+        if (index + 1 >= argc || startsWithOption(argv[index + 1]))
+            return usageError("scenario", "missing-argument");
+        path = argv[++index];
+        havePath = true;
+    }
+    if (!havePath)
+        return usageError("scenario", "missing-argument");
+
+    std::string bytes;
+    const ScenarioReadStatus readStatus = readScenarioFile(path, bytes);
+    if (readStatus == ScenarioReadStatus::TooLarge)
+        return usageError("scenario", "file-too-large");
+    if (readStatus != ScenarioReadStatus::Ok)
+        return usageError("scenario", "read-error");
+
+    const chaos::tools::ScenarioDocumentResult decoded =
+        chaos::tools::decodeScenarioBatch(bytes);
+    if (!decoded.diagnostics.empty()) {
+        for (const Diagnostic &diagnostic : decoded.diagnostics)
+            printDiagnostic(diagnostic);
+        return 2;
+    }
+
+    const BatchResult result = chaos::tools::runBatch(decoded.batch);
+    if (!result.diagnostics.empty()) {
+        for (const Diagnostic &diagnostic : result.diagnostics)
+            printDiagnostic(diagnostic);
+        return 2;
+    }
+
+    std::cout << serializeBatchReport(result);
+    std::cout.flush();
+    if (!std::cout) {
+        printDiagnostic(Diagnostic{"output", "write-error"});
+        return 2;
+    }
+    return result.passed ? 0 : 1;
 }
 
 std::string commandPath(std::size_t index, const char *suffix = "")
@@ -388,6 +762,11 @@ CommandParse parseCommandTokens(const std::string &spec, int &index, int argc, c
 
 int run(int argc, char **argv)
 {
+    for (int index = 1; index < argc; ++index) {
+        if (std::string_view(argv[index]) == "--scenario")
+            return runScenarioMode(argc, argv);
+    }
+
     Case scenario;
     bool haveCaseId = false;
     bool haveInitialAv = false;

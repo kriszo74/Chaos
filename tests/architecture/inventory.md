@@ -181,6 +181,32 @@ test-only exception for `tests/tools/cli-test.cpp`, and the
 `tools-qt-free` isolation row is active with Qt, Interaction,
 `DISPLAY`/`WAYLAND_DISPLAY` and ambient settings absent.
 
+### Tools replay and comparison (T2)
+
+T2 extends the same standard-library-only public API (`chaos/tools/case.h`)
+with ordered scenario replay, optional expected-observation comparison
+(exact discrete values/roles, explicit finite nonnegative absolute tolerances
+for continuous values), first-divergence reporting, fresh per-case isolation,
+explicit and virtual-elapsed drive modes via `FrameSchedule` without sleeping,
+whole-batch prevalidation with 256-case and 2,048-operation limits, and the
+strict versioned `decodeScenarioBatch` JSON decoder used by
+`chaos-headless --scenario <path>`. Internal implementations are split across
+`src/tools/internal/shared.h`, `case.cpp`, `compare.cpp`, `replay.cpp` and
+`scenario_document.cpp`; the CLI remains a translator/serializer with `0`
+pass, `1` assertion divergence (report on stdout, empty stderr) and `2`
+invalid input/I/O/output failure (diagnostics on stderr, empty stdout, error
+precedence over assertion exit `1`). T1 flags, report schema `1` and behavior
+remain unchanged; T2 replay reports use `replayReportFormatVersion = 1` and
+contain no wall-clock fields.
+
+The allowlist adds `replay-test` / required suite `chaos-tools-replay` and
+extends the named `test-tools-simulation-fixtures` exception source list to
+`tests/tools/cli-test.cpp` and `tests/tools/replay-test.cpp` (unchanged
+fixture destinations). The active `tools-qt-free` isolation row now requires
+`chaos-tools-case`, `chaos-tools-cli` and `chaos-tools-replay` with Qt,
+Interaction, `DISPLAY`/`WAYLAND_DISPLAY` and ambient settings absent. Trusted
+scope: `tests/architecture/scopes/2-1-replay-and-compare-bounded-scenarios.json`.
+
 ### Named test-only exceptions
 
 | Exception | Named consumer / operation | Owner | Removal or review trigger |
@@ -193,7 +219,7 @@ test-only exception for `tests/tools/cli-test.cpp`, and the
 | `test-input-simulation-link` | `input-test` directly links `chaos-simulation` for phase isolation checks. | Interaction test owner | G3 review and final test optimization replace direct use where possible; expires 2027-06-30. |
 | `test-input-simulation-access` | `tests/interaction/input-test.cpp` includes the relocated `chaos/simulation/simulation.h` operation header/shared fixture and references Simulation types/operations for phase isolation; its GUI-visible values use Interaction aliases. | Interaction test owner | G3 review and final test optimization; expires 2027-06-30. |
 | `test-session-simulation-fixtures` | `tests/interaction/session-test.cpp` includes the shared Simulation fixture header and names the `chaos::simulation::fixtures` namespace for replay assertions; GUI-visible values use Interaction aliases. | Interaction test owner | G3/final optimization review; expires 2027-06-30. |
-| `test-tools-simulation-fixtures` | `tests/tools/cli-test.cpp` includes the shared Simulation fixture header and names the `chaos::simulation::fixtures` namespace for the independent reference trace, shell samples and endpoint counts. | Tools test owner | T2/T3 review or final optimization isolates Tools fixture values; expires 2027-06-30. |
+| `test-tools-simulation-fixtures` | `tests/tools/cli-test.cpp` and `tests/tools/replay-test.cpp` include the shared Simulation fixture header and name the `chaos::simulation::fixtures` namespace for independent reference trace, shell samples and endpoint counts. | Tools test owner | T3 review or final test optimization isolates Tools fixture values; expires 2027-06-30. |
 
 The shared `tests/simulation/fixtures.h` remains test-only, outside production
 include paths, and is owned by the Simulation test owner; changes to it are
@@ -616,3 +642,64 @@ Final candidate receipts are recorded in the story result.
     G2 result.
   - The four G2 production bridge exceptions were retired; the two new named
     test-only exceptions were trimmed to referenced facade headers/symbols.
+
+- T2 replay and bounded scenarios (2026-12-31, baseline
+  `6ba8de7ad02ce1b63aa988a065997a23a8ea6c4f`):
+  - Added the T2 standard-library-only Tools API (`DriveMode`, `FrameHandling`,
+    `ContinuousExpectation`, `ExpectedWave`, `ExpectedObservation`,
+    `Operation`, `Scenario`, `Batch`, comparison/divergence/operation/scenario/
+    batch results, `compare`, `runScenario`, `runBatch`,
+    `decodeScenarioBatch`, `replayReportFormatVersion = 1`,
+    `scenarioBatchFormatVersion = 1`, limits 256 cases / 2,048 operations),
+    split internals (`shared.h`, `case.cpp`, `compare.cpp`, `replay.cpp`,
+    `scenario_document.cpp`) and the CLI `--scenario <path>` replay/report path
+    with `0`/`1`/`2` exit mapping, deterministic report fields, output-error
+    diagnostics, an 8 MiB file cap and error precedence. T1 flags, T1 report
+    schema `1` and `case-test`/`cli-test` behavior stayed intact.
+  - Added `replay-test` / `chaos-tools-replay`, extended the named
+    `test-tools-simulation-fixtures` exception source list to
+    `tests/tools/cli-test.cpp` and `tests/tools/replay-test.cpp` while
+    preserving T1/T2 approval history, updated the active `tools-qt-free` row
+    to three suites, added trusted scope
+    `tests/architecture/scopes/2-1-replay-and-compare-bounded-scenarios.json`,
+    and documented the API, formats, suites and counts in `TESTING.md`,
+    `AGENTS.md` and `tests/tools/TESTING.md`.
+  - Thorough review patches at `e77207f258122080ea66ab2c874d05d2c0d4dd94`
+    hardened the decoder (64-container nesting limit, early oversize
+    `cases`/`operations` rejection before element decoding, `waveCount`
+    overflow flag, 8 MiB CLI scenario-file limit), serialized command
+    `framesAdvanced`, emitted `output: write-error` on output failure, and
+    replaced production-derived expectations with independent impulse-group
+    formulas/fixtures while adding phase-gating/restart, full field-order/
+    cardinality, metadata, multi-failure, `stop` and typed-enum coverage.
+  - Qt-free testing-on gate in `build/chaos-headless` (`-DCHAOS_BUILD_GUI=OFF
+    -DCHAOS_BUILD_TOOLS=ON -DBUILD_TESTING=ON
+    -DCMAKE_DISABLE_FIND_PACKAGE_Qt6=ON`): 15/15 suites passed in 64.99 s,
+    including `chaos-tools-case`, `chaos-tools-cli`, `chaos-tools-replay` and
+    `chaos-architecture-guards`.
+  - Fresh testing-off product build in `build/chaos-headless-notests-t2-parent`
+    (`-DBUILD_TESTING=OFF`): product targets built, `ctest -N` registered 0
+    tests; with `DISPLAY`/`WAYLAND_DISPLAY` unset, `--scenario` pass exited 0
+    with report on stdout and empty stderr, wrong checkpoint exited 1 with
+    report on stdout and empty stderr, and invalid input exited 2 with empty
+    stdout and `cases[0].initial.av: invalid-av` on stderr. Directory read
+    failures exit 2 with `scenario: read-error` and oversize files with
+    `scenario: file-too-large`.
+  - `python3 tests/architecture/test_guards.py --root .` passed 128/128
+    fixtures. On clean candidate `e77207f258122080ea66ab2c874d05d2c0d4dd94`,
+    `run-local-verification.sh
+    tests/architecture/scopes/2-1-replay-and-compare-bounded-scenarios.json`
+    passed (`LOCAL VERIFICATION PASSED`, trusted T2 scope) and
+    `run-integration-check.sh` with `CHAOS_QT_PREFIX` passed (`INTEGRATION
+    CHECK PASSED`; isolation rows `simulation-qt-free` 7 suites,
+    `interaction-qt-free` 3 suites, `tools-qt-free` 3 suites,
+    `source-interaction-qt-free` 1 suite and `gui-without-tools` 2 suites).
+  - Desktop configure/build (`./src/compile.sh`, `cmake --build
+    build/space-view --parallel 3`) passed; full serial desktop gate
+    (`CTEST_PARALLEL_LEVEL=1 ctest --test-dir build/space-view
+    --output-on-failure`) passed 17/17 suites in 606.66 s, including
+    `space-view` (256.85 s), `space-view-dpr2` (289.85 s) and
+    `chaos-architecture-guards` (57.18 s); `src/config.toml` diff against the
+    baseline `6ba8de7ad02ce1b63aa988a065997a23a8ea6c4f` stayed clean. Final
+    plan/receipt updates are documentation-only after this verified candidate
+    and do not rerun the full suite or integration.

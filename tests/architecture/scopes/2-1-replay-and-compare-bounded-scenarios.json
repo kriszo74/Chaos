@@ -1,0 +1,21 @@
+{
+  "ticket": "2.1",
+  "title": "Replay and compare bounded scenarios",
+  "base": "6ba8de7ad02ce1b63aa988a065997a23a8ea6c4f",
+  "owner": "Tools",
+  "approved_by": "Tools and Integration owners for the T2 story scope (2026-12-31)",
+  "model": "DeepSeek V4.1 Flash 1214 (opencode-go/deepseek-v4.1-flash)",
+  "allowed_paths": [
+    "AGENTS.md",
+    "TESTING.md",
+    "src/tools/**",
+    "cli/**",
+    "tests/tools/**",
+    "tests/architecture/allowlist.json",
+    "tests/architecture/isolation-matrix.json",
+    "tests/architecture/inventory.md",
+    "tests/architecture/scopes/2-1-replay-and-compare-bounded-scenarios.json",
+    "_bmad-output/program-chaos-simulation/tickets/initiative-tools/tickets/epic-t2-scenarios/tickets/story-replay-and-compare-bounded-scenarios-result.md"
+  ],
+  "notes": "T2 Tools scope: scenario replay/compare API, explicit and virtual-elapsed drivers, strict versioned scenario-batch decoder, CLI --scenario replay/report path, replay/compare library and process suites, Tools/cli architecture gate updates with the extended shared-fixture exception, central documentation updates and the parent-owned story result artifact. Existing Simulation, Interaction, GUI and desktop sources, src/config.toml and the ticket plan remain unchanged."
+}

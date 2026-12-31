@@ -61,7 +61,8 @@
       ],
       "test_targets": [
         "case-test",
-        "cli-test"
+        "cli-test",
+        "replay-test"
       ],
       "source_paths": [
         "src/tools/**"
@@ -212,7 +213,8 @@
     "chaos-source-interaction",
     "chaos-tools-case",
     "chaos-tools-cli",
-    "chaos-architecture-guards"
+    "chaos-architecture-guards",
+    "chaos-tools-replay"
   ],
   "exceptions": [
     {
@@ -446,16 +448,19 @@
       "id": "test-tools-simulation-fixtures",
       "kind": "test-only-exception",
       "owner": "Tools test owner",
-      "approved_by": "T1 story scope approved by integration and Tools owners (2026-12-29)",
+      "approved_by": "T1 story scope approved by integration and Tools owners (2026-12-29); T2 story scope approved by integration and Tools owners (2026-12-31)",
       "expires_on": "2027-06-30",
-      "removal_trigger": "T2/T3 review or final test optimization isolates Tools fixture values from the shared Simulation fixture header",
+      "removal_trigger": "T3 review or final test optimization isolates Tools fixture values from the shared Simulation fixture header",
       "rule": "forbidden-direct-include/forbidden-qualified-reference",
       "match": {
         "rule": [
           "forbidden-direct-include",
           "forbidden-qualified-reference"
         ],
-        "source": "tests/tools/cli-test.cpp",
+        "source": [
+          "tests/tools/cli-test.cpp",
+          "tests/tools/replay-test.cpp"
+        ],
         "provider": "simulation",
         "destination": [
           "tests/simulation/fixtures.h",

@@ -1,6 +1,8 @@
 // Created by DeepSeek V4.1 Flash 1214 (opencode-go/deepseek-v4.1-flash).
 #include "chaos/tools/case.h"
 
+#include "shared.h"
+
 #include "chaos/simulation/simulation.h"
 #include "chaos/simulation/snapshot.h"
 
@@ -8,9 +10,10 @@
 #include <cmath>
 #include <string>
 #include <utility>
+#include <vector>
 
 namespace chaos::tools {
-namespace {
+namespace detail {
 
 std::string formatDouble(double value)
 {
@@ -21,10 +24,94 @@ std::string formatDouble(double value)
     return std::string();
 }
 
-template <typename Integer>
-std::string formatInteger(Integer value)
+std::string formatInteger(std::int64_t value)
 {
     return std::to_string(value);
+}
+
+const char *phaseText(RunPhase phase)
+{
+    switch (phase) {
+    case RunPhase::Stopped:
+        return "stopped";
+    case RunPhase::Running:
+        return "running";
+    case RunPhase::Paused:
+        return "paused";
+    case RunPhase::Held:
+        return "held";
+    }
+    return "stopped";
+}
+
+const char *sourcePhaseText(SourcePhase phase)
+{
+    switch (phase) {
+    case SourcePhase::Visible:
+        return "visible";
+    case SourcePhase::Complementary:
+        return "complementary";
+    }
+    return "visible";
+}
+
+const char *sourceRoleText(SourceRole role)
+{
+    switch (role) {
+    case SourceRole::Chosen:
+        return "chosen";
+    case SourceRole::Paired:
+        return "paired";
+    }
+    return "chosen";
+}
+
+const char *shellRoleText(ShellRole role)
+{
+    switch (role) {
+    case ShellRole::Chosen:
+        return "chosen";
+    case ShellRole::Paired:
+        return "paired";
+    case ShellRole::Hidden:
+        return "hidden";
+    }
+    return "hidden";
+}
+
+const char *outcomeText(Outcome outcome)
+{
+    switch (outcome) {
+    case Outcome::Applied:
+        return "applied";
+    case Outcome::Unchanged:
+        return "unchanged";
+    case Outcome::Rejected:
+        return "rejected";
+    }
+    return "rejected";
+}
+
+const char *driveModeText(DriveMode mode)
+{
+    switch (mode) {
+    case DriveMode::Explicit:
+        return "explicit";
+    case DriveMode::VirtualElapsed:
+        return "virtual-elapsed";
+    }
+    return "explicit";
+}
+
+const char *frameHandlingText(FrameHandling handling)
+{
+    switch (handling) {
+    case FrameHandling::Drop:
+        return "drop";
+    case FrameHandling::Slowdown:
+        return "slowdown";
+    }
+    return "drop";
 }
 
 std::string commandText(const Command &command)
@@ -51,11 +138,6 @@ std::string commandText(const Command &command)
 Diagnostic diagnosticFor(const std::string &field, const std::string &code)
 {
     return Diagnostic{field, code};
-}
-
-std::string commandField(std::size_t index, const char *suffix = "")
-{
-    return "commands[" + std::to_string(index) + "]" + suffix;
 }
 
 bool validSetResolution(int resolution)
@@ -116,54 +198,145 @@ bool validUtf8(const std::string &text)
     return true;
 }
 
-std::vector<Diagnostic> validateCase(const Case &scenario, simulation::SimulationConfig &config)
+std::vector<Diagnostic> validateInitialSettings(double initialAv, int resolution,
+                                                bool alternating, const std::string &prefix)
 {
     std::vector<Diagnostic> diagnostics;
-    if (!validUtf8(scenario.caseId))
-        diagnostics.push_back(diagnosticFor("caseId", "invalid-utf8"));
-    config = simulation::SimulationConfig{};
-    config.resolution = scenario.resolution;
-    config.alternatingExistence = scenario.alternating;
-
+    simulation::SimulationConfig config;
+    config.resolution = resolution;
+    config.alternatingExistence = alternating;
     for (const simulation::SimulationDiagnostic &diagnostic :
-         simulation::validate(config, scenario.initialAv)) {
+         simulation::validate(config, initialAv)) {
         diagnostics.push_back(
-            diagnosticFor("initial." + diagnostic.field, diagnostic.code));
+            diagnosticFor(prefix + diagnostic.field, diagnostic.code));
     }
-    if (std::isfinite(scenario.initialAv) && scenario.initialAv >= 0.0 &&
-        !representableAv(scenario.initialAv)) {
-        diagnostics.push_back(diagnosticFor("initial.av", "invalid-av"));
-    }
-
-    for (std::size_t index = 0; index < scenario.commands.size(); ++index) {
-        const Command &command = scenario.commands[index];
-        switch (command.kind) {
-        case CommandKind::Start:
-        case CommandKind::Pause:
-        case CommandKind::Resume:
-        case CommandKind::Stop:
-            break;
-        case CommandKind::SetAv:
-            if (!representableAv(command.value))
-                diagnostics.push_back(
-                    diagnosticFor(commandField(index, ".value"), "invalid-av"));
-            break;
-        case CommandKind::SetResolution:
-            if (!validSetResolution(command.resolution))
-                diagnostics.push_back(diagnosticFor(
-                    commandField(index, ".resolution"), "invalid-resolution"));
-            break;
-        case CommandKind::Advance:
-            if (command.frames <= 0)
-                diagnostics.push_back(
-                    diagnosticFor(commandField(index, ".frames"), "invalid-count"));
-            break;
-        default:
-            diagnostics.push_back(diagnosticFor(commandField(index), "invalid-command"));
-            break;
-        }
+    if (std::isfinite(initialAv) && initialAv >= 0.0 && !representableAv(initialAv)) {
+        diagnostics.push_back(diagnosticFor(prefix + "av", "invalid-av"));
     }
     return diagnostics;
+}
+
+void validateCommand(const Command &command, const std::string &prefix,
+                     std::vector<Diagnostic> &diagnostics)
+{
+    switch (command.kind) {
+    case CommandKind::Start:
+    case CommandKind::Pause:
+    case CommandKind::Resume:
+    case CommandKind::Stop:
+        break;
+    case CommandKind::SetAv:
+        if (!representableAv(command.value))
+            diagnostics.push_back(diagnosticFor(prefix + ".value", "invalid-av"));
+        break;
+    case CommandKind::SetResolution:
+        if (!validSetResolution(command.resolution))
+            diagnostics.push_back(
+                diagnosticFor(prefix + ".resolution", "invalid-resolution"));
+        break;
+    case CommandKind::Advance:
+        if (command.frames <= 0)
+            diagnostics.push_back(diagnosticFor(prefix + ".frames", "invalid-count"));
+        break;
+    default:
+        diagnostics.push_back(diagnosticFor(prefix, "invalid-command"));
+        break;
+    }
+}
+
+namespace {
+
+std::vector<std::string> splitTokens(const std::string &text)
+{
+    std::vector<std::string> tokens;
+    std::size_t index = 0;
+    while (index < text.size()) {
+        while (index < text.size() &&
+               (text[index] == ' ' || text[index] == '\t' || text[index] == '\n'))
+            ++index;
+        const std::size_t start = index;
+        while (index < text.size() && text[index] != ' ' && text[index] != '\t' &&
+               text[index] != '\n')
+            ++index;
+        if (index > start)
+            tokens.push_back(text.substr(start, index - start));
+    }
+    return tokens;
+}
+
+bool parseDoubleText(const std::string &text, double &value)
+{
+    if (text.empty())
+        return false;
+    const char *first = text.data();
+    const char *last = first + text.size();
+    const auto result = std::from_chars(first, last, value, std::chars_format::general);
+    return result.ec == std::errc{} && result.ptr == last;
+}
+
+bool parseInt64Text(const std::string &text, std::int64_t &value)
+{
+    if (text.empty())
+        return false;
+    const char *first = text.data();
+    const char *last = first + text.size();
+    const auto result = std::from_chars(first, last, value);
+    return result.ec == std::errc{} && result.ptr == last;
+}
+
+} // namespace
+
+bool parseCommandText(const std::string &text, Command &command, Diagnostic &diagnostic)
+{
+    const std::vector<std::string> tokens = splitTokens(text);
+    const auto fail = [&](const std::string &field, const std::string &code) {
+        diagnostic = Diagnostic{field, code};
+        return false;
+    };
+    if (tokens.empty())
+        return fail("", "invalid-command");
+
+    const std::string &action = tokens[0];
+    if (action == "start" || action == "pause" || action == "resume" || action == "stop") {
+        if (tokens.size() != 1)
+            return fail("", "invalid-command");
+        if (action == "start")
+            command = Command::start();
+        else if (action == "pause")
+            command = Command::pause();
+        else if (action == "resume")
+            command = Command::resume();
+        else
+            command = Command::stop();
+        return true;
+    }
+
+    if (action != "set-av" && action != "set-resolution" && action != "advance")
+        return fail("", "invalid-command");
+    if (tokens.size() != 2)
+        return fail("", "invalid-command");
+
+    const std::string &operand = tokens[1];
+    if (action == "set-av") {
+        double value = 0.0;
+        if (!parseDoubleText(operand, value))
+            return fail("value", "invalid-av");
+        command = Command::setAv(value);
+        return true;
+    }
+    if (action == "set-resolution") {
+        std::int64_t wide = 0;
+        if (!parseInt64Text(operand, wide) || wide < -2147483648LL ||
+            wide > 2147483647LL)
+            return fail("resolution", "invalid-resolution");
+        command = Command::setResolution(static_cast<int>(wide));
+        return true;
+    }
+    std::int64_t value = 0;
+    if (!parseInt64Text(operand, value))
+        return fail("frames", "invalid-count");
+    command = Command::advance(value);
+    return true;
 }
 
 RunPhase mapPhase(simulation::RunPhase phase)
@@ -282,6 +455,52 @@ simulation::Command toSimulationCommand(const Command &command)
     return simulation::Command::start();
 }
 
+simulation::FrameHandling toSimulationFrameHandling(FrameHandling handling)
+{
+    switch (handling) {
+    case FrameHandling::Drop:
+        return simulation::FrameHandling::Drop;
+    case FrameHandling::Slowdown:
+        return simulation::FrameHandling::Slowdown;
+    }
+    return simulation::FrameHandling::Drop;
+}
+
+} // namespace detail
+
+namespace {
+
+std::string commandField(std::size_t index, const char *suffix = "")
+{
+    return "commands[" + std::to_string(index) + "]" + suffix;
+}
+
+std::vector<Diagnostic> validateCase(const Case &scenario, simulation::SimulationConfig &config)
+{
+    std::vector<Diagnostic> diagnostics;
+    if (!detail::validUtf8(scenario.caseId))
+        diagnostics.push_back(detail::diagnosticFor("caseId", "invalid-utf8"));
+    config = simulation::SimulationConfig{};
+    config.resolution = scenario.resolution;
+    config.alternatingExistence = scenario.alternating;
+
+    for (const simulation::SimulationDiagnostic &diagnostic :
+         simulation::validate(config, scenario.initialAv)) {
+        diagnostics.push_back(
+            detail::diagnosticFor("initial." + diagnostic.field, diagnostic.code));
+    }
+    if (std::isfinite(scenario.initialAv) && scenario.initialAv >= 0.0 &&
+        !detail::representableAv(scenario.initialAv)) {
+        diagnostics.push_back(detail::diagnosticFor("initial.av", "invalid-av"));
+    }
+
+    for (std::size_t index = 0; index < scenario.commands.size(); ++index) {
+        const Command &command = scenario.commands[index];
+        detail::validateCommand(command, commandField(index), diagnostics);
+    }
+    return diagnostics;
+}
+
 } // namespace
 
 RunResult runCase(const Case &scenario)
@@ -299,13 +518,13 @@ RunResult runCase(const Case &scenario)
     if (!created.simulation) {
         for (const simulation::SimulationDiagnostic &diagnostic : created.diagnostics) {
             result.diagnostics.push_back(
-                diagnosticFor("initial." + diagnostic.field, diagnostic.code));
+                detail::diagnosticFor("initial." + diagnostic.field, diagnostic.code));
         }
         return result;
     }
 
     simulation::Simulation &simulation = *created.simulation;
-    result.initial = observe(simulation.snapshot(), scenario.complementaryDisplay);
+    result.initial = detail::observe(simulation.snapshot(), scenario.complementaryDisplay);
 
     result.steps.reserve(scenario.commands.size());
     for (std::size_t index = 0; index < scenario.commands.size(); ++index) {
@@ -314,14 +533,15 @@ RunResult runCase(const Case &scenario)
         if (command.kind == CommandKind::Advance)
             applied = simulation.advance(command.frames);
         else
-            applied = simulation.apply(toSimulationCommand(command));
+            applied = simulation.apply(detail::toSimulationCommand(command));
 
         Step step;
         step.ordinal = index;
-        step.command = commandText(command);
-        step.outcome = mapOutcome(applied.outcome);
+        step.command = detail::commandText(command);
+        step.outcome = detail::mapOutcome(applied.outcome);
         step.reason = applied.reason;
-        step.observation = observe(simulation.snapshot(), scenario.complementaryDisplay);
+        step.observation =
+            detail::observe(simulation.snapshot(), scenario.complementaryDisplay);
         result.steps.push_back(std::move(step));
     }
     return result;
