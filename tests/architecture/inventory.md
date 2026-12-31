@@ -218,8 +218,8 @@ scope: `tests/architecture/scopes/2-1-replay-and-compare-bounded-scenarios.json`
 
 | Exception | Named consumer / operation | Owner | Removal or review trigger |
 | --- | --- | --- | --- |
-| `test-space-view-interaction-camera-parity` | `src/gui/space-view-test.cpp` includes the relocated internal `src/interaction/internal/{camera,input}.h` headers and references the hidden `Camera`, `InputEngine` and plain interaction input values for `cameraEngineParity` and live input parity. | GUI and Interaction test owners | G3 fixture migration replaced legacy synthetic writers; final test optimization isolates `cameraEngineParity`; expires 2027-06-30. |
-| `test-space-view-interaction-fixture` | `src/gui/space-view-test.cpp` names the public Interaction session/facade values (`Session`, `SessionInput`, `SessionEffects`, `FrameView`, `SessionOpenResult`, `SessionOutcome`, roles, snapshot, startup settings and `WaveGeometry`) to build fresh-session fixtures and test-local oracles. | GUI test owner | G3 removes legacy writers with fresh-session fixtures; final test optimization isolates the fixture helpers; expires 2027-06-30. |
+| `test-space-view-interaction-camera-parity` | `src/gui/gui-input-test.cpp` includes the relocated internal `src/interaction/internal/{camera,input}.h` headers and references the hidden `Camera`, `InputEngine` and plain interaction input values for `cameraEngineParity` and live input parity. | GUI and Interaction test owners | Final test optimization isolated `cameraEngineParity` and the internal includes in `gui-input-test.cpp`; review before expiry 2027-06-30. |
+| `test-space-view-interaction-fixture` | `src/gui/gui-test-support.h` and `src/gui/gui-rendering-test.cpp` name the public Interaction session/facade values (`Session`, `SessionInput`, `SessionEffects`, `FrameView`, `SessionOpenResult`, `SessionOutcome`, roles, snapshot, startup settings, `WaveGeometry` and public input values) to build fresh-session fixtures and test-local oracles. | GUI test owner | Final test optimization isolated the fixture helpers in `gui-test-support.h`; review before expiry 2027-06-30. |
 | `test-session-input-presentation-interaction` | `src/gui/session-input-presentation-test.cpp` includes the public Interaction session facade and names the public session/input/value types for seeded session-backed routing, camera, command and coherent presentation checks. | GUI and Interaction test owners | G3 and final test optimization review the session presentation fixture's public facade use; expires 2027-06-30. |
 | `test-session-popup-interaction` | `src/gui/session-popup-test.cpp` includes the public Interaction session facade and names the public session/value types for session-backed popup focus, effects and coexistence checks. | GUI and Interaction test owners | G3 and final test optimization review the session popup fixture's public facade use; expires 2027-06-30. |
 | `test-input-simulation-link` | `input-test` directly links `chaos-simulation` for phase isolation checks. | Interaction test owner | G3 review and final test optimization replace direct use where possible; expires 2027-06-30. |
@@ -294,6 +294,62 @@ removes the legacy GUI writers and direct Simulation bridge:
 - Fresh-session fixture and recovery/gate evidence is recorded in the story
   result; the pre-existing 16-test roster, both DPR registrations, config/probe
   lookup, popup accessibility/focus geometry and rendered assertions remain.
+
+### Desktop GUI suite split (4.1)
+
+The monolithic `src/gui/space-view-test.cpp` is retired and replaced by four
+separately compiled Qt topic sources with shared test-only support:
+
+- `src/gui/gui-test-support.h` — anonymous-namespace constants, fixture views,
+  config/session helpers, geometry/role/impulse oracles and pixel/render
+  helpers; no test bodies and no internal Interaction headers.
+- `src/gui/gui-rendering-test.cpp` (`gui-rendering-test`), `src/gui/gui-input-test.cpp`
+  (`gui-input-test`, the only source including `src/interaction/internal/{camera,input}.h`
+  for `cameraEngineParity`), `src/gui/gui-popup-test.cpp` (`gui-popup-test`)
+  and `src/gui/gui-run-lifecycle-test.cpp` (`gui-run-lifecycle-test`), with the
+  existing `session-input-presentation-test.cpp`, `session-popup-test.cpp` and
+  `session-driver-test.cpp` translation units linked only into their owning
+  topic targets.
+- `src/gui/space-view-test-dispatch.cpp` — thin `space-view-test` dispatcher
+  (no test bodies) routing focused selectors, options and `-functions` to the
+  sibling topic executables with the offscreen query environment and a
+  non-zero exit for unknown selectors.
+- `src/gui/dispatcher-compat-test.sh` — test-only dispatcher compatibility
+  script covering selector listing/normalization, multi-topic DPR1/DPR2
+  routing, unknown selectors, `-o`/`-output` single-topic restriction, and
+  CTest lock/DPR metadata.
+- `src/gui/CMakeLists.txt` — four topic executables, `space-view-test` with a
+  dependency on all four topics, `chaos-session-probe` (the popup and
+  run-lifecycle topics also depend on it), and nine GUI CTest cases: the
+  eight topic cases `space-view-{rendering,input,popup,run-lifecycle}{,-dpr2}`
+  at both DPRs plus `space-view-dispatcher`. All eight topic cases lock
+  `desktop-display`; only the run-lifecycle cases also lock `clock`; the
+  dispatcher compatibility case locks `desktop-display` only. Together with
+  the 16 Qt-free cases the full desktop roster has 25 registrations.
+- Seven pure/oracle duplicates are retired with passing replacements:
+  `geometryDerivation` and `resolutionCadenceGeometry` → `chaos-simulation`
+  (`geometry-test`) and `geometryDesktopHelperForwardsCore`;
+  `frameDeadlines` → `chaos-simulation-schedule` plus retained real-timer
+  checks; `configuration`, `previewConfiguration` and
+  `startupResolutionAndAlternatingConfiguration` → `chaos-simulation-startup`
+  (`startup-test`) and `startupDecoderLegacyParity`;
+  `complementaryDisplayImpulseRendering` → `chaos-simulation-roles` and
+  `phaseImpulseRenderingAndOmission`.
+- Allowlist updates: `gui.test_targets` adds the four topic targets;
+  `gui.test_source_paths` replaces the monolith with `gui-test-support.h`,
+  the four topic sources, `space-view-test-dispatch.cpp` and
+  `dispatcher-compat-test.sh` (session test sources stay listed). The named
+  `test-space-view-interaction-camera-parity` exception names
+  `src/gui/gui-input-test.cpp`; `test-space-view-interaction-fixture` names
+  `src/gui/gui-test-support.h` and `src/gui/gui-rendering-test.cpp` and lists
+  the public input values used by the shared fixture. The isolation matrix
+  `gui-without-tools` row requires all eight topic suites, the dispatcher
+  compatibility case and the topic/dispatcher targets.
+  Trusted scope:
+  `tests/architecture/scopes/4-1-optimize-cross-module-test-coverage-and-execution.json`.
+  `tests/architecture/test_guards.py` checks the split layout, no test-body
+  aggregation, owned selector locations, retired-selector absence, the
+  dispatcher compatibility script and its CMake registration/lock text.
 
 ## Verification record
 
