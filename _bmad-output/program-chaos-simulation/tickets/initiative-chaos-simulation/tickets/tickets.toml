@@ -120,3 +120,11 @@ title = "Prove disabled-interaction parity"
 description = "Simulation preserves the reference behavior when source interactions are disabled."
 covers = ["CAP-18"]
 after = [{ epic = 13, needs = "the integrated shared prerequisite proof" }]
+
+[[epic]]
+id = 16
+slug = "epic-architecture-hardening"
+title = "Harden audited architecture boundaries"
+description = "Integration and Simulation make module boundaries and isolation evidence enforceable against the four audited failure modes."
+covers = ["CAP-19"]
+after = [{ epic = 13, needs = "the accepted shared architecture guards and isolation framework" }]
