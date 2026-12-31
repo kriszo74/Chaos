@@ -71,7 +71,12 @@ The scope record must be a tracked JSON file inside the repository containing
 trusted record from the first commit in HEAD history that added the scope path
 (history cannot be rewritten by a later commit), compares it with the worktree
 record and rejects base or ticket changes and widened `allowed_paths` as
-`untrusted-scope-rewrite`. The P1 introduction commit remains the reviewed
+`untrusted-scope-rewrite`. A follow-up record may narrow trusted
+`allowed_paths` but never widen them: an entry is accepted only when it is
+identical to a trusted pattern, is a literal path matched by a trusted pattern,
+or is a glob whose literal prefix lies under a trusted trailing `/**` root. Any
+other entry is rejected as `untrusted-scope-rewrite`, and the guard falls back
+to the trusted record. The P1 introduction commit remains the reviewed
 bootstrap record.
 
 ## Current violation inventory (P1 baseline `69d0ffcef355d585fede8fb15e40b37c601aed2c`)

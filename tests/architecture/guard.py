@@ -2576,6 +2576,29 @@ def _path_allowed(path: str, patterns: Sequence[str]) -> bool:
     return any(glob_match(path, pattern) for pattern in patterns)
 
 
+def _scope_pattern_covered(pattern: str, trusted_patterns: Sequence[str]) -> bool:
+    """Accept a candidate pattern only when it narrows trusted scope patterns."""
+    if pattern in trusted_patterns:
+        return True
+    normalized = norm_rel(pattern)
+    if normalized != pattern or normalized.startswith(".."):
+        return False
+    if not any(ch in normalized for ch in "*?"):
+        return any(glob_match(normalized, trusted) for trusted in trusted_patterns)
+    literal_prefix = next(
+        (normalized[:index] for index, ch in enumerate(normalized) if ch in "*?"),
+        "",
+    )
+    if not literal_prefix:
+        return False
+    for trusted in trusted_patterns:
+        if trusted.endswith("/**"):
+            root = trusted[:-2]
+            if root and literal_prefix.startswith(root):
+                return True
+    return False
+
+
 def scope_violations(root: Path, scope_path: Path) -> List[Dict[str, Any]]:
     vs: List[Dict[str, Any]] = []
     root = root.resolve()
@@ -2650,7 +2673,7 @@ def scope_violations(root: Path, scope_path: Path) -> List[Dict[str, Any]]:
         candidate_paths = []
         vs.append(violation("invalid-scope", target=str(trusted_scope.get("ticket", "scope")), source=scope_rel, destination="allowed_paths", detail="allowed_paths must be a non-empty list of path globs"))
     trusted_patterns = [str(p) for p in trusted_scope["allowed_paths"]]
-    extra = [str(p) for p in candidate_paths if str(p) not in trusted_patterns]
+    extra = [str(p) for p in candidate_paths if not _scope_pattern_covered(str(p), trusted_patterns)]
     if extra:
         vs.append(violation(
             "untrusted-scope-rewrite", target=str(trusted_scope.get("ticket", "scope")), source=scope_rel,

@@ -1364,6 +1364,30 @@ def test_scope_ticket_tampering_rejected() -> None:
         assert "out-of-scope-path" in output and "src/forbidden/file.txt" in output, output
 
 
+def test_scope_narrowing_accepted_and_widening_rejected() -> None:
+    with tempfile.TemporaryDirectory(prefix="chaos-scope-narrow-") as tmp:
+        repo, scope_file, trusted = make_scope_repo(Path(tmp))
+        narrowed = dict(trusted)
+        narrowed["allowed_paths"] = [
+            "src/allowed/file.txt",
+            "tests/result/sub/**",
+            "tests/architecture/scope.json",
+        ]
+        write(scope_file, json.dumps(narrowed, indent=2) + "\n")
+        write(repo / "src/allowed/file.txt", "changed\n")
+        write(repo / "tests/result/sub/new.md", "narrowed result\n")
+        proc = run_scope(repo, scope_file)
+        output = proc.stdout + proc.stderr
+        assert proc.returncode == 0, f"narrowed scope unexpectedly failed:\n{output}"
+        widened = dict(narrowed)
+        widened["allowed_paths"] = list(narrowed["allowed_paths"]) + ["src/forbidden/**"]
+        write(scope_file, json.dumps(widened, indent=2) + "\n")
+        proc = run_scope(repo, scope_file)
+        output = proc.stdout + proc.stderr
+        assert proc.returncode != 0, f"widened scope unexpectedly passed:\n{output}"
+        assert "untrusted-scope-rewrite" in output, output
+
+
 def test_invalid_today() -> None:
     with tempfile.TemporaryDirectory(prefix="chaos-arch-fixture-") as tmp:
         root = Path(tmp)
@@ -2741,6 +2765,7 @@ def main() -> int:
     runner.case("scope: uncommitted scope record rejected", test_uncommitted_scope_record)
     runner.case("scope: base tampering rejected", test_scope_base_tampering_rejected)
     runner.case("scope: ticket tampering rejected", test_scope_ticket_tampering_rejected)
+    runner.case("scope: narrowing accepted and widening rejected", test_scope_narrowing_accepted_and_widening_rejected)
     runner.case("exceptions: exception_matches requires the allowlist",
                 test_exception_matches_requires_allowlist)
     runner.case("exceptions: undeclared-target consumer classification uses source testness",

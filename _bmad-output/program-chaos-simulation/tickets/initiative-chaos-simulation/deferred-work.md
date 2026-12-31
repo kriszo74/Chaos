@@ -60,7 +60,9 @@ location: tests/architecture/scopes/13-2-isolate-approved-simulation-values.json
 source_spec: `tickets/epic-shared-migration-verification/tickets/story-isolate-approved-simulation-values-result.md`
 severity: medium
 reason: The trusted first commit a7886be fixed those patterns; narrowing them in a follow-up commit is rejected by the exact-pattern trusted-scope check as untrusted-scope-rewrite. The integration owner can tighten the scope policy or supersede the scope record in P4 without changing P2.
-status: open
+status: done 2026-12-31
+resolution: resolved by sweep bundle dw-decision-dw-7
+resolution-undo: ad9eb0c32b0ad8d03b4576cc951a8655596905bab5faefba8f83ae9bdaf79e26 2026-12-31 7374617475733a206f70656e
 decision: 2026-12-31 Narrow the P2 scope record and add a narrowing fixture — Narrow tests/architecture/scopes/13-2-isolate-approved-simulation-values.json to the exact paths changed in a7886be, add a positive narrowing-scope fixture to tests/architecture/test_guards.py proving a subset passes while widening still fails, and record the narrowing rule in tests/architecture/inventory.md.
 
 ### DW-8: Complete the space view's interactive desktop check of orbit, zoom, responsiveness, projection and lighting when story 2.2 provides a visible shell.
