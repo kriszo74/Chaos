@@ -64,7 +64,7 @@ Verify: Follow the revised testing guide from a clean build. Reconcile results a
 
 ## Notes
 
-- Unknown: The program owner must record M1, L2, and passing G3, T3 and joint desktop/CLI checks on the same revision before optimization starts.
+- Decision (2026-12-31): The program owner accepted M1 (story 5.1), L2 (story 15.1), the G3 and T3 local gates and the joint desktop/CLI proof on revision `e77f252af61819f650cd461b1fbce2163a780b78` in the [program record](../../../../../program-chaos-simulation.md#notes). The optimization start gate is cleared; 4.1 may start and must repeat the joint proof on the optimized revision.
 - Decision (2026-12-27): Retire the 9,374-line `src/space-view-test.cpp` as a test container. Moving all bodies to another file or including fragments into one translation unit fails REQ-02. Update `TESTING.md` and any affected command references with the split.
 - Risk: high — a passing suite can conceal a lost assertion. A second reviewer checks the removal list against the original assertions and the retained independent expectations.
 - Decision (2026-12-29): The owner waives separate human native observations for unattended execution. Run automated native and other gates; record this waiver and unverified human observations in the result before closure. A waiver is not a passed observation.

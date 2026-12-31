@@ -2,7 +2,7 @@
 title: "Interaction testing guide"
 owner: interaction
 status: active
-model: "DeepSeek V4.1 Flash 1214 (opencode-go/deepseek-v4.1-flash)"
+model: "DeepSeek V4.1 Flash 1214 (opencode-go/deepseek-v4.1-flash); GPT-6.1 Terra (openai/gpt-6.1-terra)"
 ---
 
 # Interaction testing guide
@@ -48,27 +48,27 @@ Direct and focused commands after the Qt-free build (`build/chaos-core`, or `bui
   | source click/threshold | `input-test` `checkSourceClickAndThreshold`, `checkSourceDragAnchor`, custom 50/4 thresholds, diagonal Manhattan cases; S0 golden axis values in `camera-test`/`input-test` | 24x24 source hit box, Qt event conversion, `QApplication::startDragDistance` default, popup routing/consumption and live threshold parity (`cameraEngineParity`) |
   | cancellation | `input-test` `checkCancellation` | live event routing/consumption remains Qt-only |
   | right press | `input-test` `checkRightPressAndOverlay` | popup placement/geometry, control-bar/popup ignore rules and overlay routing/consumption (`resolutionPopupRightClickPlacement` and related Qt popup checks) |
-  | overlay | `input-test` `checkRightPressAndOverlay` (ignored targets and Left release clearing) | live overlay press routing/consumption and popup coexistence routing (`space-view-test` popup checks) |
-  | phase isolation | `input-test` `checkPhaseIsolationWithS4Fixtures` | live Qt timer/paint ownership and phase presentation remain in Qt suites until G1/G2 |
+  | overlay | `input-test` `checkRightPressAndOverlay` (ignored targets and Left release clearing) | live overlay press routing/consumption and popup coexistence routing (`gui-popup-test` and `gui-run-lifecycle-test` checks) |
+  | phase isolation | `input-test` `checkPhaseIsolationWithS4Fixtures` | live Qt timer/paint ownership and phase presentation remain in the GUI topic suites |
 
 - I2 S0/S4 evidence mapping (pure `chaos-interaction-session`; no desktop wiring):
 
   | S0/S4 evidence | Pure session coverage | Retained Qt live-owner residual checks |
   |---|---|---|
-  | S4 reference trace (`Start`/`Pause`/edits/`Resume`/`Held`/`Stop`; trace starts at AV 0.5, preconditioned by `SetAv(0.5)` from session AV 0.0 with +1 revision offset) | `runReferenceTrace(false/true)` across both display flags plus `checkDispatchOrderCoherenceAndValidation` | Desktop `SpaceView`/`EmissionClock` lifecycle remains unchanged until G1 |
-  | session-reachable frame deadlines, early wake, Drop/Slowdown due frames and 600 cap | `checkDropDeadlinesEarlyWakeDelayedAndCap`, `checkSlowdownPaintAndArming`, `checkPauseResumeFractionalSlot`, `checkTimeArithmeticEdges` | Real timer deadlines and delayed rendering remain in `space-view-test` (`frameDeadlines`, `delayedRendering`, timing-mode checks) |
-  | delayed rendering and paint acknowledgement | `checkSlowdownPaintAndArming`, `checkSlowdownFullRunAndResume` | Real `framePainted` delivery, paint timing and rendering remain Qt-owned until G1/G2 |
-  | pause/held/fractional slot and restart reset | `checkPauseResumeFractionalSlot`, `checkSlowdownFullRunAndResume`, `checkTokenLifecycleAndInvalidation` | Live pause/held timers and run-control presentation remain in `space-view-test` |
-  | stale, repeated, wrong-kind, prior-generation/run/frame callbacks and same-frame edits | `checkTokenLifecycleAndInvalidation`, `checkSlowdownPaintAndArming`, `checkCameraInEveryPhaseAndPendingPaint` | Real reentrant paint/timer delivery and DPR 2 behavior remain in `space-view-test` |
-  | startup bytes/read error/invalid config | `checkOpenDiagnosticsAndInitialView` | `QFile`/probe lookup stays in `main.cpp` and `space-view-test` until G1 |
-  | camera/zoom in every phase | `checkCameraInEveryPhaseAndPendingPaint` | Live `SpaceView` gestures and `cameraEngineParity` remain in `space-view-test` until G2 |
+  | S4 reference trace (`Start`/`Pause`/edits/`Resume`/`Held`/`Stop`; trace starts at AV 0.5, preconditioned by `SetAv(0.5)` from session AV 0.0 with +1 revision offset) | `runReferenceTrace(false/true)` across both display flags plus `checkDispatchOrderCoherenceAndValidation` | Desktop session-driver and `EmissionClock` lifecycle checks remain in `gui-run-lifecycle-test` |
+  | session-reachable frame deadlines, early wake, Drop/Slowdown due frames and 600 cap | `checkDropDeadlinesEarlyWakeDelayedAndCap`, `checkSlowdownPaintAndArming`, `checkPauseResumeFractionalSlot`, `checkTimeArithmeticEdges` | Pure schedule deadlines are owned by `schedule-test` (`chaos-simulation-schedule`); real timer deadlines and delayed rendering remain in `gui-run-lifecycle-test` (`delayedRendering`, timing-mode checks); `frameDeadlines` is retired |
+  | delayed rendering and paint acknowledgement | `checkSlowdownPaintAndArming`, `checkSlowdownFullRunAndResume` | Real `framePainted` delivery, paint timing and rendering remain Qt-owned |
+  | pause/held/fractional slot and restart reset | `checkPauseResumeFractionalSlot`, `checkSlowdownFullRunAndResume`, `checkTokenLifecycleAndInvalidation` | Live pause/held timers and run-control presentation remain in `gui-run-lifecycle-test` |
+  | stale, repeated, wrong-kind, prior-generation/run/frame callbacks and same-frame edits | `checkTokenLifecycleAndInvalidation`, `checkSlowdownPaintAndArming`, `checkCameraInEveryPhaseAndPendingPaint` | Real reentrant paint/timer delivery and DPR 2 behavior remain in `gui-run-lifecycle-test` |
+  | startup bytes/read error/invalid config | `checkOpenDiagnosticsAndInitialView` | `QFile`/probe lookup stays in `main.cpp` and `gui-run-lifecycle-test` |
+  | camera/zoom in every phase | `checkCameraInEveryPhaseAndPendingPaint` | Live `SpaceView` gestures and `cameraEngineParity` remain in `gui-input-test` |
 
-  The session suite deliberately does not switch the desktop: `EmissionClock` remains the only live run owner, `SpaceView` keeps its Qt gesture handler, and both offscreen DPR suites must pass unchanged.
+  The pure session suite does not exercise desktop wiring. The desktop and probe open an Interaction `Session` through `EmissionClock::open`; `SessionDriver` owns the timer scheduling edge and `SpaceView` routes input through the attached driver. The GUI topic suites run at both offscreen DPRs.
 
 ## Coverage boundary
 
 - Interaction owns pure pointer/gesture/camera policy, the public `Session` façade, dispatch order, coherent `FrameView` values, virtual-time scheduling, tokens, callbacks and retained-view copies.
-- Interaction does not own Qt event conversion, widget hit testing, popup placement/focus/accessibility, painting/rendering, real timers or DPR 2 presentation. Those live in `space-view-test` under the GUI guide until G1/G2; the Qt-only residual column above records each boundary.
+- Interaction does not own Qt event conversion, widget hit testing, popup placement/focus/accessibility, painting/rendering, real timers or DPR 2 presentation. Those live in the split desktop topic suites under the GUI guide; `space-view-test` is only the compatibility dispatcher. The Qt-only residual column above records each boundary.
 - `camera-test` and `input-test` include the private Interaction policy headers; `session-test` and production consumers use the public façade only. `input-test` links `chaos-simulation` and includes its operation header/fixture only for named phase-isolation checks under the test-only exceptions recorded in `tests/architecture/inventory.md`.
 
 ## Outside-module checks

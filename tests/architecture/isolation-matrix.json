@@ -78,11 +78,28 @@
       "modules": ["source-interaction", "simulation", "interaction", "gui"],
       "test_modules": [],
       "product_targets": ["space-view", "chaos"],
-      "test_targets": ["space-view-test", "chaos-session-probe"],
-      "suites": ["space-view", "space-view-dpr2"],
+      "test_targets": [
+        "space-view-test",
+        "gui-rendering-test",
+        "gui-input-test",
+        "gui-popup-test",
+        "gui-run-lifecycle-test",
+        "chaos-session-probe"
+      ],
+      "suites": [
+        "space-view-rendering",
+        "space-view-rendering-dpr2",
+        "space-view-input",
+        "space-view-input-dpr2",
+        "space-view-popup",
+        "space-view-popup-dpr2",
+        "space-view-run-lifecycle",
+        "space-view-run-lifecycle-dpr2",
+        "space-view-dispatcher"
+      ],
       "gui": true,
       "qt": true,
-      "note": "Tools and storage are absent; GUI tests run both offscreen DPR variants."
+      "note": "Tools and storage are absent; the four GUI topic suites run both offscreen DPR variants plus the dispatcher compatibility case. All nine GUI cases lock desktop-display and only the run-lifecycle cases also lock clock."
     }
   ]
 }

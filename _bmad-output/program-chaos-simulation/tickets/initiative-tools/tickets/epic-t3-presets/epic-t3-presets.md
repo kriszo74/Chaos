@@ -8,6 +8,7 @@ sources: ["_bmad-output/program-chaos-simulation/tickets/initiative-tools/initia
 companions: ["_bmad-output/program-chaos-simulation/arch-spine-chaos-modules/arch-spine-chaos-modules.md", "_bmad-output/program-chaos-simulation/migration-plan-chaos-modules/migration-plan-chaos-modules.md"]
 after: ["epic-t2-scenarios"]
 refined: true
+status: done
 risk: high
 model: "GPT-6.1 Terra (openai/gpt-6.1-terra); GPT-6.3 Astra (openai/gpt-6.3-astra)"
 ---
@@ -68,3 +69,4 @@ No target OKRs are specified.
 
 - Decision (2026-12-27): The author chose SQLite for local storage and versioned TOML for preset interchange. This resolves both format prerequisites. T3 starts after T2 because replay verifies the stored revision.
 - Decision (2026-12-29): T3 additionally waits for the accepted D1 definitions and evidence; it does not wait for GUI closure.
+- Decision (2026-12-31): the owner accepted closure of the epic after the epic-t3-presets retrospective; the closure check passed against REQ-01..REQ-09, INV-1..INV-3 and Done when, with the accepted-with-open-items retrospective open items (the never-run independent follow-up review of the T3 implementation and the carried unbounded scenario-batch tree-materialization risk) recorded; the integrated joint G3/T3 proof passed at `e77f252`.
