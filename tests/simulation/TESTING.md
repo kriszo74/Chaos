@@ -2,7 +2,7 @@
 title: "Simulation testing guide"
 owner: simulation
 status: active
-model: "DeepSeek V4.1 Flash 1214 (opencode-go/deepseek-v4.1-flash)"
+model: "DeepSeek V4.1 Flash 1214 (opencode-go/deepseek-v4.1-flash); GPT-6.1 Terra (openai/gpt-6.1-terra)"
 ---
 
 # Simulation testing guide
@@ -89,8 +89,8 @@ Structural no-model-evaluation inspection after the Qt-free build:
 ## Coverage boundary
 
 - The six Simulation suites own pure simulation rules, cadence, owned snapshots, `classify`, `parseStartup`, validation, commands and immutability, including authoritative D1 `parameterDefinitions()` metadata and its agreement with startup, validation and command behavior, plus L2 disabled-interaction parity via the I2 replay and S4 matrices. Geometry, roles and startup rules are owned by their pure suites.
-- Simulation tests are Qt-free plain C++ suites. They do not cover Qt event conversion, popups, painting, camera/gesture policy, the live desktop `FrameSchedule` adapter, `EmissionClock` real-timer behavior or desktop `SpaceView` wiring; those residuals stay under the GUI and Interaction guides until G1/G2.
-- Retained Qt legacy adapter/render checks (`geometryDesktopHelperForwardsCore`, `roleAdapterColorMapping`, `startupDecoderLegacyParity`, `startupDecoderProbeWiring`) stay in `src/gui/space-view-test.cpp` under the GUI guide.
+- Simulation tests are Qt-free plain C++ suites. They do not cover Qt event conversion, popups, painting, camera/gesture policy, the live desktop `FrameSchedule` adapter, `EmissionClock` real-timer behavior or desktop `SpaceView` wiring; those residuals are covered under the GUI and Interaction guides.
+- Retained Qt adapter/render checks `geometryDesktopHelperForwardsCore` and `roleAdapterColorMapping` live in `src/gui/gui-rendering-test.cpp`; `startupDecoderLegacyParity` and `startupDecoderProbeWiring` live in `src/gui/gui-run-lifecycle-test.cpp`. See the GUI guide; the retired `src/gui/space-view-test.cpp` is replaced by topic suites and the `space-view-test` compatibility dispatcher.
 
 ## Outside-module checks
 
