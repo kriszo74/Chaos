@@ -27,7 +27,6 @@ Feature branches never edit `AGENTS.md`, `TESTING.md`, `REVIEW.md` or `_bmad/cus
 ## AGENTS.md proposals
 
 <!-- Append pending entries here as: `- **<branch/ticket>** — <proposed change + evidence>.` -->
-- **feature/tools — epic-t2-scenarios / story 2.1** — Prune duplicated implementation and gate detail from the `Running and verifying` section: compress the `CHAOS_BUILD_GUI`/`CHAOS_BUILD_TOOLS` explanation and the module-boundary/T2 API paragraph to one-line pointers to `TESTING.md` and `tests/tools/TESTING.md` (moving T2 API/format detail to the Tools guide and build/gate detail to `TESTING.md`), while preserving the merge's operational rules (orchestrator `[verify]` ownership, trusted-scope bookkeeping paths, human testing handoff). Evidence: T1 retrospective already proposed pruning the duplicated gate/option detail (`epic-t1-headless-retrospective.md` lines 56–64); T2 had to edit `AGENTS.md`, `TESTING.md`, `tests/tools/TESTING.md` and `tests/architecture/inventory.md` together (commit `443f1c2`: 6/21/38/89 lines) and review fixed full-desktop duration drift (`story-replay-and-compare-bounded-scenarios-result.md` line 135); merge `62eb139` again synchronized the full-desktop/orchestrator rule in both `AGENTS.md` and `TESTING.md`.
 
 ## TESTING.md proposals
 
