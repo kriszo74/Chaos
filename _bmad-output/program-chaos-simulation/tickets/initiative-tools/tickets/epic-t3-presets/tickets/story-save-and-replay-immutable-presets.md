@@ -64,5 +64,5 @@ Verify: Run the storage and tools gates. The program owns the later joint G3/T3 
 
 ## Notes
 
-- Unknown: The program owner must record accepted D1 parameter definitions and verification before T3 starts.
+- Decision (2026-12-31): The program owner accepted the Simulation D1 parameter definitions and verification in [story 14.1 result receipt](../../../../../tickets/initiative-chaos-simulation/tickets/epic-parameter-definitions/tickets/story-publish-authoritative-parameter-definitions-result.md): candidate `df178c2c540f50991ea61b67f77d28f5795beffb`, catalogue version `1` with the seven stable keys, operator confirmation `1ec56e2` (2026-12-29), independent validation/startup and no-I/O evidence, 10/10 Qt-free and 12/12 desktop gates, 125/125 guard fixtures and local verification. The D1 start gate is cleared; T3 may start.
 - Risk: high — a damaged store can permanently destroy experiment history. Extra check: a separate reviewer audits the identity-conflict and rollback evidence against the chosen format.

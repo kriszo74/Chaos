@@ -28,9 +28,13 @@ Feature branches never edit `AGENTS.md`, `TESTING.md`, `REVIEW.md` or `_bmad/cus
 
 <!-- Append pending entries here as: `- **<branch/ticket>** — <proposed change + evidence>.` -->
 
+- **feature/tools / 3.1 save-and-replay-immutable-presets** — Update the Qt-free roster count from fifteen to sixteen tests and add the Tools `chaos-tools-preset` suite (`preset-test`): `ctest --test-dir build/space-view -R '^chaos-' --output-on-failure` now runs sixteen Qt-free tests; the full desktop roster is eighteen (two offscreen Qt suites plus sixteen Qt-free tests). When `CHAOS_BUILD_TOOLS=ON`, Tools builds require a system SQLite 3 library (either the `SQLite3` CMake package/development files or the runtime `libsqlite3.so.0` fallback located in `src/tools/CMakeLists.txt`); `CHAOS_BUILD_TOOLS=OFF` still configures and builds without SQLite or preset parser artifacts. Evidence: `src/tools/CMakeLists.txt`, `tests/tools/CMakeLists.txt`, `tests/tools/TESTING.md`, story 3.1 result.
+
 ## TESTING.md proposals
 
 <!-- Append pending entries here as: `- **<branch/ticket>** — <proposed change + evidence>.` -->
+
+- **feature/tools / 3.1 save-and-replay-immutable-presets** — Update `TESTING.md` build options, suite roster and Tools guide line: the Qt-free roster is sixteen tests (nine behavior suites, `chaos-source-interaction`, `chaos-simulation-parameter-definitions-io`, `chaos-tools-case`, `chaos-tools-cli`, `chaos-tools-replay`, `chaos-tools-preset` and `chaos-architecture-guards`); the full desktop suite is eighteen tests. Add table row `preset-test` / `chaos-tools-preset` (`tests/tools/preset-test.cpp`: catalogue vs independent D1 expectations, strict TOML/record validation, typed round-trip, immutable store idempotence/conflict, mid-publication rollback trigger, reopen/read-only, backup/restore, exact-revision replay and public-only consumer compilation). Document that a Tools-enabled build requires SQLite 3 (`SQLite3` package or versioned `libsqlite3.so.0` runtime fallback) while Tools-off requires no SQLite/preset artifacts, and update the `tools-qt-free` isolation row to four Tools suites (`chaos-tools-case`, `chaos-tools-cli`, `chaos-tools-replay`, `chaos-tools-preset`). Evidence: `tests/tools/TESTING.md`, `tests/architecture/isolation-matrix.json`, `src/tools/CMakeLists.txt`, story 3.1 result.
 
 ## REVIEW.md proposals
 

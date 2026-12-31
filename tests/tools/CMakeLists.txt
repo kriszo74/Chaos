@@ -12,3 +12,10 @@ add_test(NAME chaos-tools-cli
 add_executable(replay-test replay-test.cpp)
 target_link_libraries(replay-test PRIVATE chaos-tools)
 add_test(NAME chaos-tools-replay COMMAND replay-test WORKING_DIRECTORY "${PROJECT_BINARY_DIR}")
+
+add_executable(preset-test preset-test.cpp)
+target_link_libraries(preset-test PRIVATE chaos-tools)
+target_compile_definitions(preset-test PRIVATE
+    CHAOS_TOOLS_SOURCE_DIR="${PROJECT_SOURCE_DIR}"
+    CHAOS_CXX_COMPILER="${CMAKE_CXX_COMPILER}")
+add_test(NAME chaos-tools-preset COMMAND preset-test WORKING_DIRECTORY "${PROJECT_BINARY_DIR}")

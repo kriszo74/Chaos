@@ -49,12 +49,17 @@
       "modules": ["source-interaction", "simulation", "tools", "cli"],
       "test_modules": ["tools"],
       "product_targets": ["chaos-tools", "chaos-headless"],
-      "test_targets": ["case-test", "cli-test", "replay-test"],
-      "suites": ["chaos-tools-case", "chaos-tools-cli", "chaos-tools-replay"],
+      "test_targets": ["case-test", "cli-test", "replay-test", "preset-test"],
+      "suites": [
+        "chaos-tools-case",
+        "chaos-tools-cli",
+        "chaos-tools-replay",
+        "chaos-tools-preset"
+      ],
       "gui": false,
       "qt": false,
       "unset_env": ["DISPLAY", "WAYLAND_DISPLAY"],
-      "note": "T1/T2: chaos-headless builds and runs with Qt and Interaction absent, DISPLAY/WAYLAND_DISPLAY unset and no ambient desktop settings; Tools library, CLI and replay suites run without desktop config."
+      "note": "T1/T2/T3: chaos-headless builds and runs with Qt and Interaction absent, DISPLAY/WAYLAND_DISPLAY unset and no ambient desktop settings; Tools library, CLI, replay and preset suites run without desktop config; SQLite remains scoped to the Tools target."
     },
     {
       "id": "source-interaction-qt-free",
