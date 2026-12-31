@@ -1,0 +1,26 @@
+{
+  "ticket": "2.1",
+  "title": "Route input and paint through one view",
+  "base": "20d4562d0871191f161df0b6d92b9b5671b08a9c",
+  "owner": "GUI",
+  "approved_by": "GUI module owner (2026-12-29); Integration owner approval of shared allowlist/inventory changes (2026-12-30); human operator: approved successor scope covering the orchestrator-owned deferred-work ledger (2026-12-31)",
+  "allowed_paths": [
+    "src/space-view.h",
+    "src/space-view.cpp",
+    "src/emission.h",
+    "src/emission.cpp",
+    "src/run-controls.h",
+    "src/gui/CMakeLists.txt",
+    "src/session-input-presentation-test.cpp",
+    "src/session-popup-test.cpp",
+    "src/space-view-test.cpp",
+    "tests/architecture/allowlist.json",
+    "tests/architecture/inventory.md",
+    "tests/architecture/scopes/2-1-route-input-and-paint-through-one-view.json",
+    "tests/architecture/scopes/2-1-route-input-and-paint-through-one-view-follow-up.json",
+    "tests/gui/TESTING.md",
+    "_bmad-output/program-chaos-simulation/tickets/initiative-gui/deferred-work.md",
+    "_bmad-output/program-chaos-simulation/tickets/initiative-gui/tickets/epic-g2-presentation/tickets/story-route-input-and-paint-through-one-view-result.md"
+  ],
+  "notes": "Successor G2 scope record based at 20d4562d0871191f161df0b6d92b9b5671b08a9c. It keeps the original trusted scope record intact and adds the orchestrator-owned deferred-work.md ledger path so the git task-scope check can pass; GUI file relocation, src/config.toml, story/epic ticket files and production Simulation/Interaction APIs remain unchanged."
+}
