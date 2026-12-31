@@ -109,3 +109,31 @@ persistent_facts = [
 persistent_facts = [
   "Feature branches never edit `AGENTS.md`, `TESTING.md`, `REVIEW.md` or `_bmad/custom/rules.toml`; append a pending entry to `PROPOSALS.md` instead. On `main`, adjudicate entries with the owner named in `PROPOSALS.md`.",
 ]
+
+[[rules]]
+id = "bmad-loop-confirm-deferred-ledger"
+match = "bmad-*"
+
+[rules.agent]
+persistent_facts = [
+  "When `bmad-loop confirm` records an Operator Confirmation that resolves listed deferred-work entries, mark or close those entries in the story/initiative `deferred-work.md` ledger in the same confirmation flow (or list them for the PO to close) so resolved items do not stay `open`.",
+]
+
+[rules.workflow]
+persistent_facts = [
+  "When `bmad-loop confirm` records an Operator Confirmation that resolves listed deferred-work entries, mark or close those entries in the story/initiative `deferred-work.md` ledger in the same confirmation flow (or list them for the PO to close) so resolved items do not stay `open`.",
+]
+
+[[rules]]
+id = "bmad-loop-confirm-followup-review"
+match = "bmad-*"
+
+[rules.agent]
+persistent_facts = [
+  "When an awaiting-operator result sets `followup_review_recommended: true` or the story requires a separate reviewer audit, record in the confirmation/closure receipt whether that follow-up review or audit ran and its commit/result; do not let `bmad-loop confirm` silently skip a recommended follow-up review.",
+]
+
+[rules.workflow]
+persistent_facts = [
+  "When an awaiting-operator result sets `followup_review_recommended: true` or the story requires a separate reviewer audit, record in the confirmation/closure receipt whether that follow-up review or audit ran and its commit/result; do not let `bmad-loop confirm` silently skip a recommended follow-up review.",
+]
