@@ -2,7 +2,7 @@
 title: "Simulation testing guide"
 owner: simulation
 status: active
-model: "GPT-6.1 Terra (openai/gpt-6.1-terra)"
+model: "DeepSeek V4.1 Flash 1214 (opencode-go/deepseek-v4.1-flash)"
 ---
 
 # Simulation testing guide
@@ -63,7 +63,7 @@ Focused commands (from the Qt-free build `build/chaos-core`; substitute `build/s
 
 - `./build/chaos-core/state-test` and `ctest --test-dir build/chaos-core -R '^chaos-simulation-state$' --output-on-failure`
 - `ctest --test-dir build/chaos-core -R '^(chaos-simulation|chaos-simulation-roles|chaos-simulation-state|chaos-simulation-snapshot)$' --output-on-failure`
-- `ctest --test-dir build/space-view -R '^chaos-' --output-on-failure` (all fourteen Qt-free suites during iteration)
+- `ctest --test-dir build/space-view -R '^chaos-' --output-on-failure` (the Qt-free suites registered in `TESTING.md` during iteration)
 - `tests/architecture/run-isolation-matrix.sh --row simulation-qt-free` (product-only build clean; seven suites pass with the staged Source Interaction closure)
 
 Structural no-model-evaluation inspection after the Qt-free build:

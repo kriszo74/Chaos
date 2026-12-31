@@ -75,7 +75,7 @@ match = "bmad-build-auto"
 
 [rules.workflow]
 persistent_facts = [
-  "The bmad-loop orchestrator `[verify]` owns the single full desktop suite run (`ctest --test-dir build/space-view --output-on-failure`, 16 tests) on the final code state; a bmad-build-auto dev session runs only the Qt-free iteration selector (`ctest --test-dir build/space-view -R '^chaos-' --output-on-failure`) and focused/focused-desktop selectors, does not run the full desktop suite itself, and states in the result receipt that the full desktop gate is orchestration-owned and cites the orchestrator verify log/journal. Never claim the dev session ran the full desktop gate.",
+  "The bmad-loop orchestrator `[verify]` owns the single full desktop suite run (`ctest --test-dir build/space-view --output-on-failure`, current roster in `TESTING.md`) on the final code state; a bmad-build-auto dev session runs only the Qt-free iteration selector (`ctest --test-dir build/space-view -R '^chaos-' --output-on-failure`) and focused/focused-desktop selectors, does not run the full desktop suite itself, and states in the result receipt that the full desktop gate is orchestration-owned and cites the orchestrator verify log/journal. Never claim the dev session ran the full desktop gate.",
 ]
 
 [[rules]]
