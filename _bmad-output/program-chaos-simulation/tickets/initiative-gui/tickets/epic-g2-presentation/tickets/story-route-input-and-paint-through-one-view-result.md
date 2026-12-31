@@ -3,7 +3,7 @@ title: 'Route input and paint through one view'
 type: feature
 ticket: 1
 created: '2026-12-29'
-status: blocked
+status: done
 baseline_revision: 64f7f00af2d32de33000cb3efbc9086f7dcc8a92
 route: full
 route_source: auto
@@ -61,8 +61,6 @@ deferred:
 model: "DeepSeek V4.1 Flash 1214 (opencode-go/deepseek-v4.1-flash)"
 operator_actions:
   - "Approve and commit a new trusted scope record (or update the scope baseline) for ticket 2.1 that covers the merged mainline paths from commit 6ba8de7, so tests/architecture/run-local-verification.sh passes."
-blocked_at: "2026-12-31"
-blocked_reason: "awaiting operator: Approve and commit a new trusted scope record (or update the scope baseline) for ticket 2.1 that covers the merged mainline paths from commit 6ba8de7, so tests/architecture/run-local-verification.sh passes."
 ---
 
 <intent-contract>
@@ -294,3 +292,10 @@ Residual risks:
 - Stale Integration-owned root `TESTING.md` wording remains deferred (outside GUI ownership).
 - Human visual/screen-reader native observations remain NOT VERIFIED under the recorded owner waiver.
 
+## Operator Confirmation
+
+Confirmed 2026-12-31: the external actions this story owed were carried out.
+
+- Approve and commit a new trusted scope record (or update the scope baseline) for ticket 2.1 that covers the merged mainline paths from commit 6ba8de7, so tests/architecture/run-local-verification.sh passes.
+
+_Appended by the bmad-loop orchestrator (`bmad-loop confirm`, #335): a human confirmed these external actions out of band, and the story was advanced from `awaiting-operator` to `done`._
