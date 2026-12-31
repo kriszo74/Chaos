@@ -27,6 +27,7 @@ Feature branches never edit `AGENTS.md`, `TESTING.md`, `REVIEW.md` or `_bmad/cus
 ## AGENTS.md proposals
 
 <!-- Append pending entries here as: `- **<branch/ticket>** — <proposed change + evidence>.` -->
+- **feature/tools — epic-t2-scenarios / story 2.1** — Prune duplicated implementation and gate detail from the `Running and verifying` section: compress the `CHAOS_BUILD_GUI`/`CHAOS_BUILD_TOOLS` explanation and the module-boundary/T2 API paragraph to one-line pointers to `TESTING.md` and `tests/tools/TESTING.md` (moving T2 API/format detail to the Tools guide and build/gate detail to `TESTING.md`), while preserving the merge's operational rules (orchestrator `[verify]` ownership, trusted-scope bookkeeping paths, human testing handoff). Evidence: T1 retrospective already proposed pruning the duplicated gate/option detail (`epic-t1-headless-retrospective.md` lines 56–64); T2 had to edit `AGENTS.md`, `TESTING.md`, `tests/tools/TESTING.md` and `tests/architecture/inventory.md` together (commit `443f1c2`: 6/21/38/89 lines) and review fixed full-desktop duration drift (`story-replay-and-compare-bounded-scenarios-result.md` line 135); merge `62eb139` again synchronized the full-desktop/orchestrator rule in both `AGENTS.md` and `TESTING.md`.
 
 ## TESTING.md proposals
 
@@ -35,6 +36,7 @@ Feature branches never edit `AGENTS.md`, `TESTING.md`, `REVIEW.md` or `_bmad/cus
 ## REVIEW.md proposals
 
 <!-- Append pending entries here as: `- **<branch/ticket>** — <proposed change + evidence>.` -->
+- **feature/tools — epic-t2-scenarios / story 2.1** — Add this `Always check` bullet for CLI/JSON adapter changes: `- For CLI/JSON adapters, verify every typed report field is serialized and covered by the report contract fixture, stdout write/flush failures produce the documented stderr diagnostic and exit code, and untrusted JSON is bounded before allocation (depth/bytes/array limits, linear duplicate-key checks).` Evidence: T1 retrospective already proposed a CLI/report boundary checklist (`epic-t1-headless-retrospective.md` lines 29–40); T2 review hit the same boundary classes — missing `output: write-error` diagnostic, omitted command `framesAdvanced` serialization, missing JSON nesting/file-size limits, late array-limit checks and quadratic duplicate-key scanning (`story-replay-and-compare-bounded-scenarios-result.md` lines 124–126, 141, 163, 171, 174); `REVIEW.md` still has only GUI/popup and suite-roster checks (lines 7–12), while `tests/tools/report-schema.json` now provides the machine-readable report contract for the automated half.
 
 ## `_bmad/custom/rules.toml` proposals
 
