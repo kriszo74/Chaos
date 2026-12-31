@@ -1,10 +1,4 @@
----
-model: 'GPT-6.3 Astra (openai/gpt-6.3-astra)'
----
-
-- source_plan: `tickets/epic-point-emission/tickets/story-visible-fixed-point-plan.md`
-  summary: Complete the space view's interactive desktop check of orbit, zoom, responsiveness, projection and lighting when story 2.2 provides a visible shell.
-  evidence: The Qt minimal platform captured shading changes during drag and an unchanged six-pixel point after zoom. The camera scale changed in the automated test, but the only visible object has a fixed screen diameter. No desktop display was available to assess live interaction.
+# Deferred Work
 
 ### DW-1: TESTING.md's test-navigation map is stale: it omits the new shellOpacityFactor helper and still says src/space-view-test.cpp is about 4,400 lines while it is 4,699 lines.
 origin: spec-deferred 4659422753e3
@@ -66,4 +60,11 @@ location: tests/architecture/scopes/13-2-isolate-approved-simulation-values.json
 source_spec: `tickets/epic-shared-migration-verification/tickets/story-isolate-approved-simulation-values-result.md`
 severity: medium
 reason: The trusted first commit a7886be fixed those patterns; narrowing them in a follow-up commit is rejected by the exact-pattern trusted-scope check as untrusted-scope-rewrite. The integration owner can tighten the scope policy or supersede the scope record in P4 without changing P2.
+status: open
+
+### DW-8: Complete the space view's interactive desktop check of orbit, zoom, responsiveness, projection and lighting when story 2.2 provides a visible shell.
+
+origin: migrated from legacy ledger ("tickets/epic-point-emission/tickets/story-visible-fixed-point-plan.md" quick review, 2026-12-23), 2026-12-31
+location: src/space-view.cpp
+reason: Complete the space view's interactive desktop check of orbit, zoom, responsiveness, projection and lighting when story 2.2 provides a visible shell. The Qt minimal platform captured shading changes during drag and an unchanged six-pixel point after zoom; the camera scale changed in the automated test, but the only visible object has a fixed screen diameter, and no desktop display was available to assess live interaction.
 status: open
