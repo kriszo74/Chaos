@@ -44,26 +44,21 @@ public:
 
     std::optional<SpaceFrame> frame() const;
     QList<PreviewCircle> previewCircles() const;
-    qint64 simulationFrame() const { return simulationFrame_; }
-    void setSimulationFrame(qint64 frame);
-    void setPreviewCount(int count);
-    double av() const { return av_; }
-    void setAv(double value);
-    int resolution() const { return resolution_; }
-    void setResolution(int resolution);
-    bool alternatingEnabled() const { return alternatingEnabled_; }
-    void setAlternatingEnabled(bool enabled);
-    bool complementaryDisplayEnabled() const { return complementaryDisplayEnabled_; }
-    void setComplementaryDisplayEnabled(bool enabled);
+    qint64 simulationFrame() const { return sessionView_.snapshot.frame; }
+    double av() const { return sessionView_.snapshot.av; }
+    int resolution() const { return sessionView_.snapshot.resolution; }
+    bool alternatingEnabled() const { return sessionView_.snapshot.alternating; }
+    bool complementaryDisplayEnabled() const { return sessionView_.complementaryDisplay; }
     int chosenColorIndex() const { return chosenColorIndex_; }
-    RunPhase phase() const { return phase_; }
+    RunPhase phase() const { return sessionView_.snapshot.phase; }
     int complementaryColorIndex() const;
     QColor chosenColor() const;
     QColor complementaryColor() const;
     QColor jelenpontColor() const;
+    void setAv(double value);
+    void setResolution(int resolution);
     void setChosenColorIndex(int index);
     void selectColor(int index) { setChosenColorIndex(index); }
-    void setPhase(RunPhase phase);
     void closeSourcePopup();
     void closeResolutionPopup();
     void attachSession(SessionDriver *driver);
@@ -76,6 +71,7 @@ signals:
     void framePainted();
 
 protected:
+    SessionDriver *attachedSessionDriver() const { return sessionDriver_; }
     bool event(QEvent *event) override;
     void paintEvent(QPaintEvent *event) override;
     void mousePressEvent(QMouseEvent *event) override;
@@ -111,28 +107,15 @@ private:
     void setLastInteractedPopup(QWidget *popup);
     QWidget *popupContaining(QObject *watched) const;
     QWidget *popupAt(const QPoint &viewPoint) const;
-    bool rightClickIgnoredAt(const QPoint &viewPoint) const;
     void closeBothPopups();
     bool focusNextPopupStop(bool forward, QWidget *eventTarget);
-    QQuaternion orientation_;
-    std::optional<QPointF> dragPosition_;
-    QPointF pressPosition_;
-    bool sourceClick_ = false;
-    RunPhase phase_ = RunPhase::Stopped;
-    int previewCount_ = 4;
-    double av_ = 0;
-    int resolution_ = 1;
-    bool alternatingEnabled_ = false;
-    bool complementaryDisplayEnabled_ = false;
     int chosenColorIndex_ = 0;
     SourcePopup *popup_;
     ResolutionPopup *resolutionPopup_;
     QWidget *lastInteractedPopup_ = nullptr;
     std::optional<QPoint> pendingResolutionAnchor_;
-    double log2Zoom_ = 0.0;
-    qint64 simulationFrame_ = 0;
     SessionDriver *sessionDriver_ = nullptr;
-    std::optional<chaos::interaction::FrameView> sessionView_;
+    chaos::interaction::FrameView sessionView_;
     QQuaternion shadingOrientation_;
     double shadingLog2Zoom_ = 0.0;
     double shadingAv_ = 0.0;

@@ -951,14 +951,6 @@ SpaceView::SpaceView(QWidget *parent)
     qApp->installEventFilter(this);
 }
 
-void SpaceView::setPreviewCount(int count)
-{
-    if (sessionDriver_)
-        return;
-    previewCount_ = count >= 3 && count <= 5 ? count : 4;
-    update();
-}
-
 int SpaceView::complementaryColorIndex() const
 {
     return Colors::complementaryIndex(chosenColorIndex_);
@@ -976,49 +968,15 @@ QColor SpaceView::complementaryColor() const
 
 QColor SpaceView::jelenpontColor() const
 {
-    if (sessionView_)
-        return sessionView_->roles.source == chaos::interaction::SourceRole::Chosen
-            ? chosenColor() : complementaryColor();
-    return sourceColor(simulationFrame_, alternatingEnabled_, chosenColorIndex_);
+    return sessionView_.roles.source == chaos::interaction::SourceRole::Chosen
+               ? chosenColor()
+               : complementaryColor();
 }
 
 void SpaceView::setResolution(int resolution)
 {
-    if (sessionDriver_) {
+    if (sessionDriver_)
         sessionDriver_->setResolution(resolution);
-        return;
-    }
-    const bool offered = resolution == 1 || resolution == 2 || resolution == 5 || resolution == 10;
-    const int normalized = offered ? resolution : 1;
-    if (resolution_ == normalized)
-        return;
-    resolution_ = normalized;
-    if (resolutionPopup_) {
-        resolutionPopup_->sync();
-        if (resolutionPopup_->isVisible())
-            resolutionPopup_->announceResolution();
-    }
-    update();
-}
-
-void SpaceView::setAlternatingEnabled(bool enabled)
-{
-    if (sessionDriver_)
-        return;
-    if (alternatingEnabled_ == enabled)
-        return;
-    alternatingEnabled_ = enabled;
-    update();
-}
-
-void SpaceView::setComplementaryDisplayEnabled(bool enabled)
-{
-    if (sessionDriver_)
-        return;
-    if (complementaryDisplayEnabled_ == enabled)
-        return;
-    complementaryDisplayEnabled_ = enabled;
-    update();
 }
 
 void SpaceView::setChosenColorIndex(int index)
@@ -1034,61 +992,37 @@ void SpaceView::setChosenColorIndex(int index)
 
 void SpaceView::setAv(double value)
 {
-    if (sessionDriver_) {
-        sessionDriver_->setAv(value);
-        return;
-    }
-    if (!std::isfinite(value) || value < 0)
-        return;
-    av_ = value;
-    if (popup_ && popup_->isVisible())
-        popup_->sync();
-    update();
-}
-
-void SpaceView::setPhase(RunPhase phase)
-{
     if (sessionDriver_)
-        return;
-    if (phase_ == phase)
-        return;
-    phase_ = phase;
-    if (phase != RunPhase::Held) {
-        closeSourcePopup();
-        closeResolutionPopup();
-    }
-    update();
+        sessionDriver_->setAv(value);
 }
 
 void SpaceView::attachSession(SessionDriver *driver)
 {
     sessionDriver_ = driver;
-    if (driver)
+    if (driver) {
         publishSessionView(driver->view());
-    else
-        sessionView_.reset();
+        return;
+    }
+    pendingResolutionAnchor_.reset();
+    closeBothPopups();
+    applySessionViewState(chaos::interaction::FrameView{});
+    update();
 }
 
 void SpaceView::applySessionViewState(const chaos::interaction::FrameView &view)
 {
-    const auto previousPhase = phase_;
-    const int previousResolution = resolution_;
-    const double previousAv = av_;
+    const auto previousPhase = sessionView_.snapshot.phase;
+    const int previousResolution = sessionView_.snapshot.resolution;
+    const double previousAv = sessionView_.snapshot.av;
     sessionView_ = view;
-    phase_ = view.snapshot.phase;
-    simulationFrame_ = view.snapshot.frame;
-    av_ = view.snapshot.av;
-    resolution_ = view.snapshot.resolution;
-    alternatingEnabled_ = view.snapshot.alternating;
-    complementaryDisplayEnabled_ = view.complementaryDisplay;
-    previewCount_ = view.previewCount;
-    if (phase_ != previousPhase && phase_ != RunPhase::Held) {
+    if (sessionView_.snapshot.phase != previousPhase &&
+        sessionView_.snapshot.phase != RunPhase::Held) {
         closeSourcePopup();
         closeResolutionPopup();
     }
-    if (av_ != previousAv && popup_ && popup_->isVisible())
+    if (sessionView_.snapshot.av != previousAv && popup_ && popup_->isVisible())
         popup_->sync();
-    if (resolutionPopup_ && resolution_ != previousResolution) {
+    if (resolutionPopup_ && sessionView_.snapshot.resolution != previousResolution) {
         resolutionPopup_->sync();
         if (resolutionPopup_->isVisible())
             resolutionPopup_->announceResolution();
@@ -1175,16 +1109,14 @@ void SpaceView::closeResolutionPopup()
 
 QQuaternion SpaceView::currentOrientation() const
 {
-    if (!sessionView_)
-        return orientation_;
-    const auto &q = sessionView_->orientation;
+    const auto &q = sessionView_.orientation;
     return QQuaternion(static_cast<float>(q.w), static_cast<float>(q.x),
                        static_cast<float>(q.y), static_cast<float>(q.z));
 }
 
 double SpaceView::currentLog2Zoom() const
 {
-    return sessionView_ ? sessionView_->log2Zoom : log2Zoom_;
+    return sessionView_.log2Zoom;
 }
 
 chaos::interaction::HitTarget SpaceView::hitTargetAt(const QPointF &position) const
@@ -1394,16 +1326,6 @@ QWidget *SpaceView::popupAt(const QPoint &viewPoint) const
     if (popup_->isVisible() && popup_->geometry().contains(viewPoint))
         return popup_;
     return nullptr;
-}
-
-bool SpaceView::rightClickIgnoredAt(const QPoint &viewPoint) const
-{
-    if (resolutionPopup_->isVisible() && resolutionPopup_->geometry().contains(viewPoint))
-        return true;
-    if (popup_->isVisible() && popup_->geometry().contains(viewPoint))
-        return true;
-    const QRect controls = controlsRect();
-    return !controls.isNull() && controls.contains(viewPoint);
 }
 
 void SpaceView::clampPopup()
@@ -1679,34 +1601,23 @@ std::optional<SpaceFrame> SpaceView::frame() const
     const float halfWidth = 0.5f * width() / pixelsPerUnit;
     const float halfHeight = 0.5f * height() / pixelsPerUnit;
     scene.projection.ortho(-halfWidth, halfWidth, -halfHeight, halfHeight, 0.0f, 20.0f);
-    const double sourceX = sessionView_ ? sessionView_->snapshot.sourceX
-                                        : simulationGeometry(simulationFrame_, av_, resolution_).sourceX;
+    const double sourceX = sessionView_.snapshot.sourceX;
     scene.pointPositionWorld = QVector3D(static_cast<float>(sourceX), 0.0f, 0.0f);
     return scene;
-}
-
-void SpaceView::setSimulationFrame(qint64 frame)
-{
-    if (sessionDriver_)
-        return;
-    simulationFrame_ = frame;
-    update();
 }
 
 QList<PreviewCircle> SpaceView::previewCircles() const
 {
     QList<PreviewCircle> circles;
     const bool previewVisible =
-        sessionView_ ? (sessionView_->snapshot.phase == RunPhase::Stopped &&
-                        sessionView_->snapshot.frame == 0)
-                     : (phase_ == RunPhase::Stopped && simulationFrame_ == 0);
+        sessionView_.snapshot.phase == RunPhase::Stopped && sessionView_.snapshot.frame == 0;
     if (!previewVisible)
         return circles;
     const auto scene = frame();
     if (!scene)
         return circles;
-    const int previewCount = sessionView_ ? sessionView_->previewCount : previewCount_;
-    const double av = sessionView_ ? sessionView_->snapshot.av : av_;
+    const int previewCount = sessionView_.previewCount;
+    const double av = sessionView_.snapshot.av;
     const QVector3D xAxis = scene->worldToView.mapVector(QVector3D(1, 0, 0));
     const QPointF origin = projectedPoint(*scene, QVector3D(0, 0, 0));
     for (int i = 1; i <= previewCount; ++i) {
@@ -1736,11 +1647,10 @@ void SpaceView::paintEvent(QPaintEvent *)
     const QColor complementary = complementaryColor();
     const QColor pointColor = jelenpontColor();
     const double scale = devicePixelRatioF();
-    const auto geometry = sessionView_ ? SimulationGeometry{} : simulationGeometry(simulationFrame_, av_, resolution_);
-    const auto &waves = sessionView_ ? sessionView_->snapshot.waves : geometry.waves;
+    const auto &waves = sessionView_.snapshot.waves;
     const QQuaternion orientation = currentOrientation();
     const double log2Zoom = currentLog2Zoom();
-    const double currentAv = sessionView_ ? sessionView_->snapshot.av : av_;
+    const double currentAv = sessionView_.snapshot.av;
     const double logicalPixelsPerWorld = 60.0 * std::exp2(log2Zoom) / scale;
 
     if (shadingOrientation_ != orientation || shadingLog2Zoom_ != log2Zoom ||
@@ -1766,18 +1676,14 @@ void SpaceView::paintEvent(QPaintEvent *)
     };
 
     for (auto it = waves.crbegin(); it != waves.crend(); ++it) {
-        ImpulseRendering rendering;
-        if (sessionView_) {
-            const auto index = static_cast<std::size_t>(std::distance(it, waves.crend()) - 1);
-            const auto role = sessionView_->roles.shells.at(index);
-            if (role == chaos::interaction::ShellRole::Chosen)
-                rendering = {true, chosen};
-            else if (role == chaos::interaction::ShellRole::Paired)
-                rendering = {true, complementary};
-        } else {
-            rendering = impulseRendering(*it, alternatingEnabled_, chosenColorIndex_, complementaryDisplayEnabled_);
-        }
-        if (!rendering.rendered)
+        const auto index = static_cast<std::size_t>(std::distance(it, waves.crend()) - 1);
+        const auto role = sessionView_.roles.shells.at(index);
+        QColor renderingColor;
+        if (role == chaos::interaction::ShellRole::Chosen)
+            renderingColor = chosen;
+        else if (role == chaos::interaction::ShellRole::Paired)
+            renderingColor = complementary;
+        else
             continue;
         const double r = it->radius * logicalPixelsPerWorld;
         if (r <= 0)
@@ -1791,7 +1697,7 @@ void SpaceView::paintEvent(QPaintEvent *)
         if (!coversView && !QRectF(center.x() - r, center.y() - r, 2 * r, 2 * r).intersects(rect()))
             continue;
         const QVector3D light = scene->worldToView.mapVector(scene->lightPositionWorld - centerWorld).normalized();
-        const QImage shellSurface = shadingFor(light, rendering.color);
+        const QImage shellSurface = shadingFor(light, renderingColor);
         QTransform placement;
         placement.translate(center.x(), center.y());
         placement.scale(r / surfaceRadius, r / surfaceRadius);
@@ -1807,9 +1713,7 @@ void SpaceView::paintEvent(QPaintEvent *)
     }
 
     const bool previewVisible =
-        sessionView_ ? (sessionView_->snapshot.phase == RunPhase::Stopped &&
-                        sessionView_->snapshot.frame == 0)
-                     : (phase_ == RunPhase::Stopped && simulationFrame_ == 0);
+        sessionView_.snapshot.phase == RunPhase::Stopped && sessionView_.snapshot.frame == 0;
     if (previewVisible) {
         painter.setBrush(Qt::NoBrush);
         QColor preview = chosen;
@@ -1901,139 +1805,87 @@ bool SpaceView::event(QEvent *event)
 
 void SpaceView::mousePressEvent(QMouseEvent *event)
 {
-    if (pointerButton(event->button()) == chaos::interaction::PointerButton::None) {
-        QWidget::mousePressEvent(event);
+    if (!sessionDriver_ ||
+        pointerButton(event->button()) == chaos::interaction::PointerButton::None) {
+        event->ignore();
         return;
     }
-    if (sessionDriver_) {
-        const QPointF position = event->position();
-        if (!validPointerPosition(position)) {
+    const QPointF position = event->position();
+    if (!validPointerPosition(position)) {
+        pendingResolutionAnchor_.reset();
+        event->ignore();
+        return;
+    }
+    const auto target = hitTargetAt(position);
+    if (event->button() == Qt::RightButton) {
+        if (target == chaos::interaction::HitTarget::Overlay)
             pendingResolutionAnchor_.reset();
-            event->ignore();
-            return;
-        }
-        const auto target = hitTargetAt(position);
-        if (event->button() == Qt::RightButton) {
-            if (target == chaos::interaction::HitTarget::Overlay)
-                pendingResolutionAnchor_.reset();
-            else
-                pendingResolutionAnchor_ = position.toPoint();
-        }
-        sessionDriver_->dispatch(chaos::interaction::SessionInput::pointerInput(
-            pointerInput(event, chaos::interaction::PointerAction::Press, target)));
-        event->accept();
-        return;
+        else
+            pendingResolutionAnchor_ = position.toPoint();
     }
-    if (event->button() == Qt::LeftButton) {
-        dragPosition_ = event->position();
-        pressPosition_ = event->position();
-        sourceClick_ = sourceContains(event->position());
-    } else if (event->button() == Qt::RightButton) {
-        const QPoint position = event->position().toPoint();
-        if (!rightClickIgnoredAt(position) &&
-            !(resolutionPopup_ && resolutionPopup_->isVisible()))
-            openResolutionPopup(position);
-        event->accept();
-    } else {
-        QWidget::mousePressEvent(event);
-    }
+    sessionDriver_->dispatch(chaos::interaction::SessionInput::pointerInput(
+        pointerInput(event, chaos::interaction::PointerAction::Press, target)));
+    event->accept();
 }
 
 void SpaceView::mouseMoveEvent(QMouseEvent *event)
 {
     const QPointF position = event->position();
     const bool valid = validPointerPosition(position);
-    setCursor(valid && sourceContains(position) ? Qt::PointingHandCursor : Qt::ArrowCursor);
     if (!valid) {
+        setCursor(Qt::ArrowCursor);
         event->ignore();
         return;
     }
-    if (sessionDriver_) {
-        auto target = hitTargetAt(position);
-        if (target == chaos::interaction::HitTarget::Overlay &&
-            (event->buttons() & Qt::LeftButton))
-            target = chaos::interaction::HitTarget::Scene;
-        sessionDriver_->dispatch(chaos::interaction::SessionInput::pointerInput(
-            pointerInput(event, chaos::interaction::PointerAction::Move, target)));
+    setCursor(sourceContains(position) ? Qt::PointingHandCursor : Qt::ArrowCursor);
+    if (!sessionDriver_) {
+        event->ignore();
         return;
     }
-    if (!dragPosition_ || !(event->buttons() & Qt::LeftButton))
-        return;
-
-    if (sourceClick_) {
-        if ((event->position() - pressPosition_).manhattanLength() < QApplication::startDragDistance())
-            return;
-        sourceClick_ = false;
-    }
-    const QPointF delta = event->position() - *dragPosition_;
-    dragPosition_ = event->position();
-    constexpr float degreesPerPixel = 0.5f;
-    const QVector3D axis(delta.y(), delta.x(), 0.0f);
-    const auto rotation = QQuaternion::fromAxisAndAngle(axis, axis.length() * degreesPerPixel);
-    orientation_ = (rotation * orientation_).normalized();
-    update();
+    auto target = hitTargetAt(position);
+    if (target == chaos::interaction::HitTarget::Overlay &&
+        (event->buttons() & Qt::LeftButton))
+        target = chaos::interaction::HitTarget::Scene;
+    sessionDriver_->dispatch(chaos::interaction::SessionInput::pointerInput(
+        pointerInput(event, chaos::interaction::PointerAction::Move, target)));
 }
 
 void SpaceView::mouseReleaseEvent(QMouseEvent *event)
 {
-    if (pointerButton(event->button()) == chaos::interaction::PointerButton::None) {
-        QWidget::mouseReleaseEvent(event);
+    if (!sessionDriver_ ||
+        pointerButton(event->button()) == chaos::interaction::PointerButton::None) {
+        event->ignore();
         return;
     }
-    if (sessionDriver_) {
-        const QPointF position = event->position();
-        if (!validPointerPosition(position)) {
-            chaos::interaction::PointerInput cancel;
-            cancel.action = chaos::interaction::PointerAction::Cancel;
-            cancel.target = chaos::interaction::HitTarget::Scene;
-            sessionDriver_->dispatch(chaos::interaction::SessionInput::pointerInput(cancel));
-            event->ignore();
-            return;
-        }
-        const auto target = hitTargetAt(position);
-        sessionDriver_->dispatch(chaos::interaction::SessionInput::pointerInput(
-            pointerInput(event, chaos::interaction::PointerAction::Release, target)));
-        event->accept();
+    const QPointF position = event->position();
+    if (!validPointerPosition(position)) {
+        chaos::interaction::PointerInput cancel;
+        cancel.action = chaos::interaction::PointerAction::Cancel;
+        cancel.target = chaos::interaction::HitTarget::Scene;
+        sessionDriver_->dispatch(chaos::interaction::SessionInput::pointerInput(cancel));
+        event->ignore();
         return;
     }
-    if (event->button() == Qt::LeftButton) {
-        if (sourceClick_ && sourceContains(event->position()) &&
-            (event->position() - pressPosition_).manhattanLength() < QApplication::startDragDistance()) {
-            openSourcePopup();
-        }
-        dragPosition_.reset();
-        sourceClick_ = false;
-    } else if (event->button() == Qt::RightButton) {
-        event->accept();
-    } else {
-        QWidget::mouseReleaseEvent(event);
-    }
+    const auto target = hitTargetAt(position);
+    sessionDriver_->dispatch(chaos::interaction::SessionInput::pointerInput(
+        pointerInput(event, chaos::interaction::PointerAction::Release, target)));
+    event->accept();
 }
 
 void SpaceView::wheelEvent(QWheelEvent *event)
 {
-    if (sessionDriver_) {
-        chaos::interaction::WheelInput input;
-        input.angleX = event->angleDelta().x();
-        input.angleY = event->angleDelta().y();
-        input.pixelX = event->pixelDelta().x();
-        input.pixelY = event->pixelDelta().y();
-        sessionDriver_->dispatch(chaos::interaction::SessionInput::wheelInput(input));
-        if (event->angleDelta().y() == 0 && event->pixelDelta().y() == 0)
-            event->ignore();
-        else
-            event->accept();
-        return;
-    }
-
-    const int angle = event->angleDelta().y();
-    const int delta = angle != 0 ? angle : event->pixelDelta().y();
-    if (delta == 0) {
+    if (!sessionDriver_) {
         event->ignore();
         return;
     }
-
-    constexpr double deltasPerDoubling = 8.0 * QWheelEvent::DefaultDeltasPerStep;
-    log2Zoom_ = std::clamp(log2Zoom_ + delta / deltasPerDoubling, -12.0, 12.0);
-    update();
+    chaos::interaction::WheelInput input;
+    input.angleX = event->angleDelta().x();
+    input.angleY = event->angleDelta().y();
+    input.pixelX = event->pixelDelta().x();
+    input.pixelY = event->pixelDelta().y();
+    sessionDriver_->dispatch(chaos::interaction::SessionInput::wheelInput(input));
+    if (event->angleDelta().y() == 0 && event->pixelDelta().y() == 0)
+        event->ignore();
+    else
+        event->accept();
 }

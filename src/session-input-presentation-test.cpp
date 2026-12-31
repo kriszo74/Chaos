@@ -245,6 +245,81 @@ bool pairedColorPixel(const QColor &pixel)
 
 void sessionInputRoutingImpl()
 {
+    // A non-default attached session detaches back to default view state, closes
+    // popups and leaves writes/Qt input ignored.
+    {
+        SpaceView detached;
+        detached.resize(320, 240);
+        detached.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&detached));
+        auto *sourcePopup = detached.findChild<QWidget *>("source-popup");
+        auto *resolutionPopup = detached.findChild<QWidget *>("resolution-popup");
+        QVERIFY(sourcePopup && resolutionPopup);
+        const char *attachedConfig =
+            "resolution = 5\n"
+            "preview_count = 3\n"
+            "alternating_existence = true\n"
+            "visible_phase_duration = 1\n"
+            "imperceptible_phase_duration = 1\n"
+            "complementary_display = true\n";
+        auto opened = openSession(attachedConfig);
+        QVERIFY(opened);
+        QCOMPARE(opened->dispatch(SessionInput::setAv(1.25), std::chrono::nanoseconds{0}).outcome,
+                 SessionOutcome::Applied);
+        QCOMPARE(opened->dispatch(SessionInput::toggle(), std::chrono::nanoseconds{0}).outcome,
+                 SessionOutcome::Applied);
+        {
+            AttachedSession attached(detached, std::move(*opened),
+                                     [&detached](const auto &frame, const auto &effects) {
+                                         detached.presentSessionView(frame, effects);
+                                     });
+            QCOMPARE(detached.av(), 1.25);
+            QCOMPARE(detached.resolution(), 5);
+            QVERIFY(detached.alternatingEnabled());
+            QVERIFY(detached.complementaryDisplayEnabled());
+            QCOMPARE(detached.phase(), RunPhase::Running);
+            QVERIFY(detached.previewCircles().isEmpty());
+            QTest::mouseClick(&detached, Qt::LeftButton, {}, {160, 120});
+            QVERIFY(sourcePopup->isVisible());
+            QTest::mouseClick(&detached, Qt::RightButton, {}, {300, 220});
+            QVERIFY(resolutionPopup->isVisible());
+            QVERIFY(sourcePopup->isVisible());
+        }
+        QVERIFY(!sourcePopup->isVisible());
+        QVERIFY(!resolutionPopup->isVisible());
+        QCOMPARE(detached.av(), 0.0);
+        QCOMPARE(detached.resolution(), 1);
+        QCOMPARE(detached.simulationFrame(), qint64(0));
+        QCOMPARE(detached.phase(), RunPhase::Stopped);
+        QVERIFY(!detached.alternatingEnabled());
+        QVERIFY(!detached.complementaryDisplayEnabled());
+        QCOMPARE(detached.previewCircles().size(), 4);
+        const auto before = *detached.frame();
+        QTest::mousePress(&detached, Qt::RightButton, {}, {300, 200});
+        QTest::mouseRelease(&detached, Qt::RightButton, {}, {300, 200});
+        QVERIFY(!resolutionPopup->isVisible());
+        QVERIFY(!sourcePopup->isVisible());
+        detached.setAv(2.0);
+        detached.setResolution(5);
+        QCOMPARE(detached.av(), 0.0);
+        QCOMPARE(detached.resolution(), 1);
+        QVERIFY(!sendWheel(detached, {0, 120}));
+        QTest::mousePress(&detached, Qt::LeftButton, {}, {20, 20});
+        QTest::mouseMove(&detached, {100, 60});
+        QTest::mouseRelease(&detached, Qt::LeftButton, {}, {100, 60});
+        QTest::mouseClick(&detached, Qt::LeftButton, {}, {160, 120});
+        QTest::mouseClick(&detached, Qt::RightButton, {}, {300, 220});
+        QCOMPARE(detached.frame()->worldToView, before.worldToView);
+        QCOMPARE(detached.frame()->projection, before.projection);
+        QCOMPARE(detached.av(), 0.0);
+        QCOMPARE(detached.resolution(), 1);
+        QCOMPARE(detached.simulationFrame(), qint64(0));
+        QCOMPARE(detached.phase(), RunPhase::Stopped);
+        QCOMPARE(detached.previewCircles().size(), 4);
+        QVERIFY(!sourcePopup->isVisible());
+        QVERIFY(!resolutionPopup->isVisible());
+    }
+
     // Source click/drag, wheel variants and degenerate input through the session.
     {
         SpaceView view;
@@ -916,22 +991,7 @@ void sessionCommandPathImpl()
                                  records.push_back(record);
                                  view.presentSessionView(frame, effects);
                              });
-    const auto initial = attached.driver().view().snapshot;
     QCOMPARE(view.previewCircles().size(), 4);
-
-    // Legacy synthetic setters stay inert on a session-backed view.
-    view.setSimulationFrame(600);
-    view.setPhase(RunPhase::Held);
-    view.setPreviewCount(3);
-    view.setAlternatingEnabled(false);
-    view.setComplementaryDisplayEnabled(true);
-    QCOMPARE(view.simulationFrame(), initial.frame);
-    QCOMPARE(view.phase(), initial.phase);
-    QCOMPARE(view.previewCircles().size(), 4);
-    QCOMPARE(view.alternatingEnabled(), initial.alternating);
-    QCOMPARE(view.complementaryDisplayEnabled(), false);
-    QCOMPARE(attached.driver().view().snapshot.revision, initial.revision);
-    QVERIFY(records.empty());
 
     // AV edits from the popup controls go through the session and present a repaint.
     const QPoint source(view.width() / 2, view.height() / 2);
@@ -1048,11 +1108,6 @@ void sessionCommandPathImpl()
     QCOMPARE(controlView.phase(), RunPhase::Running);
     QTest::mouseClick(play, Qt::LeftButton);
     QCOMPARE(clock->phase(), RunPhase::Paused);
-    QCOMPARE(controlView.phase(), RunPhase::Paused);
-    const qint64 pausedFrame = controlView.simulationFrame();
-    controlView.setSimulationFrame(600);
-    controlView.setPhase(RunPhase::Held);
-    QCOMPARE(controlView.simulationFrame(), pausedFrame);
     QCOMPARE(controlView.phase(), RunPhase::Paused);
     QTest::mouseClick(stop, Qt::LeftButton);
     QCOMPARE(clock->phase(), RunPhase::Stopped);
