@@ -5,3 +5,4 @@ source_spec: `tickets/epic-session-facade-isolation/tickets/story-publish-the-is
 severity: low
 reason: Both are frozen status: final context documents (inspected_revision 9bd9fac, updated 2026-12-29) outside the trusted P3 scope allowed_paths; their stale export and path claims predate P3 (P2 already changed Simulation paths/exports).
 status: open
+decision: 2026-12-31 Refresh the two frozen docs to current module layout — Update the stale export/include-root and Interaction/Simulation header-path claims in the architecture spine and migration plan to match the current post-P3 tree, and refresh their updated/inspected_revision metadata while leaving design decisions and history intact.
