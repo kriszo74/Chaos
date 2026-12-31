@@ -13,6 +13,7 @@
 #include <QLineEdit>
 #include <QSignalSpy>
 #include <QSlider>
+#include <QStringList>
 #include <QTest>
 #include <QToolButton>
 
@@ -133,6 +134,43 @@ void sendFocusEvent(QWidget *widget, QEvent::Type type, Qt::FocusReason reason)
     QCoreApplication::processEvents();
 }
 
+class AnnouncementCapture
+{
+public:
+    AnnouncementCapture()
+    {
+        active_ = this;
+        previous_ = QAccessible::installUpdateHandler(&AnnouncementCapture::capture);
+    }
+
+    ~AnnouncementCapture()
+    {
+        QAccessible::installUpdateHandler(previous_);
+        active_ = nullptr;
+    }
+
+    AnnouncementCapture(const AnnouncementCapture &) = delete;
+    AnnouncementCapture &operator=(const AnnouncementCapture &) = delete;
+
+    void clear() { messages_.clear(); }
+    const QStringList &messages() const { return messages_; }
+
+private:
+    static void capture(QAccessibleEvent *event)
+    {
+        if (!active_ || !event || event->type() != QAccessible::Announcement)
+            return;
+        auto *announcement = static_cast<QAccessibleAnnouncementEvent *>(event);
+        active_->messages_.append(announcement->message());
+    }
+
+    static AnnouncementCapture *active_;
+    QAccessible::UpdateHandler previous_ = nullptr;
+    QStringList messages_;
+};
+
+AnnouncementCapture *AnnouncementCapture::active_ = nullptr;
+
 void sessionPopupAccessibilityFocusImpl()
 {
     SpaceView view;
@@ -207,7 +245,22 @@ void sessionPopupAccessibilityFocusImpl()
         QCOMPARE(bool(iface->state().checked), index == 0);
         QVERIFY(iface->state().focusable);
         QVERIFY(!iface->state().disabled);
+        auto *actions = iface->actionInterface();
+        QVERIFY(actions);
+        QVERIFY(actions->actionNames().contains(QAccessibleActionInterface::pressAction()));
+        QVERIFY(actions->actionNames().contains(QAccessibleActionInterface::toggleAction()));
     }
+
+    // Accessible actions select a swatch through the same UI path.
+    auto *swatch3 = colorSwatch(sourcePopup, 3);
+    QVERIFY(swatch3);
+    auto *swatch3Actions = QAccessible::queryAccessibleInterface(swatch3)->actionInterface();
+    QVERIFY(swatch3Actions);
+    swatch3Actions->doAction(QAccessibleActionInterface::pressAction());
+    QCOMPARE(view.chosenColorIndex(), 3);
+    QCOMPARE(swatch3->isChecked(), true);
+    view.setChosenColorIndex(0);
+    QCOMPARE(colorSwatch(sourcePopup, 0)->isChecked(), true);
 
     // Literal approved palette oracle: reciprocal pairs and displayed colors.
     for (int index = 0; index < 10; ++index) {
@@ -225,10 +278,27 @@ void sessionPopupAccessibilityFocusImpl()
     view.setChosenColorIndex(0);
     QCOMPARE(colorSwatch(sourcePopup, 0)->isChecked(), true);
 
+    // Selection announcements are exposed with the approved names and are
+    // emitted only for an actual selection change.
+    AnnouncementCapture announcements;
+    view.setChosenColorIndex(4);
+    QCOMPARE(announcements.messages().size(), 1);
+    QCOMPARE(announcements.messages().constLast(),
+             QStringLiteral("Current color pair: Rose and Mint"));
+    view.setChosenColorIndex(4);
+    QCOMPARE(announcements.messages().size(), 1);
+    announcements.clear();
+    view.setChosenColorIndex(0);
+    QCOMPARE(announcements.messages().size(), 1);
+    QCOMPARE(announcements.messages().constLast(),
+             QStringLiteral("Current color pair: Turquoise and Coral"));
+
     // The pair preview is painted decoration, not a focusable widget.
     QVERIFY(!sourcePopup->findChild<QWidget *>("pair-preview"));
-    QCOMPARE(popupColor(sourcePopup, {209, 53}), view.chosenColor());
-    QCOMPARE(popupColor(sourcePopup, {225, 53}), view.complementaryColor());
+    QCOMPARE(popupColor(sourcePopup, {209, 53}),
+             QColor(paletteHexes[0]));
+    QCOMPARE(popupColor(sourcePopup, {225, 53}),
+             QColor(paletteHexes[5]));
 
     // Mouse click then keyboard activation then ActiveWindow focus-out/in
     // keeps the ring for a swatch; mouse-focused controls stay unringed.
@@ -236,6 +306,8 @@ void sessionPopupAccessibilityFocusImpl()
     auto *swatch1 = colorSwatch(sourcePopup, 1);
     QTest::mouseClick(swatch0, Qt::LeftButton);
     QVERIFY(swatch0->hasFocus());
+    QVERIFY(QAccessible::queryAccessibleInterface(swatch0)->state().focused);
+    QVERIFY(!QAccessible::queryAccessibleInterface(swatch1)->state().focused);
     QVERIFY(!focusRingVisible(sourcePopup, swatch0));
     QTest::keyClick(swatch0, Qt::Key_Space);
     QVERIFY(focusRingVisible(sourcePopup, swatch0));
@@ -308,14 +380,27 @@ void sessionPopupAccessibilityFocusImpl()
         QCOMPARE(bool(iface->state().checked), level == 2);
         QVERIFY(iface->state().focusable);
         QVERIFY(!iface->state().disabled);
+        auto *actions = iface->actionInterface();
+        QVERIFY(actions);
+        QVERIFY(actions->actionNames().contains(QAccessibleActionInterface::pressAction()));
+        QVERIFY(actions->actionNames().contains(QAccessibleActionInterface::toggleAction()));
     }
 
     // Resolution segment mouse click, keyboard activation and focus survival.
     auto *seg2 = resolutionSegment(resolutionPopup, 2);
     auto *seg5 = resolutionSegment(resolutionPopup, 5);
     auto *seg10 = resolutionSegment(resolutionPopup, 10);
+    auto *seg5Actions = QAccessible::queryAccessibleInterface(seg5)->actionInterface();
+    QVERIFY(seg5Actions);
+    announcements.clear();
+    seg5Actions->doAction(QAccessibleActionInterface::pressAction());
+    QCOMPARE(view.resolution(), 5);
+    QCOMPARE(seg5->isChecked(), true);
+    QCOMPARE(announcements.messages().size(), 1);
+    QCOMPARE(announcements.messages().constLast(), QStringLiteral("Resolution 5"));
     QTest::mouseClick(seg5, Qt::LeftButton);
     QCOMPARE(view.resolution(), 5);
+    QCOMPARE(announcements.messages().size(), 1);
     QCOMPARE(resolutionCurrent->text(), QStringLiteral("5"));
     QCOMPARE(seg5->isChecked(), true);
     QCOMPARE(seg2->isChecked(), false);
@@ -641,8 +726,10 @@ void sessionPopupEffectsCoexistenceImpl()
     // Session-backed minimum view: resize from larger to minimum with popups
     // inside the inset, controls/source clear and popup controls reachable.
     {
+        // Specification minimum view from the approved UX contract.
+        const QSize minimumView(260, 432);
         SpaceView view;
-        view.setMinimumSize(SpaceView::minimumPreviewViewSize());
+        view.setMinimumSize(minimumView);
         view.resize(640, 600);
         auto clock = EmissionClock::open(view, dropConfig);
         QVERIFY(clock);
@@ -658,9 +745,9 @@ void sessionPopupEffectsCoexistenceImpl()
         const QPoint sourcePoint(view.width() / 2, view.height() / 2);
         QTest::mouseClick(&view, Qt::LeftButton, {}, sourcePoint);
         QVERIFY(sourcePopup->isVisible());
-        view.resize(SpaceView::minimumPreviewViewSize());
+        view.resize(minimumView);
         QCoreApplication::processEvents();
-        QCOMPARE(view.size(), SpaceView::minimumPreviewViewSize());
+        QCOMPARE(view.size(), minimumView);
         QVERIFY(sourcePopup->isVisible());
         QVERIFY(view.rect().adjusted(8, 8, -8, -8).contains(sourcePopup->geometry()));
         QVERIFY(!sourcePopup->geometry().intersects(controls.geometry()));
@@ -694,9 +781,9 @@ void sessionPopupEffectsCoexistenceImpl()
         QCoreApplication::processEvents();
         QTest::mouseClick(&view, Qt::RightButton, {}, {500, 240});
         QVERIFY(resolutionPopup->isVisible());
-        view.resize(SpaceView::minimumPreviewViewSize());
+        view.resize(minimumView);
         QCoreApplication::processEvents();
-        QCOMPARE(view.size(), SpaceView::minimumPreviewViewSize());
+        QCOMPARE(view.size(), minimumView);
         QVERIFY(resolutionPopup->isVisible());
         QVERIFY(view.rect().adjusted(8, 8, -8, -8).contains(resolutionPopup->geometry()));
         QVERIFY(!resolutionPopup->geometry().intersects(controls.geometry()));

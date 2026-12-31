@@ -1,0 +1,21 @@
+{
+  "ticket": "2.1",
+  "title": "Route input and paint through one view",
+  "base": "6ba8de7ad02ce1b63aa988a065997a23a8ea6c4f",
+  "owner": "GUI",
+  "approved_by": "GUI module owner (2026-12-29); Integration owner approval of shared allowlist/inventory changes (2026-12-30); human operator: approved merged-mainline successor scope based at 6ba8de7 (2026-12-31)",
+  "allowed_paths": [
+    ".bmad-loop/operator/2.1.json",
+    "src/space-view.h",
+    "src/space-view.cpp",
+    "src/session-input-presentation-test.cpp",
+    "src/session-popup-test.cpp",
+    "tests/architecture/allowlist.json",
+    "tests/architecture/inventory.md",
+    "tests/architecture/scopes/2-1-route-input-and-paint-through-one-view.json",
+    "tests/architecture/scopes/2-1-route-input-and-paint-through-one-view-merged-follow-up.json",
+    "_bmad-output/program-chaos-simulation/tickets/initiative-gui/deferred-work.md",
+    "_bmad-output/program-chaos-simulation/tickets/initiative-gui/tickets/epic-g2-presentation/tickets/story-route-input-and-paint-through-one-view-result.md"
+  ],
+  "notes": "Successor G2 scope record for the post-merge 2.1 verification pass. Its base is merge commit 6ba8de7ad02ce1b63aa988a065997a23a8ea6c4f, which already contains the merged mainline paths, so only the committed G2 follow-up review and record-only 2.1 files remain inside the checked range. It keeps all prior trusted scope records intact; GUI file relocation, src/config.toml, story/epic ticket files and production Simulation/Interaction APIs remain unchanged."
+}

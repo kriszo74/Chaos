@@ -1,4 +1,5 @@
 // Created by GPT-6.3 Astra.
+// Beside-executable config lookup by DeepSeek V4.1 Flash 1214 (opencode-go/deepseek-v4.1-flash).
 #include "emission.h"
 #include "run-controls.h"
 #include "space-view.h"
@@ -15,6 +16,10 @@ int main(int argc, char *argv[])
 {
     QApplication app(argc, argv);
     QString configPath = QStringLiteral(CHAOS_CONFIG_PATH);
+    const QString besideExecutableConfig =
+        QCoreApplication::applicationDirPath() + QStringLiteral("/config.toml");
+    if (QFile::exists(besideExecutableConfig))
+        configPath = besideExecutableConfig;
 #ifdef CHAOS_SESSION_PROBE
     const auto arguments = app.arguments();
     const QString configPrefix = QStringLiteral("--session-probe-config=");
