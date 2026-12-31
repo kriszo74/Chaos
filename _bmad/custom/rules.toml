@@ -68,3 +68,30 @@ match = "bmad-agent-dev"
 persistent_facts = [
   "The orchestrating session is the only writer of the ticket plan/result artifact: when launching or re-engaging an implementation or review subagent, require it not to edit the plan/result file and not to run git restore, checkout, reset or stash on it or the parent working tree; only the parent records plan updates, triage, receipts and Auto Run Result. Before re-engaging a subagent, commit or snapshot the parent's plan edits.",
 ]
+
+[[rules]]
+id = "build-auto-orchestrator-owned-desktop-gate"
+match = "bmad-build-auto"
+
+[rules.workflow]
+persistent_facts = [
+  "The bmad-loop orchestrator `[verify]` owns the single full desktop suite run (`ctest --test-dir build/space-view --output-on-failure`, 16 tests) on the final code state; a bmad-build-auto dev session runs only the Qt-free iteration selector (`ctest --test-dir build/space-view -R '^chaos-' --output-on-failure`) and focused/focused-desktop selectors, does not run the full desktop suite itself, and states in the result receipt that the full desktop gate is orchestration-owned and cites the orchestrator verify log/journal. Never claim the dev session ran the full desktop gate.",
+]
+
+[[rules]]
+id = "build-auto-awaiting-operator-review-record"
+match = "bmad-build-auto"
+
+[rules.workflow]
+persistent_facts = [
+  "An awaiting-operator park skips the orchestrator review session, so the dev session's inline thorough lens pass is the only automated review: record that explicitly in the result (`review_loop_iteration` and `lenses_ran`) and never imply a separate orchestrator review ran. Put only genuine human actions in `operator_actions`; when asking for a separate human reviewer audit, name the concrete artifact/evidence to audit and the outcome to record instead of a bare 'Confirm ...' item, and do not claim the inline lens pass satisfies a story-required separate human reviewer audit.",
+]
+
+[[rules]]
+id = "build-auto-immutable-scope-evidence"
+match = "bmad-build-auto"
+
+[rules.workflow]
+persistent_facts = [
+  "Trusted scope records under `tests/architecture/scopes/` are immutable evidence of `ticket`, `base`, `owner`, `allowed_paths` and `notes`; do not put mutable approval state such as `approved_by: pending ...` in them. Record acceptance only in the story result's `## Operator Confirmation` section with date and commit evidence (plus the program decision when gate clearance is recorded), and leave historical scope and result files unchanged.",
+]

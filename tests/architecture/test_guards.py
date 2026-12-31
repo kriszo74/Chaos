@@ -1866,6 +1866,76 @@ add_test(NAME unexpected-suite COMMAND fixture-test)
             raise AssertionError("isolation matrix unexpectedly accepted an extra suite")
 
 
+def test_isolation_matrix_dependency_closure_fixture() -> None:
+    import isolation_matrix
+
+    with tempfile.TemporaryDirectory(prefix="chaos-matrix-closure-") as tmp:
+        root = Path(tmp)
+        write(
+            root / "CMakeLists.txt",
+            "add_subdirectory(src/source-interaction)\nadd_subdirectory(src/simulation)\n",
+        )
+        write(
+            root / "src/source-interaction/CMakeLists.txt",
+            "add_library(chaos-source-interaction STATIC source.cpp)\n",
+        )
+        write(root / "src/source-interaction/source.cpp", "int sourceValue() { return 0; }\n")
+        write(
+            root / "src/simulation/CMakeLists.txt",
+            "add_library(chaos-simulation STATIC source.cpp)\n"
+            "target_link_libraries(chaos-simulation PRIVATE chaos-source-interaction)\n",
+        )
+        write(root / "src/simulation/source.cpp", "int simulationValue() { return 0; }\n")
+        allowlist = {
+            "modules": {
+                "source-interaction": {
+                    "path": "src/source-interaction",
+                    "production_targets": ["chaos-source-interaction"],
+                    "test_targets": [],
+                    "planned": False,
+                },
+                "simulation": {
+                    "path": "src/simulation",
+                    "production_targets": ["chaos-simulation"],
+                    "test_targets": [],
+                    "planned": False,
+                },
+            }
+        }
+        config = {
+            "schema": 1,
+            "owner": "integration",
+            "rows": [
+                {
+                    "id": "simulation-row",
+                    "planned": False,
+                    "modules": ["simulation"],
+                    "test_modules": [],
+                    "product_targets": ["chaos-simulation"],
+                    "test_targets": [],
+                    "suites": [],
+                    "gui": False,
+                    "qt": False,
+                },
+                {
+                    "id": "full-row",
+                    "planned": False,
+                    "modules": ["source-interaction", "simulation"],
+                    "test_modules": [],
+                    "product_targets": ["chaos-simulation", "chaos-source-interaction"],
+                    "test_targets": [],
+                    "suites": [],
+                    "gui": False,
+                    "qt": False,
+                },
+            ],
+        }
+        errors = isolation_matrix.config_policy_errors(config, allowlist, root)
+        assert errors == [
+            "simulation-row: modules omit required production dependency source-interaction for simulation"
+        ], errors
+
+
 def test_isolation_matrix_cli_fixtures() -> None:
     with tempfile.TemporaryDirectory(prefix="chaos-matrix-cli-") as tmp:
         root = Path(tmp) / "repo"
@@ -2000,6 +2070,30 @@ add_test(NAME unexpected-suite COMMAND fixture-test)
         assert "FAIL active-row" in fail_output and "unexpected test registrations" in fail_output, fail_output
 
 
+def test_isolation_matrix_qt_prefix_fixture() -> None:
+    import isolation_matrix
+
+    with tempfile.TemporaryDirectory(prefix="chaos-matrix-qt-prefix-") as tmp:
+        base = Path(tmp)
+        repo = base / "repo"
+        repo.mkdir()
+        git(repo, "init", "-q")
+        git(repo, "config", "user.email", "fixture@example.test")
+        git(repo, "config", "user.name", "Fixture")
+        write(repo / "README.md", "fixture\n")
+        git(repo, "add", ".")
+        git(repo, "commit", "-q", "-m", "base")
+        linked = base / "linked"
+        git(repo, "worktree", "add", "--detach", str(linked), "HEAD")
+        prefix = repo / isolation_matrix.QT_PREFIX_REL
+        prefix.mkdir(parents=True)
+        assert isolation_matrix.resolve_qt_prefix(linked, {}) == prefix
+        explicit = base / "explicit-qt"
+        explicit.mkdir()
+        assert isolation_matrix.resolve_qt_prefix(linked, {"CHAOS_QT_PREFIX": str(explicit)}) == explicit
+        git(repo, "worktree", "remove", "--force", str(linked))
+
+
 def test_verification_scripts_fixture() -> None:
     with tempfile.TemporaryDirectory(prefix="chaos-wrappers-") as tmp:
         base = Path(tmp)
@@ -2036,14 +2130,17 @@ exit 0
         git(repo, "add", ".")
         git(repo, "commit", "-q", "-m", "base")
 
-        def run_wrapper(script: str, fail: str = "") -> Tuple[subprocess.CompletedProcess, List[str]]:
+        def run_wrapper(script: str, fail: str = "", revision: str | None = None) -> Tuple[subprocess.CompletedProcess, List[str]]:
             log = base / "stub.log"
             log.write_text("", encoding="utf-8")
             env = os.environ.copy()
             env["STUB_LOG"] = str(log)
             env["STUB_FAIL"] = fail
+            command = ["bash", str(arch / script), "scope.json"]
+            if revision is not None:
+                command.append(revision)
             proc = subprocess.run(
-                ["bash", str(arch / script), "scope.json"],
+                command,
                 cwd=repo, env=env, capture_output=True, text=True,
             )
             return proc, [line for line in log.read_text(encoding="utf-8").splitlines() if line]
@@ -2060,6 +2157,14 @@ exit 0
         failed_integration, failed_integration_log = run_wrapper("run-integration-check.sh", "matrix")
         assert failed_integration.returncode != 0, "integration verification ignored a failing matrix stage"
         assert failed_integration_log == ["guard check", "test_guards", "guard scope", "matrix"], failed_integration_log
+
+        candidate = git(repo, "rev-parse", "HEAD").stdout.strip()
+        write(repo / "dirty.txt", "dirty\n")
+        revision_proc, revision_log = run_wrapper("run-integration-check.sh", revision=candidate)
+        assert revision_proc.returncode == 0, revision_proc.stdout + revision_proc.stderr
+        assert revision_log == ["guard check", "test_guards", "guard scope", "matrix"], revision_log
+        worktrees = git(repo, "worktree", "list", "--porcelain").stdout.splitlines()
+        assert sum(1 for line in worktrees if line.startswith("worktree ")) == 1, worktrees
 
 
 # ---------------------------------------------------------------------------
@@ -2644,6 +2749,8 @@ def main() -> int:
     runner.case("exceptions: live test-only consumers and selectors remain isolated",
                 test_live_test_only_consumers_and_selectors_are_isolated)
     runner.case("isolation matrix: clean row accepted and unexpected suite rejected", test_isolation_matrix_fixture)
+    runner.case("isolation matrix: dependency closure required for staged modules", test_isolation_matrix_dependency_closure_fixture)
+    runner.case("isolation matrix: Qt prefix falls back to main worktree", test_isolation_matrix_qt_prefix_fixture)
     runner.case("isolation matrix: unknown row and planned activation fail", test_isolation_matrix_cli_fixtures)
     runner.case("verification scripts: stages run and failures propagate", test_verification_scripts_fixture)
 

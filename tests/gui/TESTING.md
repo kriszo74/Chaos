@@ -31,7 +31,7 @@ Current GUI test files and entry points:
 - Session adapter selectors: `sessionDriverLifecycleTest`, `sessionDesktopLifecycleTest`, `sessionDesktopDraftInputTest`, `sessionDriverDelayedPaintAndReadErrorTest`, `sessionDriverReentrantCancellationTest`, `sessionDriverStalePaintTokenTest`, `sessionDriverStaleWakeTokenTest`, `sessionDriverHeldEndpointTest` and `sessionDesktopHeldEndpointTest`. Run them at both DPRs; each endpoint selector runs both timing modes through frame 600 and takes at least 20 seconds.
 - Session presentation topic selectors (G2): `sessionInputRoutingTest`, `sessionCameraPhasesTest`, `sessionCommandPathTest`, `sessionCoherentPresentationTest`, `sessionPopupAccessibilityFocusTest` and `sessionPopupEffectsCoexistenceTest`. Run them at both DPRs: `./build/space-view/space-view-test <selectors> -platform offscreen` and `QT_SCALE_FACTOR=2 ./build/space-view/space-view-test <selectors> -platform offscreen`.
 - The canonical full desktop run is `ctest --test-dir build/space-view --output-on-failure` from the central index; it runs both offscreen DPR suites and all Qt-free suites sequentially; the central index owns the current roster and count. Use `ctest --test-dir build/space-view -R '^space-view(-dpr2)?$' --output-on-failure` only for focused desktop registration checks, never to replace the full gate on the final code state.
-- Recent full desktop runs have taken about 10 minutes; allow for longer runs and follow the central index's foreground timeout and background continuation rule.
+- Recent full desktop runs have taken about 10–13 minutes; allow for longer runs and follow the central index's runtime estimate, foreground timeout and background continuation rule.
 
 ## Legacy Qt checks
 
