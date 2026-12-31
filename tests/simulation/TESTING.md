@@ -90,7 +90,7 @@ Structural no-model-evaluation inspection after the Qt-free build:
 
 - The six Simulation suites own pure simulation rules, cadence, owned snapshots, `classify`, `parseStartup`, validation, commands and immutability, including authoritative D1 `parameterDefinitions()` metadata and its agreement with startup, validation and command behavior, plus L2 disabled-interaction parity via the I2 replay and S4 matrices. Geometry, roles and startup rules are owned by their pure suites.
 - Simulation tests are Qt-free plain C++ suites. They do not cover Qt event conversion, popups, painting, camera/gesture policy, the live desktop `FrameSchedule` adapter, `EmissionClock` real-timer behavior or desktop `SpaceView` wiring; those residuals stay under the GUI and Interaction guides until G1/G2.
-- Retained Qt legacy adapter/render checks (`geometryDesktopHelperForwardsCore`, `roleAdapterColorMapping`, `startupDecoderLegacyParity`, `startupDecoderProbeWiring`) stay in `src/space-view-test.cpp` under the GUI guide.
+- Retained Qt legacy adapter/render checks (`geometryDesktopHelperForwardsCore`, `roleAdapterColorMapping`, `startupDecoderLegacyParity`, `startupDecoderProbeWiring`) stay in `src/gui/space-view-test.cpp` under the GUI guide.
 
 ## Outside-module checks
 

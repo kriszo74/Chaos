@@ -1,6 +1,6 @@
 // Created by GPT-6.3 Astra.
 #include "emission.h"
-#include "gui/session-driver.h"
+#include "session-driver.h"
 #include "space-view.h"
 
 #include <utility>

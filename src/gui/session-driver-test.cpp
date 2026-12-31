@@ -1,5 +1,5 @@
 // Created by GPT-6.1 Terra (openai/gpt-6.1-terra).
-#include "gui/session-driver.h"
+#include "session-driver.h"
 #include "emission.h"
 #include "space-view.h"
 
