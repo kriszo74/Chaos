@@ -8,7 +8,6 @@ covers = ["REQ-01", "REQ-02", "REQ-03", "REQ-04", "REQ-05"]
 invariants = ["INV-2", "INV-3", "INV-4"]
 context = ["_bmad-output/program-chaos-simulation/arch-spine-chaos-modules/arch-spine-chaos-modules.md", "_bmad-output/program-chaos-simulation/migration-plan-chaos-modules/migration-plan-chaos-modules.md"]
 after = ["epic-shared-migration-verification"]
-unknown = "The program owner must record accepted L1 independent boundary evidence before L2 starts."
 hitl = false
 risk = "high"
 refine = true

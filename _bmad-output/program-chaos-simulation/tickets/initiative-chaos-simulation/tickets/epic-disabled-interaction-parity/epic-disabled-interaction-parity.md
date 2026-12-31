@@ -61,4 +61,4 @@ No target OKRs are specified.
 
 ## Notes
 
-- Unknown: The program owner must record accepted L1 independent boundary evidence before L2 starts.
+- Decision (2026-12-31): The L1 operator confirmation recorded on 2026-12-30 confirms program owner acceptance of candidate `fb562c115d07955d0cc27f81b406117d43ad18e9` and its independent boundary evidence, the Integration decision and separate reviewer inspection. The L1 evidence start gate is cleared. Evidence: `_bmad-output/program-chaos-simulation/tickets/initiative-source-interaction/tickets/epic-source-interaction-boundary/tickets/story-establish-an-independent-model-boundary-result.md`, L1 handoff receipt and Operator Confirmation.
