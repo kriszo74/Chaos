@@ -1,0 +1,41 @@
+[[entry]]
+id = 1
+type = "story"
+title = "Detect incomplete isolation results"
+description = "Integration can distinguish actual passing isolated cases from skipped, disabled, missing or duplicate results. Later stories consume this reliable matrix."
+verify = "Run the isolation runner fixtures, including an intentionally skipped case, then run all five rows."
+covers = ["REQ-01", "REQ-02", "REQ-03", "REQ-04", "REQ-12"]
+invariants = ["INV-1", "INV-2", "INV-3", "INV-4", "INV-5"]
+context = ["_bmad-output/program-chaos-simulation/architecture-audit-8b0b0ba.md", "_bmad-output/program-chaos-simulation/arch-spine-chaos-modules/arch-spine-chaos-modules.md"]
+after = ["epic-shared-migration-verification"]
+hitl = false
+risk = "medium"
+refine = true
+
+[[entry]]
+id = 2
+type = "story"
+title = "Keep Simulation helpers internal"
+description = "After the relevant owners approve the API change, Simulation uses the reliable matrix to verify approved classification without exposing internal geometry and role helpers."
+verify = "Compile positive and negative consumer probes and run Simulation and affected consumer suites."
+covers = ["REQ-05", "REQ-06", "REQ-07", "REQ-12"]
+invariants = ["INV-1", "INV-2", "INV-3", "INV-4", "INV-5"]
+context = ["_bmad-output/program-chaos-simulation/architecture-audit-8b0b0ba.md", "_bmad-output/program-chaos-simulation/arch-spine-chaos-modules/arch-spine-chaos-modules.md"]
+after = [1, "epic-shared-migration-verification"]
+hitl = true
+risk = "medium"
+refine = true
+
+[[entry]]
+id = 3
+type = "story"
+title = "Guard SQLite and required suites"
+description = "Integration detects SQLite dependencies outside Tools and missing required Qt-free suites before promoting the candidate. It verifies the completed boundary with the reliable matrix."
+verify = "Run guard fixtures and all five isolation rows on the final candidate; record the orchestrator-owned full desktop run with separate CTest and QTest skip evidence."
+covers = ["REQ-08", "REQ-09", "REQ-10", "REQ-11", "REQ-12", "REQ-13"]
+invariants = ["INV-1", "INV-2", "INV-3", "INV-4", "INV-5"]
+context = ["_bmad-output/program-chaos-simulation/architecture-audit-8b0b0ba.md", "_bmad-output/program-chaos-simulation/arch-spine-chaos-modules/arch-spine-chaos-modules.md"]
+after = [2, "epic-shared-migration-verification"]
+hitl = false
+risk = "medium"
+refine = true

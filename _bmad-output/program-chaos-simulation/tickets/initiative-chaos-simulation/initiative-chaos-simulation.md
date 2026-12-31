@@ -5,7 +5,7 @@ title: "Chaos Simulation"
 parent: "program-chaos-simulation"
 covers: ["INIT-01"]
 okrs: []
-sources: ["_bmad-output/brief-chaos-simulation/brief-chaos-simulation.md", "_bmad-output/program-chaos-simulation/program-chaos-simulation.md", "_bmad-output/program-chaos-simulation/tickets/initiative-chaos-simulation/tickets/epic-run-control/prd-epic-run-control/prd-epic-run-control.md", "_bmad-output/program-chaos-simulation/tickets/initiative-chaos-simulation/prd-epic-source-preview/prd-epic-source-preview.md", "_bmad-output/program-chaos-simulation/tickets/initiative-chaos-simulation/prd-epic-alternating-existence/prd-epic-alternating-existence.md", "_bmad-output/program-chaos-simulation/tickets/initiative-chaos-simulation/prd-epic-resolution-increase/prd-epic-resolution-increase.md", "_bmad-output/program-chaos-simulation/tickets/initiative-chaos-simulation/prd-epic-colors/prd-epic-colors.md", "_bmad-output/program-chaos-simulation/arch-spine-chaos-modules/arch-spine-chaos-modules.md", "_bmad-output/program-chaos-simulation/migration-plan-chaos-modules/migration-plan-chaos-modules.md"]
+sources: ["_bmad-output/brief-chaos-simulation/brief-chaos-simulation.md", "_bmad-output/program-chaos-simulation/program-chaos-simulation.md", "_bmad-output/program-chaos-simulation/tickets/initiative-chaos-simulation/tickets/epic-run-control/prd-epic-run-control/prd-epic-run-control.md", "_bmad-output/program-chaos-simulation/tickets/initiative-chaos-simulation/prd-epic-source-preview/prd-epic-source-preview.md", "_bmad-output/program-chaos-simulation/tickets/initiative-chaos-simulation/prd-epic-alternating-existence/prd-epic-alternating-existence.md", "_bmad-output/program-chaos-simulation/tickets/initiative-chaos-simulation/prd-epic-resolution-increase/prd-epic-resolution-increase.md", "_bmad-output/program-chaos-simulation/tickets/initiative-chaos-simulation/prd-epic-colors/prd-epic-colors.md", "_bmad-output/program-chaos-simulation/arch-spine-chaos-modules/arch-spine-chaos-modules.md", "_bmad-output/program-chaos-simulation/migration-plan-chaos-modules/migration-plan-chaos-modules.md", "_bmad-output/program-chaos-simulation/architecture-audit-8b0b0ba.md"]
 companions: ["_bmad-output/program-chaos-simulation/tickets/initiative-chaos-simulation/prd-epic-source-preview/prd-epic-source-preview.md", "_bmad-output/program-chaos-simulation/tickets/initiative-chaos-simulation/ux-source-preview.md", "_bmad-output/program-chaos-simulation/tickets/initiative-chaos-simulation/arch-epic-source-preview/arch-epic-source-preview.md", "_bmad-output/program-chaos-simulation/tickets/initiative-chaos-simulation/prd-epic-alternating-existence/prd-epic-alternating-existence.md", "_bmad-output/program-chaos-simulation/tickets/initiative-chaos-simulation/ux-alternating-existence.md", "_bmad-output/program-chaos-simulation/tickets/initiative-chaos-simulation/prd-epic-resolution-increase/prd-epic-resolution-increase.md", "_bmad-output/program-chaos-simulation/tickets/initiative-chaos-simulation/ux-resolution-increase.md", "_bmad-output/program-chaos-simulation/tickets/initiative-chaos-simulation/prd-epic-colors/prd-epic-colors.md", "_bmad-output/program-chaos-simulation/tickets/initiative-chaos-simulation/ux-colors.md", "_bmad-output/program-chaos-simulation/arch-spine-chaos-modules/arch-spine-chaos-modules.md", "_bmad-output/program-chaos-simulation/migration-plan-chaos-modules/migration-plan-chaos-modules.md"]
 after: []
 status: in-progress
@@ -56,6 +56,7 @@ The author assesses progress qualitatively. The following indicators can overlap
 | CAP-16 | Shared verification: guards, isolated Simulation values, integrated prerequisite proof and owner-split test documentation | epic-shared-migration-verification | - |
 | CAP-17 | Simulation parameter definitions for the Tools catalogue | epic-parameter-definitions | - |
 | CAP-18 | Disabled-interaction reference parity | epic-disabled-interaction-parity | - |
+| CAP-19 | Harden audited module boundaries and make isolation and architecture guard evidence reliable | epic-architecture-hardening | - |
 
 ## Invariants
 
@@ -75,6 +76,7 @@ The author assesses progress qualitatively. The following indicators can overlap
 - The fixed 10-color palette in five reciprocal pairs (default Turquoise `#40E0D0` ↔ Coral `#FF5263`) is selectable in the source-preview popup, colors the jelenpont by its current emission phase and the rendered impulse spheres by category and shared-boundary rule, uses the chosen color at 65% opacity for preview circles, applies immediately in every state without changing simulation state, is session-only and stays independent of resolution and every `src/config.toml` key.
 - Every ticket in the tree names its source, and the author's git history shows what changed and why.
 - S4 provides a tested Qt-free API and owned snapshots while the existing Qt clock remains the live owner until GUI G1; the S0–S4 migration gates pass.
+- The audited module boundaries and architecture verification gaps are corrected with passing regression evidence.
 - The shared P1–P4 prerequisites and the 13.4 test-documentation split pass before T1, G1 and L1 start; D1 definitions pass after the full shared-verification epic and before T3 starts; L2 no-interaction parity passes before the joint migration proof.
 
 ## Boundaries
@@ -94,6 +96,7 @@ The author assesses progress qualitatively. The following indicators can overlap
 
 - brief - `_bmad-output/brief-chaos-simulation/brief-chaos-simulation.md`
 - parent - `_bmad-output/program-chaos-simulation/program-chaos-simulation.md`, section Capabilities
+- audit - `_bmad-output/program-chaos-simulation/architecture-audit-8b0b0ba.md`, Findings
 - epic PRD - `_bmad-output/program-chaos-simulation/tickets/initiative-chaos-simulation/tickets/epic-run-control/prd-epic-run-control/prd-epic-run-control.md`, section Changes to the parent
 - source-preview PRD - `_bmad-output/program-chaos-simulation/tickets/initiative-chaos-simulation/prd-epic-source-preview/prd-epic-source-preview.md`
 - source-preview UX - `_bmad-output/program-chaos-simulation/tickets/initiative-chaos-simulation/ux-source-preview.md`
@@ -137,6 +140,7 @@ The author assesses progress qualitatively. The following indicators can overlap
 - Model assignment: Astra 6.3 for architecture and decisive review; Terra 6.1 for medium-risk implementation and review; DeepSeek V4.1 Flash for bounded bulk implementation and tests. Sol is excluded, including fallback.
 - Decision (2026-12-28): The author approved the five-module replan. P1, P2 and P4 belong to the shared verification epic; P3 is owned by Interaction. P4 waits for the P3 receipt, not closure of the Interaction initiative. D1 gates only T3; L2 gates joint acceptance, not T1 or G1.
 - Decision (2026-12-29): Add 13.4 after P4 as a documentation-only split of `TESTING.md` into an Integration-owned central index and five module-owned guides under `tests/<module>/TESTING.md`. T1, G1 and L1 require both P4 and 13.4; D1 waits for the full shared-verification epic including 13.4; L2 keeps its epic and L1-evidence gates. Only Integration approves 13.4; module owners inherit their guides after merge.
+- Decision (2026-12-31): Add CAP-19 and one architecture-hardening epic from the audit. Keep the existing completed migration records historical; the separate optimized-revision G3/T3, joint, native and performance proofs remain required.
 
 ### Time-loop research
 
