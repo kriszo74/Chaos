@@ -11,6 +11,10 @@ SSH_CONNECT_TIMEOUT="${CHAOS_SSH_CONNECT_TIMEOUT:-5}"
 ssh_opts=(-o BatchMode=yes -o ConnectTimeout="$SSH_CONNECT_TIMEOUT" -o StrictHostKeyChecking=accept-new)
 scp_opts=(-q -o BatchMode=yes -o ConnectTimeout="$SSH_CONNECT_TIMEOUT" -o StrictHostKeyChecking=accept-new)
 
+if [[ -f "$HERE/portable-config.sh" ]]; then
+    . "$HERE/portable-config.sh"
+fi
+
 launch_local() {
     if [[ ! -x "$HERE/chaos" ]]; then
         echo "Chaos executable not found: $HERE/chaos" >&2
@@ -67,9 +71,30 @@ fi
 REMOTE
 }
 
+main_build_state() {
+    local worktree=$1
+    ssh "${ssh_opts[@]}" "$REMOTE_HOST" "bash -s -- $(printf '%q' "$worktree")" <<'REMOTE'
+set -euo pipefail
+worktree=$1
+head=$(git -C "$worktree" rev-parse HEAD)
+record="$worktree/build/space-view/chaos.build-commit"
+binary="$worktree/build/space-view/chaos"
+if [[ -f $record && -x $binary && $(<"$record") == "$head" ]]; then
+    printf 'match\n'
+else
+    printf 'stale\n'
+fi
+REMOTE
+}
+
 pull_files() {
     local remote_chaos=$1 remote_config=$2
     local remote_sums remote_chaos_sha remote_config_sha tmpdir local_chaos_sha local_config_sha
+
+    if ! declare -F config_key_sets_equal >/dev/null 2>&1; then
+        echo "Portable config helper not found: $HERE/portable-config.sh" >&2
+        return 1
+    fi
 
     if ! remote_sums=$(ssh "${ssh_opts[@]}" "$REMOTE_HOST" \
         "sha256sum -- $(printf '%q' "$remote_chaos") $(printf '%q' "$remote_config")"); then
@@ -102,7 +127,15 @@ pull_files() {
     fi
     chmod +x -- "$tmpdir/chaos"
     mv -f -- "$tmpdir/chaos" "$HERE/chaos"
-    mv -f -- "$tmpdir/config.toml" "$HERE/config.toml"
+    if [[ ! -f "$HERE/config.toml" ]]; then
+        mv -f -- "$tmpdir/config.toml" "$HERE/config.toml"
+        echo "Config replaced: installed config.toml because the destination file was missing."
+    elif config_key_sets_equal "$tmpdir/config.toml" "$HERE/config.toml"; then
+        echo "Config kept: existing config.toml has the same assignment key set."
+    else
+        mv -f -- "$tmpdir/config.toml" "$HERE/config.toml"
+        echo "Config replaced: incoming config.toml has a different assignment key set."
+    fi
     rm -rf -- "$tmpdir"
 }
 
@@ -165,10 +198,18 @@ remote_chaos="$selected_path/build/space-view/chaos"
 remote_config="$selected_path/src/config.toml"
 
 if [[ $selected_branch == main ]]; then
-    echo "Compiling main on $REMOTE_HOST..."
-    if ! ssh "${ssh_opts[@]}" "$REMOTE_HOST" "cd $(printf '%q' "$selected_path") && ./src/compile.sh"; then
-        echo "Compiling main failed; starting the existing local Chaos." >&2
+    if ! build_state=$(main_build_state "$selected_path"); then
+        echo "Could not check the main build record on $REMOTE_HOST; starting the existing local Chaos." >&2
         launch_local "$@"
+    fi
+    if [[ $build_state == match ]]; then
+        echo "Main compile skipped: build record matches HEAD."
+    else
+        echo "Compiling main on $REMOTE_HOST..."
+        if ! ssh "${ssh_opts[@]}" "$REMOTE_HOST" "cd $(printf '%q' "$selected_path") && ./src/compile.sh"; then
+            echo "Compiling main failed; starting the existing local Chaos." >&2
+            launch_local "$@"
+        fi
     fi
 fi
 
