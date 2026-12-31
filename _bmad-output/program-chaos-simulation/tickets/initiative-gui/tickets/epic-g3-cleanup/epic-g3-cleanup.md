@@ -8,6 +8,7 @@ sources: ["_bmad-output/program-chaos-simulation/tickets/initiative-gui/initiati
 companions: ["_bmad-output/program-chaos-simulation/arch-spine-chaos-modules/arch-spine-chaos-modules.md", "_bmad-output/program-chaos-simulation/migration-plan-chaos-modules/migration-plan-chaos-modules.md", "_bmad-output/program-chaos-simulation/tickets/initiative-chaos-simulation/ux-source-preview.md", "_bmad-output/program-chaos-simulation/tickets/initiative-chaos-simulation/ux-resolution-increase.md"]
 after: ["epic-g2-presentation"]
 refined: true
+status: done
 risk: high
 model: "GPT-6.1 Terra (openai/gpt-6.1-terra)"
 ---
@@ -63,3 +64,4 @@ No target OKRs are specified.
 
 - Decision (2026-12-27): G3 follows G2; the joint comparison belongs to program acceptance after both local gates on the same revision. This supersedes draft REQ-06 and avoids a circular closure or GUI-to-tools dependency.
 - Decision (2026-12-29): The owner waives separate human native observations for the story, including the recovery rehearsal; automated native and other gates remain required. Record the waiver and unverified observations in the result before closure.
+- Decision (2026-12-31): the owner accepted closure of the epic after the epic-g3-cleanup retrospective; the closure check passed against REQ-01..REQ-05, INV-1..INV-3 and Done when, with the owner native-observation waiver and open retrospective/deferred items (DW-1, DW-3, DW-5 and pending proposals) recorded.
