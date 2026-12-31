@@ -28,8 +28,6 @@ Feature branches never edit `AGENTS.md`, `TESTING.md`, `REVIEW.md` or `_bmad/cus
 
 <!-- Append pending entries here as: `- **<branch/ticket>** — <proposed change + evidence>.` -->
 
-- **feature/tools / 3.1 save-and-replay-immutable-presets** — Update the Qt-free roster count from fifteen to sixteen tests and add the Tools `chaos-tools-preset` suite (`preset-test`): `ctest --test-dir build/space-view -R '^chaos-' --output-on-failure` now runs sixteen Qt-free tests; the full desktop roster is eighteen (two offscreen Qt suites plus sixteen Qt-free tests). When `CHAOS_BUILD_TOOLS=ON`, Tools builds require a system SQLite 3 library (either the `SQLite3` CMake package/development files or the runtime `libsqlite3.so.0` fallback located in `src/tools/CMakeLists.txt`); `CHAOS_BUILD_TOOLS=OFF` still configures and builds without SQLite or preset parser artifacts. Evidence: `src/tools/CMakeLists.txt`, `tests/tools/CMakeLists.txt`, `tests/tools/TESTING.md`, story 3.1 result.
-
 ## TESTING.md proposals
 
 <!-- Append pending entries here as: `- **<branch/ticket>** — <proposed change + evidence>.` -->
