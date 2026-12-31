@@ -1,0 +1,13 @@
+{
+  "actions": [
+    "Record the Integration decision approving the L2 shared isolation-matrix dependency-closure and architecture guard-fixture updates in candidate c9a8bf054b4fdd6af7ed67bc407867d3eca54919.",
+    "Confirm the separate reviewer audit of the independent S4 parity matrix and I2 revision evidence before joint migration acceptance."
+  ],
+  "followup_review_recommended": false,
+  "parked_at": "2026-12-31",
+  "ref": "15.1",
+  "run_id": "20261229-095559-79bb",
+  "source": "tickets",
+  "spec_file": "_bmad-output/program-chaos-simulation/tickets/initiative-chaos-simulation/tickets/epic-disabled-interaction-parity/tickets/story-preserve-the-disabled-interaction-reference-run-result.md",
+  "story_key": "15.1"
+}

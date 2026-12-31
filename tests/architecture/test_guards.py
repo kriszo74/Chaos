@@ -2185,10 +2185,12 @@ def test_current_legal_reader(repo: Path) -> None:
     )
     with tempfile.TemporaryDirectory(prefix="chaos-facade-reader-") as tmp:
         project = Path(tmp) / "project"
+        shutil.copytree(repo / "src/source-interaction", project / "src/source-interaction")
         shutil.copytree(repo / "src/simulation", project / "src/simulation")
         shutil.copytree(repo / "src/interaction", project / "src/interaction")
         write(project / "CMakeLists.txt", """cmake_minimum_required(VERSION 3.21)
 project(ChaosFacadeReader LANGUAGES CXX)
+add_subdirectory(src/source-interaction)
 add_subdirectory(src/simulation)
 add_subdirectory(src/interaction)
 add_executable(legal-frame-view-reader legal_frame_view_reader.cpp)

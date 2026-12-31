@@ -1,0 +1,16 @@
+{
+  "ticket": "15.1",
+  "title": "Preserve the disabled-interaction reference run",
+  "base": "55523d5fa972a3d51df0ce5ed48e6b8a92d5ddfe",
+  "owner": "Simulation",
+  "approved_by": "pending operator/Integration confirmation; implementation follows the approved story 15.1 plan (2026-12-31)",
+  "allowed_paths": [
+    "src/simulation/**",
+    "tests/simulation/**",
+    "tests/architecture/isolation-matrix.json",
+    "tests/architecture/test_guards.py",
+    "tests/architecture/scopes/15-1-preserve-the-disabled-interaction-reference-run.json",
+    "_bmad-output/program-chaos-simulation/tickets/initiative-chaos-simulation/tickets/epic-disabled-interaction-parity/tickets/story-preserve-the-disabled-interaction-reference-run-result.md"
+  ],
+  "notes": "L2 Simulation scope: the private chaos-source-interaction link and namespace-only boundary include, the disabled-interaction reference documentation, the I2 replay revision-offset check in state-test, the Simulation test guide, the isolation-matrix dependency closures that stage Simulation, the guard fixture staging closure for the legal FrameView reader, the trusted scope record and this story's result evidence. Interaction, GUI, Tools, Source Interaction production sources, src/config.toml, allowlist/inventory, ticket plan files and other epics remain unchanged."
+}

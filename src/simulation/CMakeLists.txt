@@ -10,3 +10,4 @@ target_compile_features(chaos-simulation PUBLIC cxx_std_17)
 target_include_directories(chaos-simulation PUBLIC
     "${PROJECT_SOURCE_DIR}/src/simulation/include"
     "${PROJECT_SOURCE_DIR}/src/simulation/values/include")
+target_link_libraries(chaos-simulation PRIVATE chaos-source-interaction)
