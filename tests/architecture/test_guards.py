@@ -1633,7 +1633,7 @@ def test_exception_matches_requires_allowlist() -> None:
         "kind": "test-only-exception",
         "match": {"rule": "forbidden-direct-link"},
     }
-    v = {"rule": "forbidden-direct-link", "target": "space-view", "source": "src/main.cpp"}
+    v = {"rule": "forbidden-direct-link", "target": "space-view", "source": "src/gui/main.cpp"}
     try:
         guard.exception_matches(ex, v)
     except TypeError:
@@ -1654,7 +1654,7 @@ def test_undeclared_target_consumer_classification() -> None:
             {"target": target, "source": "tests/simulation/state-test.cpp"}, allowlist
         ), "tests source with an undeclared target must classify as test"
         assert guard.is_test_consumer_violation(
-            {"target": target, "source": "src/space-view-test.cpp"}, allowlist
+            {"target": target, "source": "src/gui/space-view-test.cpp"}, allowlist
         ), "module test_source_paths source with an undeclared target must classify as test"
 
 
@@ -1743,7 +1743,7 @@ def test_live_test_only_consumers_and_selectors_are_isolated() -> None:
             )
 
     strip = strip_cpp_code
-    space_view_test = strip((HERE.parents[1] / "src/space-view-test.cpp").read_text(encoding="utf-8"))
+    space_view_test = strip((HERE.parents[1] / "src/gui/space-view-test.cpp").read_text(encoding="utf-8"))
     for selector in (
         "geometryDesktopHelperForwardsCore",
         "roleAdapterColorMapping",
@@ -1864,6 +1864,56 @@ add_test(NAME unexpected-suite COMMAND fixture-test)
             assert "unexpected test registrations" in str(exc), str(exc)
         else:
             raise AssertionError("isolation matrix unexpectedly accepted an extra suite")
+
+
+def test_isolation_matrix_gui_staging_fixture() -> None:
+    import isolation_matrix
+
+    with tempfile.TemporaryDirectory(prefix="chaos-matrix-gui-stage-") as tmp:
+        root = Path(tmp)
+        write(root / "src/gui/CMakeLists.txt", "add_library(space-view STATIC space-view.cpp)\n")
+        write(root / "src/gui/space-view.cpp", "int fixtureView() { return 0; }\n")
+        write(root / "src/config.toml", "resolution = 2\n")
+        write(root / "src/space-view.cpp", "int legacyRootCpp() { return 0; }\n")
+        write(root / "src/space-view.h", "int legacyRootHeader();\n")
+        allowlist = {
+            "modules": {
+                "gui": {
+                    "path": "src/gui",
+                    "production_targets": ["space-view"],
+                    "test_targets": [],
+                    "source_paths": ["src/gui/**"],
+                    "pure": False,
+                    "planned": False,
+                    "public_header_roots": [],
+                    "value_header_roots": [],
+                    "internal_paths": [],
+                }
+            }
+        }
+        row = {
+            "id": "gui-fixture-row",
+            "planned": False,
+            "modules": ["gui"],
+            "test_modules": [],
+            "product_targets": ["space-view"],
+            "test_targets": [],
+            "suites": [],
+            "gui": True,
+            "qt": False,
+        }
+        stage = root / "stage"
+        stage.mkdir()
+        isolation_matrix.stage_project(root, row, allowlist, stage)
+        assert (stage / "src/gui/CMakeLists.txt").exists(), "relocated GUI CMakeLists.txt was not staged"
+        assert (stage / "src/gui/space-view.cpp").exists(), "relocated GUI source was not staged"
+        assert (stage / "src/config.toml").exists(), "src/config.toml was not staged for the GUI row"
+        staged_root_files = sorted(path.name for path in (stage / "src").iterdir() if path.is_file())
+        assert staged_root_files == ["config.toml"], (
+            f"GUI staging must copy only src/config.toml from root src/, got {staged_root_files}"
+        )
+        assert not (stage / "src/space-view.cpp").exists(), "legacy root src/*.cpp must not be staged for GUI rows"
+        assert not (stage / "src/space-view.h").exists(), "legacy root src/*.h must not be staged for GUI rows"
 
 
 def test_isolation_matrix_dependency_closure_fixture() -> None:
@@ -2749,6 +2799,7 @@ def main() -> int:
     runner.case("exceptions: live test-only consumers and selectors remain isolated",
                 test_live_test_only_consumers_and_selectors_are_isolated)
     runner.case("isolation matrix: clean row accepted and unexpected suite rejected", test_isolation_matrix_fixture)
+    runner.case("isolation matrix: GUI staging does not require legacy root sources", test_isolation_matrix_gui_staging_fixture)
     runner.case("isolation matrix: dependency closure required for staged modules", test_isolation_matrix_dependency_closure_fixture)
     runner.case("isolation matrix: Qt prefix falls back to main worktree", test_isolation_matrix_qt_prefix_fixture)
     runner.case("isolation matrix: unknown row and planned activation fail", test_isolation_matrix_cli_fixtures)

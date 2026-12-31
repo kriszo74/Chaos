@@ -2,9 +2,9 @@
 // Ticket 6.3 integration tests by DeepSeek V4.1 Flash 1214 (opencode-go/deepseek-v4.1-flash).
 #include "colors.h"
 #include "emission.h"
-#include "gui/session-driver.h"
-#include "interaction/internal/camera.h"
-#include "interaction/internal/input.h"
+#include "session-driver.h"
+#include "../interaction/internal/camera.h"
+#include "../interaction/internal/input.h"
 #include "run-controls.h"
 #include "space-view.h"
 
@@ -2221,7 +2221,7 @@ private slots:
 
     void configIndependenceForColors()
     {
-        const QString shippedPath = QFINDTESTDATA("config.toml");
+        const QString shippedPath = QFINDTESTDATA("../config.toml");
         QVERIFY2(!shippedPath.isEmpty(), "src/config.toml not found relative to test source");
         QFile shipped(shippedPath);
         QVERIFY(shipped.open(QIODevice::ReadOnly | QIODevice::Text));
@@ -2402,7 +2402,7 @@ private slots:
     void alternatingConfigurationAndIndependence()
     {
         // Shipped src/config.toml explicitly carries the alternating startup defaults.
-        const QString shippedPath = QFINDTESTDATA("config.toml");
+        const QString shippedPath = QFINDTESTDATA("../config.toml");
         QVERIFY2(!shippedPath.isEmpty(), "src/config.toml not found relative to test source");
         QFile shipped(shippedPath);
         QVERIFY(shipped.open(QIODevice::ReadOnly | QIODevice::Text));
@@ -2718,7 +2718,7 @@ private slots:
 
     void startupDecoderLegacyParity()
     {
-        const QString shippedPath = QFINDTESTDATA("config.toml");
+        const QString shippedPath = QFINDTESTDATA("../config.toml");
         QVERIFY2(!shippedPath.isEmpty(), "src/config.toml not found relative to test source");
         QFile shipped(shippedPath);
         QVERIFY(shipped.open(QIODevice::ReadOnly | QIODevice::Text));

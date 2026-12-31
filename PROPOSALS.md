@@ -34,6 +34,8 @@ Feature branches never edit `AGENTS.md`, `TESTING.md`, `REVIEW.md` or `_bmad/cus
 
 <!-- Append pending entries here as: `- **<branch/ticket>** — <proposed change + evidence>.` -->
 
+- **feature/gui 5.1 (relocate GUI sources with native parity)** — Update the central-index GUI path references from `src/main.cpp`, `src/space-view-test.cpp`, `src/session-*.cpp` to `src/gui/main.cpp`, `src/gui/space-view-test.cpp` and `src/gui/session-*.cpp` throughout the desktop suite roster, GUI guide entry, test-file layout, ownership/hotspot map and conventions. Evidence: story 5.1 moved the nine production desktop sources and four Qt test sources into `src/gui/` with only path-only include/CMake/test-data updates; `tests/gui/TESTING.md` now documents the relocated owned paths while launcher scripts and `src/config.toml` stay in `src/`.
+
 - **feature/tools / 3.1 save-and-replay-immutable-presets** — Update `TESTING.md` build options, suite roster and Tools guide line: the Qt-free roster is sixteen tests (nine behavior suites, `chaos-source-interaction`, `chaos-simulation-parameter-definitions-io`, `chaos-tools-case`, `chaos-tools-cli`, `chaos-tools-replay`, `chaos-tools-preset` and `chaos-architecture-guards`); the full desktop suite is eighteen tests. Add table row `preset-test` / `chaos-tools-preset` (`tests/tools/preset-test.cpp`: catalogue vs independent D1 expectations, strict TOML/record validation, typed round-trip, immutable store idempotence/conflict, mid-publication rollback trigger, reopen/read-only, backup/restore, exact-revision replay and public-only consumer compilation). Document that a Tools-enabled build requires SQLite 3 (`SQLite3` package or versioned `libsqlite3.so.0` runtime fallback) while Tools-off requires no SQLite/preset artifacts, and update the `tools-qt-free` isolation row to four Tools suites (`chaos-tools-case`, `chaos-tools-cli`, `chaos-tools-replay`, `chaos-tools-preset`). Evidence: `tests/tools/TESTING.md`, `tests/architecture/isolation-matrix.json`, `src/tools/CMakeLists.txt`, story 3.1 result.
 
 ## REVIEW.md proposals
@@ -47,3 +49,5 @@ Feature branches never edit `AGENTS.md`, `TESTING.md`, `REVIEW.md` or `_bmad/cus
 ## Other proposals
 
 <!-- New or unlisted file: append pending entries here as: `- **<branch/ticket>** — <new file or unlisted target, proposed change + evidence>.` -->
+
+- **feature/gui 5.1 (relocate GUI sources with native parity)** — `tests/simulation/TESTING.md` line 93 still names `src/space-view-test.cpp` as the location of the retained Qt legacy adapter checks (`geometryDesktopHelperForwardsCore`, `roleAdapterColorMapping`, `startupDecoderLegacyParity`, `startupDecoderProbeWiring`); update that GUI-owned path reference to `src/gui/space-view-test.cpp` on `main` (the Simulation guide is not edited from this GUI feature branch). Evidence: story 5.1 relocated `space-view-test.cpp` into `src/gui/` and updated `tests/gui/TESTING.md` and the architecture allowlist paths accordingly.
