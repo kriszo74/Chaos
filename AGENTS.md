@@ -60,6 +60,8 @@ These are gitignored and can be regenerated. Don't edit them expecting changes t
 - Run one test function: `./build/space-view/space-view-test <function> -platform offscreen`; prefix `QT_SCALE_FACTOR=2` for DPR 2.
 - Native GUI checks: `DISPLAY=:0 QT_QPA_PLATFORM=xcb ./src/run.sh`; run the app and native GUI tests sequentially on `DISPLAY=:0`, never concurrently (a competing app window made native widget tests fail).
 - For `hitl` stories or gates requiring a person, do not mark the story done while the human check is pending: record the sign-off or an explicit owner waiver in the result or deferred work first.
+- For an `awaiting-operator` story, perform each `operator_actions` item and record its outcome with evidence (commit, verification result or waiver) under the story's Operator Confirmation before running `bmad-loop confirm`; the tool's boilerplate confirmation line alone is not the record.
+- Run an epic's retrospective on `main` right after its feature branch merges, before the next story starts; its accepted `AGENTS.md`, `TESTING.md`, `REVIEW.md` or `_bmad/custom/rules.toml` edits apply directly on `main` without a `PROPOSALS.md` entry.
 - Use the repo's own scripts rather than guessed invocations.
 
 ## Running the application
