@@ -2431,6 +2431,109 @@ private slots:
                             "alternating=false\ncomplementary=false"));
     }
 
+    void startupBesideExecutableConfig()
+    {
+        const QString probe = QCoreApplication::applicationDirPath() + "/chaos-session-probe";
+        QVERIFY2(QFile::exists(probe), qPrintable(probe));
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        const QString copiedProbe = directory.filePath("chaos-session-probe");
+        QVERIFY(QFile::copy(probe, copiedProbe));
+        QVERIFY(QFile::setPermissions(copiedProbe,
+                                      QFileDevice::ReadOwner | QFileDevice::WriteOwner |
+                                          QFileDevice::ExeOwner | QFileDevice::ReadGroup |
+                                          QFileDevice::ExeGroup | QFileDevice::ReadOther |
+                                          QFileDevice::ExeOther));
+
+        const auto runProbe = [&](const QStringList &extra, QByteArray &output) {
+            QProcess process;
+            QStringList arguments{"-platform", "offscreen"};
+            arguments += extra;
+            process.start(copiedProbe, arguments);
+            if (!process.waitForStarted(5000))
+                return false;
+            if (!process.waitForFinished(15000)) {
+                process.kill();
+                process.waitForFinished();
+                return false;
+            }
+            if (process.exitStatus() != QProcess::NormalExit || process.exitCode() != 0)
+                return false;
+            output = process.readAllStandardOutput().trimmed();
+            return true;
+        };
+        const auto writeFile = [](const QString &filePath, const QByteArray &text) {
+            QFile file(filePath);
+            if (!file.open(QIODevice::WriteOnly | QIODevice::Truncate))
+                return false;
+            const qint64 written = file.write(text);
+            file.close();
+            return written == static_cast<qint64>(text.size());
+        };
+
+        const QByteArray shipped("frame_handling=drop\npreview_count=4\nresolution=2\n"
+                                 "alternating=true\ncomplementary=false");
+        const QByteArray defaults("frame_handling=drop\npreview_count=4\nresolution=1\n"
+                                  "alternating=false\ncomplementary=false");
+        const QString beside = directory.filePath("config.toml");
+        QByteArray output;
+
+        // Without a beside config, the compiled CHAOS_CONFIG_PATH still applies.
+        QVERIFY(runProbe({"--session-probe-startup"}, output));
+        QCOMPARE(output, shipped);
+
+        QVERIFY(writeFile(beside,
+                          "frame_handling = \"slowdown\"\n"
+                          "preview_count = 5\n"
+                          "resolution = 10\n"
+                          "alternating_existence = true\n"
+                          "visible_phase_duration = 1\n"
+                          "imperceptible_phase_duration = 1\n"
+                          "complementary_display = true\n"));
+        QVERIFY(runProbe({"--session-probe-startup"}, output));
+        QCOMPARE(output,
+                 QByteArray("frame_handling=slowdown\npreview_count=5\nresolution=10\n"
+                            "alternating=true\ncomplementary=true"));
+
+        // An explicit probe config path still overrides the beside file.
+        const QString other = directory.filePath("other.toml");
+        QVERIFY(writeFile(other,
+                          "frame_handling = \"drop\"\n"
+                          "preview_count = 3\n"
+                          "resolution = 5\n"
+                          "complementary_display = true\n"));
+        QVERIFY(runProbe({"--session-probe-startup", "--session-probe-config=" + other}, output));
+        QCOMPARE(output,
+                 QByteArray("frame_handling=drop\npreview_count=3\nresolution=5\n"
+                            "alternating=false\ncomplementary=true"));
+
+        // Removing the beside file falls back to the compiled config path again.
+        QVERIFY(QFile::remove(beside));
+        QVERIFY(runProbe({"--session-probe-startup"}, output));
+        QCOMPARE(output, shipped);
+
+        // An invalid beside file uses the existing parser defaults, not the compiled path.
+        QVERIFY(writeFile(beside,
+                          "frame_handling = \"bogus\"\n"
+                          "preview_count = 99\n"
+                          "resolution = 0\n"
+                          "complementary_display = \"maybe\"\n"));
+        QVERIFY(runProbe({"--session-probe-startup"}, output));
+        QCOMPARE(output, defaults);
+
+        // A read error after partial beside-file bytes keeps the existing fallback behavior.
+        QVERIFY(writeFile(beside,
+                          "frame_handling = \"slowdown\"\n"
+                          "preview_count = 5\n"
+                          "resolution = 10\n"
+                          "alternating_existence = true\n"
+                          "visible_phase_duration = 1\n"
+                          "imperceptible_phase_duration = 1\n"
+                          "complementary_display = true\n"));
+        QVERIFY(runProbe({"--session-probe-startup", "--session-probe-read-error-after=20"}, output));
+        QCOMPARE(output, defaults);
+    }
+
     void paletteDefinition()
     {
         const auto &palette = Colors::palette();

@@ -58,3 +58,8 @@ These are gitignored and can be regenerated. Don't edit them expecting changes t
 ## Running the application
 
 - Use `./src/run.sh` to launch Chaos locally or over SSH.
+
+## Human testing handoff
+
+- When asking a person to test a change, first run `src/handoff.sh <target-ssh-host-alias>` from the tested worktree with the target SSH host alias (for example `src/handoff.sh developer-laptop`).
+- In the human-testing request, include the target run command `~/chaos-portable/run.sh` and the `/tmp/chaos-binary-path` path (the source worktree's recorded `build/space-view/chaos` path).
