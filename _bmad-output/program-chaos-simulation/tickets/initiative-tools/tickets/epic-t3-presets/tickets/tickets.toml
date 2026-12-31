@@ -8,7 +8,6 @@ covers = ["REQ-01", "REQ-02", "REQ-03", "REQ-04", "REQ-05", "REQ-06", "REQ-07", 
 invariants = ["INV-1", "INV-2", "INV-3"]
 context = ["_bmad-output/program-chaos-simulation/arch-spine-chaos-modules/arch-spine-chaos-modules.md", "_bmad-output/program-chaos-simulation/migration-plan-chaos-modules/migration-plan-chaos-modules.md"]
 after = ["epic-t2-scenarios"]
-unknown = "The program owner must record accepted D1 parameter definitions and verification before T3 starts."
 hitl = false
 risk = "high"
 refine = true

@@ -1,0 +1,30 @@
+{
+  "ticket": "3.1",
+  "title": "Remove legacy writers after parity",
+  "base": "078fb1d172f781a5a2c604ebbd44d9c9603ede84",
+  "owner": "GUI",
+  "approved_by": "GUI module owner; G3 story scope recorded from approved story plan (2026-12-31)",
+  "allowed_paths": [
+    ".bmad-loop/operator/3.1.json",
+    "src/emission.h",
+    "src/emission.cpp",
+    "src/space-view.h",
+    "src/space-view.cpp",
+    "src/main.cpp",
+    "src/run-controls.h",
+    "src/run-controls.cpp",
+    "src/gui/CMakeLists.txt",
+    "src/space-view-test.cpp",
+    "src/session-driver-test.cpp",
+    "src/session-input-presentation-test.cpp",
+    "src/session-popup-test.cpp",
+    "tests/architecture/allowlist.json",
+    "tests/architecture/inventory.md",
+    "tests/architecture/scopes/3-1-remove-legacy-writers-after-parity.json",
+    "tests/gui/TESTING.md",
+    "PROPOSALS.md",
+    "_bmad-output/program-chaos-simulation/tickets/initiative-gui/deferred-work.md",
+    "_bmad-output/program-chaos-simulation/tickets/initiative-gui/tickets/epic-g3-cleanup/tickets/story-remove-legacy-writers-after-parity-result.md"
+  ],
+  "notes": "G3 scope covers removal of legacy GUI frame/phase/config writers, the legacy emission adapter and clock constructor, the direct space-view -> chaos-simulation link and GUI test Simulation references, migration of Qt tests to fresh-session fixtures and test-local oracles, retirement of the five GUI->Simulation production exceptions and obsolete GUI test-only Simulation/link exceptions, the named Interaction fixture test exception, the GUI testing guide, the central documentation proposal, architecture inventory/scope records and the orchestrator-owned result/deferred-work/operator bookkeeping paths. GUI file relocation, src/config.toml, ticket plan files and production Simulation/Interaction APIs remain unchanged."
+}

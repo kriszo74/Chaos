@@ -2,7 +2,7 @@
 title: "Simulation testing guide"
 owner: simulation
 status: active
-model: "GPT-6.1 Terra (openai/gpt-6.1-terra)"
+model: "DeepSeek V4.1 Flash 1214 (opencode-go/deepseek-v4.1-flash); GPT-6.1 Terra (openai/gpt-6.1-terra)"
 ---
 
 # Simulation testing guide
@@ -63,7 +63,7 @@ Focused commands (from the Qt-free build `build/chaos-core`; substitute `build/s
 
 - `./build/chaos-core/state-test` and `ctest --test-dir build/chaos-core -R '^chaos-simulation-state$' --output-on-failure`
 - `ctest --test-dir build/chaos-core -R '^(chaos-simulation|chaos-simulation-roles|chaos-simulation-state|chaos-simulation-snapshot)$' --output-on-failure`
-- `ctest --test-dir build/space-view -R '^chaos-' --output-on-failure` (all fourteen Qt-free suites during iteration)
+- `ctest --test-dir build/space-view -R '^chaos-' --output-on-failure` (the Qt-free suites registered in `TESTING.md` during iteration)
 - `tests/architecture/run-isolation-matrix.sh --row simulation-qt-free` (product-only build clean; seven suites pass with the staged Source Interaction closure)
 
 Structural no-model-evaluation inspection after the Qt-free build:
@@ -89,8 +89,8 @@ Structural no-model-evaluation inspection after the Qt-free build:
 ## Coverage boundary
 
 - The six Simulation suites own pure simulation rules, cadence, owned snapshots, `classify`, `parseStartup`, validation, commands and immutability, including authoritative D1 `parameterDefinitions()` metadata and its agreement with startup, validation and command behavior, plus L2 disabled-interaction parity via the I2 replay and S4 matrices. Geometry, roles and startup rules are owned by their pure suites.
-- Simulation tests are Qt-free plain C++ suites. They do not cover Qt event conversion, popups, painting, camera/gesture policy, the live desktop `FrameSchedule` adapter, `EmissionClock` real-timer behavior or desktop `SpaceView` wiring; those residuals stay under the GUI and Interaction guides until G1/G2.
-- Retained Qt legacy adapter/render checks (`geometryDesktopHelperForwardsCore`, `roleAdapterColorMapping`, `startupDecoderLegacyParity`, `startupDecoderProbeWiring`) stay in `src/space-view-test.cpp` under the GUI guide.
+- Simulation tests are Qt-free plain C++ suites. They do not cover Qt event conversion, popups, painting, camera/gesture policy, the live desktop `FrameSchedule` adapter, `EmissionClock` real-timer behavior or desktop `SpaceView` wiring; those residuals are covered under the GUI and Interaction guides.
+- Retained Qt adapter/render checks `geometryDesktopHelperForwardsCore` and `roleAdapterColorMapping` live in `src/gui/gui-rendering-test.cpp`; `startupDecoderLegacyParity` and `startupDecoderProbeWiring` live in `src/gui/gui-run-lifecycle-test.cpp`. See the GUI guide; the retired `src/gui/space-view-test.cpp` is replaced by topic suites and the `space-view-test` compatibility dispatcher.
 
 ## Outside-module checks
 

@@ -49,12 +49,17 @@
       "modules": ["source-interaction", "simulation", "tools", "cli"],
       "test_modules": ["tools"],
       "product_targets": ["chaos-tools", "chaos-headless"],
-      "test_targets": ["case-test", "cli-test", "replay-test"],
-      "suites": ["chaos-tools-case", "chaos-tools-cli", "chaos-tools-replay"],
+      "test_targets": ["case-test", "cli-test", "replay-test", "preset-test"],
+      "suites": [
+        "chaos-tools-case",
+        "chaos-tools-cli",
+        "chaos-tools-replay",
+        "chaos-tools-preset"
+      ],
       "gui": false,
       "qt": false,
       "unset_env": ["DISPLAY", "WAYLAND_DISPLAY"],
-      "note": "T1/T2: chaos-headless builds and runs with Qt and Interaction absent, DISPLAY/WAYLAND_DISPLAY unset and no ambient desktop settings; Tools library, CLI and replay suites run without desktop config."
+      "note": "T1/T2/T3: chaos-headless builds and runs with Qt and Interaction absent, DISPLAY/WAYLAND_DISPLAY unset and no ambient desktop settings; Tools library, CLI, replay and preset suites run without desktop config; SQLite remains scoped to the Tools target."
     },
     {
       "id": "source-interaction-qt-free",
@@ -73,11 +78,28 @@
       "modules": ["source-interaction", "simulation", "interaction", "gui"],
       "test_modules": [],
       "product_targets": ["space-view", "chaos"],
-      "test_targets": ["space-view-test", "chaos-session-probe"],
-      "suites": ["space-view", "space-view-dpr2"],
+      "test_targets": [
+        "space-view-test",
+        "gui-rendering-test",
+        "gui-input-test",
+        "gui-popup-test",
+        "gui-run-lifecycle-test",
+        "chaos-session-probe"
+      ],
+      "suites": [
+        "space-view-rendering",
+        "space-view-rendering-dpr2",
+        "space-view-input",
+        "space-view-input-dpr2",
+        "space-view-popup",
+        "space-view-popup-dpr2",
+        "space-view-run-lifecycle",
+        "space-view-run-lifecycle-dpr2",
+        "space-view-dispatcher"
+      ],
       "gui": true,
       "qt": true,
-      "note": "Tools and storage are absent; GUI tests run both offscreen DPR variants."
+      "note": "Tools and storage are absent; the four GUI topic suites run both offscreen DPR variants plus the dispatcher compatibility case. All nine GUI cases lock desktop-display and only the run-lifecycle cases also lock clock."
     }
   ]
 }

@@ -1,7 +1,7 @@
 // Created by DeepSeek V4.1 Flash 1214 (opencode-go/deepseek-v4.1-flash).
 #include "chaos/interaction/session.h"
 #include "emission.h"
-#include "gui/session-driver.h"
+#include "session-driver.h"
 #include "run-controls.h"
 #include "space-view.h"
 

@@ -8,6 +8,7 @@ sources: ["_bmad-output/program-chaos-simulation/tickets/initiative-gui/initiati
 companions: ["_bmad-output/program-chaos-simulation/arch-spine-chaos-modules/arch-spine-chaos-modules.md", "_bmad-output/program-chaos-simulation/migration-plan-chaos-modules/migration-plan-chaos-modules.md"]
 after: ["epic-g3-cleanup"]
 refined: true
+status: done
 risk: high
 model: "GPT-6.1 Terra (openai/gpt-6.1-terra)"
 ---
@@ -64,3 +65,4 @@ No target OKRs are specified.
 
 - Decision (2026-12-28): M1 follows the G3 local pass and precedes joint proof and optimization. Native checks require human sign-off or an explicit owner waiver.
 - Decision (2026-12-29): The owner waives separate human native observations for the story; automated native and other gates remain required. Record the waiver and unverified observations in the result before closure.
+- Decision (2026-12-31): the owner accepted closure of the epic after the epic-gui-source-relocation retrospective; the closure check passed against REQ-01..REQ-06, INV-1..INV-3 and Done when, with the owner native-observation waiver and the retrospective/deferred items recorded.

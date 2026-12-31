@@ -75,7 +75,7 @@ match = "bmad-build-auto"
 
 [rules.workflow]
 persistent_facts = [
-  "The bmad-loop orchestrator `[verify]` owns the single full desktop suite run (`ctest --test-dir build/space-view --output-on-failure`, 16 tests) on the final code state; a bmad-build-auto dev session runs only the Qt-free iteration selector (`ctest --test-dir build/space-view -R '^chaos-' --output-on-failure`) and focused/focused-desktop selectors, does not run the full desktop suite itself, and states in the result receipt that the full desktop gate is orchestration-owned and cites the orchestrator verify log/journal. Never claim the dev session ran the full desktop gate.",
+  "The bmad-loop orchestrator `[verify]` owns the single full desktop suite run (`ctest --test-dir build/space-view --output-on-failure`, current roster in `TESTING.md`) on the final code state; a bmad-build-auto dev session runs only the Qt-free iteration selector (`ctest --test-dir build/space-view -R '^chaos-' --output-on-failure`) and focused/focused-desktop selectors, does not run the full desktop suite itself, and states in the result receipt that the full desktop gate is orchestration-owned and cites the orchestrator verify log/journal. Never claim the dev session ran the full desktop gate.",
 ]
 
 [[rules]]
@@ -85,6 +85,24 @@ match = "bmad-build-auto"
 [rules.workflow]
 persistent_facts = [
   "An awaiting-operator park skips the orchestrator review session, so the dev session's inline thorough lens pass is the only automated review: record that explicitly in the result (`review_loop_iteration` and `lenses_ran`) and never imply a separate orchestrator review ran. Put only genuine human actions in `operator_actions`; when asking for a separate human reviewer audit, name the concrete artifact/evidence to audit and the outcome to record instead of a bare 'Confirm ...' item, and do not claim the inline lens pass satisfies a story-required separate human reviewer audit.",
+]
+
+[[rules]]
+id = "required-native-x11-evidence-build-auto"
+match = "bmad-build-auto"
+
+[rules.workflow]
+persistent_facts = [
+  "When a story, epic acceptance criterion, or applicable test guide requires automated native X11 checks, identify the required selectors and run them sequentially on an uncontended display as documented in tests/gui/TESTING.md. Record the commands, revision, outcomes, and any unverified human observations in the story result. Do not treat the offscreen CTest suite or a waiver of human observations as a substitute. Delegate these checks to the bmad-loop orchestrator only after verifying that its configured commands explicitly execute the required native checks; otherwise the dev session must run them. If required checks cannot be completed, do not report the story as built or done without an explicit owner waiver covering those automated checks; report the missing evidence and reason.",
+]
+
+[[rules]]
+id = "required-native-x11-evidence-dev"
+match = "bmad-agent-dev"
+
+[rules.agent]
+persistent_facts = [
+  "When a story, epic acceptance criterion, or applicable test guide requires automated native X11 checks, identify the required selectors and run them sequentially on an uncontended display as documented in tests/gui/TESTING.md. Record the commands, revision, outcomes, and any unverified human observations in the story result. Do not treat the offscreen CTest suite or a waiver of human observations as a substitute. Delegate these checks to the bmad-loop orchestrator only after verifying that its configured commands explicitly execute the required native checks; otherwise the dev session must run them. If required checks cannot be completed, do not report the story as built or done without an explicit owner waiver covering those automated checks; report the missing evidence and reason.",
 ]
 
 [[rules]]
@@ -102,10 +120,38 @@ match = "bmad-*"
 
 [rules.agent]
 persistent_facts = [
-  "Feature branches never edit `AGENTS.md`, `TESTING.md`, `REVIEW.md` or `_bmad/custom/rules.toml`; append a pending entry to `PROPOSALS.md` instead. On `main`, adjudicate entries with the owner named in `PROPOSALS.md`.",
+  "Feature branches never edit `AGENTS.md`, `TESTING.md`, `REVIEW.md` or `_bmad/custom/rules.toml`; record any proposed change in the story result or deferred-work ledger for `main` adjudication, without editing the target document. On `main`, `bmad-project-context` adjudicates `AGENTS.md`, Integration adjudicates `TESTING.md`, `bmad-retrospective` adjudicates `REVIEW.md`, and `bmad-customize` adjudicates `_bmad/custom/rules.toml`.",
 ]
 
 [rules.workflow]
 persistent_facts = [
-  "Feature branches never edit `AGENTS.md`, `TESTING.md`, `REVIEW.md` or `_bmad/custom/rules.toml`; append a pending entry to `PROPOSALS.md` instead. On `main`, adjudicate entries with the owner named in `PROPOSALS.md`.",
+  "Feature branches never edit `AGENTS.md`, `TESTING.md`, `REVIEW.md` or `_bmad/custom/rules.toml`; record any proposed change in the story result or deferred-work ledger for `main` adjudication, without editing the target document. On `main`, `bmad-project-context` adjudicates `AGENTS.md`, Integration adjudicates `TESTING.md`, `bmad-retrospective` adjudicates `REVIEW.md`, and `bmad-customize` adjudicates `_bmad/custom/rules.toml`.",
+]
+
+[[rules]]
+id = "bmad-loop-confirm-deferred-ledger"
+match = "bmad-*"
+
+[rules.agent]
+persistent_facts = [
+  "When `bmad-loop confirm` records an Operator Confirmation that resolves listed deferred-work entries, mark or close those entries in the story/initiative `deferred-work.md` ledger in the same confirmation flow (or list them for the PO to close) so resolved items do not stay `open`.",
+]
+
+[rules.workflow]
+persistent_facts = [
+  "When `bmad-loop confirm` records an Operator Confirmation that resolves listed deferred-work entries, mark or close those entries in the story/initiative `deferred-work.md` ledger in the same confirmation flow (or list them for the PO to close) so resolved items do not stay `open`.",
+]
+
+[[rules]]
+id = "bmad-loop-confirm-followup-review"
+match = "bmad-*"
+
+[rules.agent]
+persistent_facts = [
+  "When an awaiting-operator result sets `followup_review_recommended: true` or the story requires a separate reviewer audit, record in the confirmation/closure receipt whether that follow-up review or audit ran and its commit/result; do not let `bmad-loop confirm` silently skip a recommended follow-up review.",
+]
+
+[rules.workflow]
+persistent_facts = [
+  "When an awaiting-operator result sets `followup_review_recommended: true` or the story requires a separate reviewer audit, record in the confirmation/closure receipt whether that follow-up review or audit ran and its commit/result; do not let `bmad-loop confirm` silently skip a recommended follow-up review.",
 ]

@@ -8,6 +8,7 @@ sources: ["_bmad-output/program-chaos-simulation/tickets/initiative-chaos-simula
 companions: ["_bmad-output/program-chaos-simulation/arch-spine-chaos-modules/arch-spine-chaos-modules.md", "_bmad-output/program-chaos-simulation/migration-plan-chaos-modules/migration-plan-chaos-modules.md"]
 after: ["epic-shared-migration-verification"]
 refined: true
+status: done
 risk: high
 model: "GPT-6.1 Terra (openai/gpt-6.1-terra)"
 ---
@@ -62,3 +63,4 @@ No target OKRs are specified.
 ## Notes
 
 - Decision (2026-12-31): The L1 operator confirmation recorded on 2026-12-30 confirms program owner acceptance of candidate `fb562c115d07955d0cc27f81b406117d43ad18e9` and its independent boundary evidence, the Integration decision and separate reviewer inspection. The L1 evidence start gate is cleared. Evidence: `_bmad-output/program-chaos-simulation/tickets/initiative-source-interaction/tickets/epic-source-interaction-boundary/tickets/story-establish-an-independent-model-boundary-result.md`, L1 handoff receipt and Operator Confirmation.
+- Decision (2026-12-31): the owner accepted closure of the epic after the epic-disabled-interaction-parity retrospective; the closure check passed against REQ-01..REQ-05, INV-2..INV-4 and Done when, with the accepted-with-open-items retrospective open items (stale post-confirm approval wording and the remaining pre-existing deferred items) recorded; story 15.1 provided the L2 parity evidence and the integrated joint proof passed at `e77f252`.
