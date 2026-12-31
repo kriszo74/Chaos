@@ -1,7 +1,7 @@
 ---
 title: "Deliver a selectable portable Chaos build for human testing"
 ticket: 1
-status: built
+status: done
 interactive: true
 review: medium
 review_model: "default host subagents (general)"
@@ -13,7 +13,7 @@ model: "DeepSeek V4.1 Flash 1214 (opencode-go/deepseek-v4.1-flash)"
 
 # Deliver a selectable portable Chaos build for human testing
 
-Implemented the executable-adjacent `config.toml` lookup, the tracked portable launcher (`src/run-portable.sh`, copied as `run.sh`), the shared key-set helper (`src/portable-config.sh`), the agent handoff script (`src/handoff.sh`), the build-commit record in `src/compile.sh`, the human-testing rule in `AGENTS.md`, the startup-seam test in `src/space-view-test.cpp`, and the automated shell checks in `tests/gui/portable-scripts-test.sh`. Updated for the reworked story: `main` compiles only without a matching build record, config replacement depends on assignment key-set equality, and status lines report skip/keep/replace outcomes. Status stays `built`, not `done`: the manual target check is pending (HITL).
+Implemented the executable-adjacent `config.toml` lookup, the tracked portable launcher (`src/run-portable.sh`, copied as `run.sh`), the shared key-set helper (`src/portable-config.sh`), the agent handoff script (`src/handoff.sh`), the build-commit record in `src/compile.sh`, the human-testing rule in `AGENTS.md`, the startup-seam test in `src/space-view-test.cpp`, and the automated shell checks in `tests/gui/portable-scripts-test.sh`. Updated for the reworked story: `main` compiles only without a matching build record, config replacement depends on assignment key-set equality, and status lines report skip/keep/replace outcomes. Owner signed off on 2026-12-31: `main` works on `developer-laptop` and the story is closed; feature branches still require the operator's merge/rebuild, and future changes go to a new story.
 
 ## Verification & AC Proof
 
@@ -39,7 +39,7 @@ Implemented the executable-adjacent `config.toml` lookup, the tracked portable l
 | REQ-18 | `src/compile.sh:13-17` | tracked shell test compile success then failed build with fake `cmake`; real `./src/compile.sh` | Successful build recorded `git rev-parse HEAD` in `build/space-view/chaos.build-commit`; failed build left prior record unchanged; real compile recorded `bdd6be0fde6e507e991608e390bc667682d3df0a`. |
 | REQ-19 | `src/run-portable.sh:132-137, 205-206` | tracked shell test capturing stdout/stderr for main-skip, config-keep and config-replace paths | Printed `Main compile skipped: build record matches HEAD.`, `Config kept: ...same assignment key set.`, and `Config replaced: ...` status lines for each path. |
 | Must not change | `src/config.toml`, `src/run.sh`, `src/gui/CMakeLists.txt`, `src/emission.{h,cpp}`, `src/interaction`, `src/simulation`, `src/tools`, `src/source-interaction` | `git diff --exit-code 6ba8de7ad02ce1b63aa988a065997a23a8ea6c4f -- src/config.toml src/run.sh src/gui/CMakeLists.txt src/emission.cpp src/emission.h src/interaction src/simulation src/tools src/source-interaction` | Clean (exit 0): compile path, probe contract, startup parser, development launcher and target bundle contract untouched. |
-| Human step (HITL) | target `~/chaos-portable/` bundle on `developer-laptop` prepared by real handoff, including helper | owner run of `~/chaos-portable/run.sh`, choosing `main` twice around a fresh commit and a feature branch, confirming launch, build time, skipped main compile and surviving equal-key config | `NOT VERIFIED` - pending owner (HITL). |
+| Human step (HITL) | target `~/chaos-portable/` bundle on `developer-laptop` prepared by real handoff, including helper | owner run of `~/chaos-portable/run.sh` from `main`; owner confirmation on 2026-12-31 | `PASSED` for `main`: owner confirmed the program works well from `main` and closed the story. Feature-branch selection remains pending the operator's merge/rebuild, which is outside this story. |
 
 ### Verification commands
 
@@ -57,7 +57,11 @@ Implemented the executable-adjacent `config.toml` lookup, the tracked portable l
 - **Reviewer 1 (launcher/helper/compile/cross-cutting contracts):** inspected `src/run-portable.sh`, `src/portable-config.sh`, `src/compile.sh`, C++ startup/parser/session seams, `src/handoff.sh`, shell test, guides, spec and result. No confirmed code defects.
 - **Reviewer 2 (handoff/tests/docs):** inspected `src/handoff.sh`, helper/launcher contracts, `AGENTS.md`, shell test, guides and spec. Only low documentation/test-roster gaps, fixed above.
 - **Rejected false positives:** per-file `mv` is not pair-atomic (REQ-08 is per-file); handoff transfers not atomic (not required); pipe stdin counts as interactive (intentional for scripted menus); missing-binary worktrees omitted (out of scope); probe `--session-probe-config=` still overrides beside lookup; `config_key_sets_equal` false for missing file causes install/replace (matches REQ-17).
-- **Coverage gaps:** manual target interactive checks and real unreachable-host timing remain `NOT VERIFIED` (HITL pending); shell test uses stubbed remote commands for timing/menu paths; pre-existing `tests/gui/TESTING.md:32` suite-count wording drift remains outside this change.
+- **Coverage gaps:** owner signed off the `main` human check; feature-branch target selection remains pending the operator's merge/rebuild (outside story scope) and real unreachable-host timing remains `NOT VERIFIED`; shell test uses stubbed remote commands for timing/menu paths; pre-existing `tests/gui/TESTING.md:32` suite-count wording drift remains outside this change.
+
+## Owner sign-off
+
+- **2026-12-31:** Owner confirmed the program works well from `main`, closed the story, and directed future changes to a new story. Feature branches still need the operator's merge/rebuild.
 
 ## Rulings
 
