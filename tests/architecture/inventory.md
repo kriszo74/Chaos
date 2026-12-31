@@ -212,8 +212,10 @@ above are removed from `allowlist.json`; the legacy color adapter remains in
 `src/session-popup-test.cpp` (`sessionInputRoutingTest`, `sessionCameraPhasesTest`,
 `sessionCommandPathTest`, `sessionCoherentPresentationTest`,
 `sessionPopupAccessibilityFocusTest`, `sessionPopupEffectsCoexistenceTest`) and
-are documented in `tests/gui/TESTING.md`. Trusted scope:
-`tests/architecture/scopes/2-1-route-input-and-paint-through-one-view.json`.
+are documented in `tests/gui/TESTING.md`. Successor trusted scope:
+`tests/architecture/scopes/2-1-route-input-and-paint-through-one-view-follow-up.json`
+(keeps the original `2-1-route-input-and-paint-through-one-view.json` trusted record
+unchanged and adds the orchestrator-owned `deferred-work.md` ledger path).
 Final candidate receipts are recorded in the story result.
 
 ## Verification record
@@ -616,3 +618,11 @@ Final candidate receipts are recorded in the story result.
     G2 result.
   - The four G2 production bridge exceptions were retired; the two new named
     test-only exceptions were trimmed to referenced facade headers/symbols.
+  - Integration-owner approval for these shared allowlist/inventory changes
+    was recorded on 2026-12-30; concurrent mainline edits to these shared files
+    are to be resolved preserving both sides during integration.
+  - On 2026-12-31 the operator approved the successor scope record
+    `tests/architecture/scopes/2-1-route-input-and-paint-through-one-view-follow-up.json`
+    covering the orchestrator-owned `deferred-work.md` ledger path while the
+    original trusted scope record stayed unchanged; local verification passed
+    with 125/125 fixtures and the successor scope check.
