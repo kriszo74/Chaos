@@ -95,3 +95,17 @@ match = "bmad-build-auto"
 persistent_facts = [
   "Trusted scope records under `tests/architecture/scopes/` are immutable evidence of `ticket`, `base`, `owner`, `allowed_paths` and `notes`; do not put mutable approval state such as `approved_by: pending ...` in them. Record acceptance only in the story result's `## Operator Confirmation` section with date and commit evidence (plus the program decision when gate clearance is recorded), and leave historical scope and result files unchanged.",
 ]
+
+[[rules]]
+id = "root-doc-proposals"
+match = "bmad-*"
+
+[rules.agent]
+persistent_facts = [
+  "Feature branches never edit `AGENTS.md`, `TESTING.md`, `REVIEW.md` or `_bmad/custom/rules.toml`; append a pending entry to `PROPOSALS.md` instead. On `main`, adjudicate entries with the owner named in `PROPOSALS.md`.",
+]
+
+[rules.workflow]
+persistent_facts = [
+  "Feature branches never edit `AGENTS.md`, `TESTING.md`, `REVIEW.md` or `_bmad/custom/rules.toml`; append a pending entry to `PROPOSALS.md` instead. On `main`, adjudicate entries with the owner named in `PROPOSALS.md`.",
+]

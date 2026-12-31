@@ -2,6 +2,8 @@
 model: "GPT-6.1 Terra (openai/gpt-6.1-terra)"
 ---
 
+<!-- Verified 2026-12-31 against 6bed8c8. -->
+
 ## Communication
 
 - Reply to the user in Hungarian; write documentation in English.
@@ -11,6 +13,10 @@ model: "GPT-6.1 Terra (openai/gpt-6.1-terra)"
 ## Project
 
 Chaos is a C++17/Qt 6 Widgets simulation built with CMake. Planning artifacts and tickets live in `_bmad-output/`.
+
+## Policy
+
+- Feature branches never edit `AGENTS.md`, `TESTING.md`, `REVIEW.md` or `_bmad/custom/rules.toml`; append proposed changes to `PROPOSALS.md` and leave adjudication and edits to `main`.
 
 ## BMad-managed repo
 
@@ -32,7 +38,7 @@ These are gitignored and can be regenerated. Don't edit them expecting changes t
 
 - Planning artifacts and tickets: `_bmad-output/`.
 - Test artifacts (TEA): `_bmad-output/test-artifacts/`, as configured in `_bmad/config.toml` (regenerable, keep uncommitted).
-- Never write agent output into the repository root or into `_bmad/`: `_bmad/` is managed by the BMad setup flow.
+- Never write generated agent output into the repository root or into `_bmad/`; the only root write is appending a proposal entry to `PROPOSALS.md`. `_bmad/` is managed by the BMad setup flow.
 
 ## Useful commands
 
