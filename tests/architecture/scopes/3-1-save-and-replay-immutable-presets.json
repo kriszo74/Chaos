@@ -1,0 +1,22 @@
+{
+  "ticket": "3.1",
+  "title": "Save and replay immutable presets",
+  "base": "54e7e14ace72ad5973cc4dd7b8cee14a7e42454e",
+  "owner": "Tools",
+  "approved_by": "Tools implementation scope for T3 story 3.1 (2026-12-31); Integration owner approval for shared paths pending operator confirmation",
+  "model": "DeepSeek V4.1 Flash 1214 (opencode-go/deepseek-v4.1-flash)",
+  "allowed_paths": [
+    "src/tools/**",
+    "cli/**",
+    "tests/tools/**",
+    "tests/architecture/allowlist.json",
+    "tests/architecture/isolation-matrix.json",
+    "tests/architecture/inventory.md",
+    "tests/architecture/scopes/3-1-save-and-replay-immutable-presets.json",
+    "PROPOSALS.md",
+    ".bmad-loop/operator/**",
+    "_bmad-output/**/deferred-work.md",
+    "_bmad-output/program-chaos-simulation/tickets/initiative-tools/tickets/epic-t3-presets/tickets/story-save-and-replay-immutable-presets-result.md"
+  ],
+  "notes": "T3 Tools scope: Tools-owned preset catalogue, strict bounded TOML decode/canonical export, typed validation/equality, opaque SQLite pimpl store with atomic immutable revisions/idempotence/conflict/backup, exact-revision replay, thin preset CLI subcommands, preset-test/chaos-tools-preset and extended CLI/process/schema tests, Tools-qt-free isolation row/allowlist registration, Tools testing guide and root-document proposals, trusted scope record and the parent-owned story result artifact. Existing Simulation, Interaction, GUI, src/config.toml, root CMake and ticket plan files remain unchanged."
+}

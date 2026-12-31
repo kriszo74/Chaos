@@ -62,7 +62,8 @@
       "test_targets": [
         "case-test",
         "cli-test",
-        "replay-test"
+        "replay-test",
+        "preset-test"
       ],
       "source_paths": [
         "src/tools/**"
@@ -214,7 +215,8 @@
     "chaos-tools-case",
     "chaos-tools-cli",
     "chaos-architecture-guards",
-    "chaos-tools-replay"
+    "chaos-tools-replay",
+    "chaos-tools-preset"
   ],
   "exceptions": [
     {

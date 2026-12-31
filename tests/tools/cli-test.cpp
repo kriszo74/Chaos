@@ -1,6 +1,8 @@
 // Created by DeepSeek V4.1 Flash 1214 (opencode-go/deepseek-v4.1-flash).
 #include "chaos/tools/case.h"
+#include "chaos/tools/preset.h"
 
+#include "../../src/tools/internal/sqlite_api.h"
 #include "../simulation/fixtures.h"
 
 #include <algorithm>
@@ -18,10 +20,12 @@
 #include <limits>
 #include <map>
 #include <poll.h>
+#include <sstream>
 #include <stdexcept>
 #include <stdlib.h>
 #include <string>
 #include <string_view>
+#include <sys/stat.h>
 #include <sys/types.h>
 #include <sys/wait.h>
 #include <unistd.h>
@@ -2556,6 +2560,1066 @@ void checkInvalidCliInputs()
     }
 }
 
+// ---------------------------------------------------------------------------
+// T3 preset CLI, schema, replay and isolation tests.
+
+std::string presetRealText(double value)
+{
+    std::ostringstream out;
+    out.precision(17);
+    out << value;
+    std::string text = out.str();
+    if (text.find('.') == std::string::npos &&
+        text.find('e') == std::string::npos &&
+        text.find('E') == std::string::npos)
+        text += ".0";
+    return text;
+}
+
+bool createNonStoreSqlite(const fs::path &path)
+{
+    sqlite3 *db = nullptr;
+    if (sqlite3_open_v2(path.string().c_str(), &db,
+                        SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE,
+                        nullptr) != SQLITE_OK) {
+        if (db)
+            sqlite3_close_v2(db);
+        return false;
+    }
+    char *message = nullptr;
+    const int code = sqlite3_exec(
+        db, "CREATE TABLE other (x INTEGER); INSERT INTO other VALUES (7);",
+        nullptr, nullptr, &message);
+    if (message)
+        sqlite3_free(message);
+    sqlite3_close_v2(db);
+    return code == SQLITE_OK;
+}
+
+std::string presetTomlText(const std::string &presetId, std::int64_t revision,
+                           const std::string &name, double av, int resolution,
+                           bool alternating, const std::string &handling,
+                           bool complementary)
+{
+    std::ostringstream out;
+    out << "format_version = 1\n"
+        << "catalogue_version = \"1\"\n"
+        << "preset_id = \"" << presetId << "\"\n"
+        << "revision = " << revision << "\n"
+        << "name = \"" << name << "\"\n"
+        << "\n[settings]\n"
+        << "av = " << presetRealText(av) << "\n"
+        << "resolution = " << resolution << "\n"
+        << "alternating_existence = " << (alternating ? "true" : "false") << "\n"
+        << "visible_phase_duration = 1.0\n"
+        << "imperceptible_phase_duration = 1.0\n"
+        << "frame_handling = \"" << handling << "\"\n"
+        << "complementary_display = " << (complementary ? "true" : "false") << "\n";
+    return out.str();
+}
+
+ProcessResult spawnPreset(const std::vector<std::string> &args, const EnvSpec &env,
+                          StdoutMode mode = StdoutMode::Capture)
+{
+    std::vector<std::string> full{"preset"};
+    full.insert(full.end(), args.begin(), args.end());
+    return spawnProcess(full, env, mode);
+}
+
+void expectPresetError(const std::vector<std::string> &args, const EnvSpec &env,
+                       const fs::path &configPath, const fs::path &ambientDir,
+                       const std::vector<std::string> &expectedTokens, int line)
+{
+    const std::vector<std::string> before = treeSnapshot(ambientDir);
+    const ProcessResult result = spawnPreset(args, env);
+    if (result.exitCode != 2 || !result.out.empty()) {
+        ++failures;
+        std::cerr << "cli-test.cpp:" << line
+                  << ": preset error expected exit 2 and empty stdout, got exit="
+                  << result.exitCode << " stdout-size=" << result.out.size()
+                  << " stderr='" << result.err << "'\n";
+    } else {
+        for (const std::string &token : expectedTokens) {
+            if (result.err.find(token) == std::string::npos) {
+                ++failures;
+                std::cerr << "cli-test.cpp:" << line << ": stderr lacks '" << token
+                          << "': '" << result.err << "'\n";
+            }
+        }
+    }
+    EXPECT(treeSnapshot(ambientDir) == before);
+    EXPECT(readBytes(configPath) == "sentinel\n");
+}
+
+void checkPresetCatalogueAndValidateCli()
+{
+    const fs::path repositoryConfig = findRepositoryConfig();
+    const bool hasRepositoryConfig = !repositoryConfig.empty();
+    std::string repositoryConfigBefore;
+    if (hasRepositoryConfig)
+        repositoryConfigBefore = readBytes(repositoryConfig);
+
+    TempDirectory temp;
+    fs::path configPath;
+    const EnvSpec env =
+        ambientEnvironment(temp, "preset-catalogue", "sentinel\n", configPath);
+    const fs::path ambientDir = temp.path / "preset-catalogue";
+    const std::vector<std::string> before = treeSnapshot(ambientDir);
+
+    const ProcessResult first = spawnPreset({"catalogue"}, env);
+    EXPECT(first.exitCode == 0);
+    EXPECT(first.err.empty());
+    const Json catalogue = parseReport(first.out, "presetCatalogue", __LINE__);
+    EXPECT(catalogue.at("formatVersion").asInt64() == 1);
+    EXPECT(catalogue.at("catalogueVersion").asString() == "1");
+    const Json &parameters = catalogue.at("parameters");
+    require(parameters.type == Json::Type::Array && parameters.array.size() == 7,
+            "preset catalogue report must contain seven parameters");
+    const std::vector<std::string> keys{
+        "av", "resolution", "alternating_existence", "visible_phase_duration",
+        "imperceptible_phase_duration", "frame_handling", "complementary_display",
+    };
+    const std::vector<std::string> types{
+        "real", "integer", "boolean", "real", "real", "choice", "boolean",
+    };
+    const std::vector<std::string> scopes{
+        "simulation", "simulation", "simulation", "simulation",
+        "simulation", "pacing", "observation",
+    };
+    for (std::size_t index = 0; index < parameters.array.size(); ++index) {
+        const Json &parameter = parameters.array[index];
+        EXPECT(parameter.at("key").asString() == keys[index]);
+        EXPECT(parameter.at("type").asString() == types[index]);
+        EXPECT(parameter.at("scope").asString() == scopes[index]);
+        EXPECT(parameter.at("catalogueVersion").asString() == "1");
+        EXPECT(!parameter.at("unit").asString().empty());
+    }
+    const Json &av = parameters.array[0];
+    EXPECT(av.at("domain").at("kind").asString() == "nonnegative-finite-real");
+    EXPECT(av.at("shippedValue").at("type").asString() == "real");
+    EXPECT(av.at("shippedValue").at("value").asDouble() == 0.0);
+    EXPECT(av.at("fallbackValue").at("value").asDouble() == 0.0);
+    const Json &resolution = parameters.array[1];
+    EXPECT(resolution.at("domain").at("kind").asString() == "finite-integer-set");
+    const Json &resolutionValues = resolution.at("domain").at("values");
+    require(resolutionValues.type == Json::Type::Array &&
+                resolutionValues.array.size() == 3,
+            "resolution domain must have three values");
+    EXPECT(resolutionValues.array[0].asInt64() == 2);
+    EXPECT(resolutionValues.array[1].asInt64() == 5);
+    EXPECT(resolutionValues.array[2].asInt64() == 10);
+    EXPECT(resolution.at("shippedValue").at("type").asString() == "integer");
+    EXPECT(resolution.at("shippedValue").at("value").asInt64() == 2);
+    EXPECT(resolution.at("fallbackValue").at("value").asInt64() == 1);
+    const Json &alternating = parameters.array[2];
+    EXPECT(alternating.at("domain").at("kind").asString() == "boolean");
+    EXPECT(alternating.at("shippedValue").at("type").asString() == "boolean");
+    EXPECT(alternating.at("shippedValue").at("value").asBool() == true);
+    EXPECT(alternating.at("fallbackValue").at("value").asBool() == false);
+    for (const std::size_t index : {std::size_t{3}, std::size_t{4}}) {
+        const Json &duration = parameters.array[index];
+        EXPECT(duration.at("domain").at("kind").asString() == "finite-real-set");
+        const Json &values = duration.at("domain").at("values");
+        require(values.type == Json::Type::Array && values.array.size() == 1,
+                "duration domain must have one value");
+        EXPECT(values.array[0].asDouble() == 1.0);
+        EXPECT(duration.at("shippedValue").at("type").asString() == "real");
+        EXPECT(duration.at("shippedValue").at("value").asDouble() == 1.0);
+    }
+    const Json &handling = parameters.array[5];
+    EXPECT(handling.at("domain").at("kind").asString() == "finite-string-set");
+    const Json &handlingValues = handling.at("domain").at("values");
+    require(handlingValues.type == Json::Type::Array &&
+                handlingValues.array.size() == 2,
+            "frame handling domain must have two values");
+    EXPECT(handlingValues.array[0].asString() == "drop");
+    EXPECT(handlingValues.array[1].asString() == "slowdown");
+    EXPECT(handling.at("shippedValue").at("type").asString() == "choice");
+    EXPECT(handling.at("shippedValue").at("value").asString() == "drop");
+    const Json &complementary = parameters.array[6];
+    EXPECT(complementary.at("domain").at("kind").asString() == "boolean");
+    EXPECT(complementary.at("fallbackValue").at("value").asBool() == false);
+
+    const ProcessResult second = spawnPreset({"catalogue"}, env);
+    EXPECT(second.exitCode == 0);
+    EXPECT(second.out == first.out);
+
+    const fs::path validPath = temp.path / "valid.toml";
+    std::string validDocument =
+        presetTomlText("alpha", 1, "Demo", 0.5, 2, true, "drop", false);
+    const std::size_t settingsHeader = validDocument.find("\n[settings]\n");
+    require(settingsHeader != std::string::npos, "missing settings header");
+    validDocument.replace(settingsHeader, 12, "\n  [settings]\n");
+    writeBytes(validPath, validDocument);
+    const ProcessResult valid =
+        spawnPreset({"validate", "--input", validPath.string()}, env);
+    EXPECT(valid.exitCode == 0);
+    EXPECT(valid.err.empty());
+    const Json validated = parseReport(valid.out, "presetValidate", __LINE__);
+    EXPECT(validated.at("formatVersion").asInt64() == 1);
+    EXPECT(validated.at("valid").asBool());
+    const Json &preset = validated.at("preset");
+    EXPECT(preset.at("formatVersion").asInt64() == 1);
+    EXPECT(preset.at("catalogueVersion").asString() == "1");
+    EXPECT(preset.at("presetId").asString() == "alpha");
+    EXPECT(preset.at("revision").asInt64() == 1);
+    EXPECT(preset.at("name").asString() == "Demo");
+    const Json &settings = preset.at("settings");
+    EXPECT(settings.at("av").asDouble() == 0.5);
+    EXPECT(settings.at("resolution").asInt64() == 2);
+    EXPECT(settings.at("alternatingExistence").asBool());
+    EXPECT(settings.at("visiblePhaseDuration").asDouble() == 1.0);
+    EXPECT(settings.at("imperceptiblePhaseDuration").asDouble() == 1.0);
+    EXPECT(settings.at("frameHandling").asString() == "drop");
+    EXPECT(!settings.at("complementaryDisplay").asBool());
+
+    struct InvalidPreset
+    {
+        std::string label;
+        std::string bytes;
+        std::vector<std::string> tokens;
+    };
+    const std::vector<InvalidPreset> invalids{
+        {"malformed", "format_version = 1\n[settings\n",
+         {"document", "invalid-toml"}},
+        {"missing-catalogue", "format_version = 1\n",
+         {"catalogue_version", "missing-field"}},
+        {"format-version",
+         "format_version = 2\ncatalogue_version = \"1\"\npreset_id = \"p\"\n"
+         "revision = 1\nname = \"n\"\n[settings]\n",
+         {"format_version", "unsupported-format-version"}},
+        {"catalogue-version",
+         "format_version = 1\ncatalogue_version = \"2\"\npreset_id = \"p\"\n"
+         "revision = 1\nname = \"n\"\n[settings]\n",
+         {"catalogue_version", "unsupported-catalogue-version"}},
+        {"wrong-type",
+         "format_version = 1\ncatalogue_version = \"1\"\npreset_id = \"p\"\n"
+         "revision = 1\nname = \"n\"\n[settings]\nav = 1\n",
+         {"settings.av", "invalid-value"}},
+        {"duplicate",
+         "format_version = 1\nformat_version = 1\ncatalogue_version = \"1\"\n"
+         "preset_id = \"p\"\nrevision = 1\nname = \"n\"\n[settings]\n",
+         {"format_version", "duplicate-key"}},
+        {"unknown",
+         presetTomlText("p", 1, "n", 0.5, 2, true, "drop", false) + "extra = 1\n",
+         {"settings.extra", "unknown-field"}},
+        {"invalid-domain",
+         presetTomlText("p", 1, "n", 0.5, 3, true, "drop", false),
+         {"settings.resolution", "invalid-value"}},
+        {"missing-settings",
+         "format_version = 1\ncatalogue_version = \"1\"\npreset_id = \"p\"\n"
+         "revision = 1\nname = \"n\"\n",
+         {"settings.av", "missing-field"}},
+        {"duplicate-settings",
+         presetTomlText("p", 1, "n", 0.5, 2, true, "drop", false) + "av = 0.5\n",
+         {"settings.av", "duplicate-key"}},
+        {"quoted-top-settings",
+         "format_version = 1\ncatalogue_version = \"1\"\npreset_id = \"p\"\n"
+         "revision = 1\nname = \"n\"\n\"settings.av\" = 0.5\n[settings]\n",
+         {"settings.av", "unknown-field"}},
+        {"invalid-utf8-comment",
+         "# bad \xff comment\n" +
+             presetTomlText("p", 1, "n", 0.5, 2, true, "drop", false),
+         {"document", "invalid-toml"}},
+        {"negative-revision",
+         presetTomlText("p", -1, "n", 0.5, 2, true, "drop", false),
+         {"revision", "invalid-value"}},
+    };
+    for (const InvalidPreset &entry : invalids) {
+        const fs::path path = temp.path / (entry.label + ".toml");
+        writeBytes(path, entry.bytes);
+        expectPresetError({"validate", "--input", path.string()}, env, configPath,
+                          ambientDir, entry.tokens, __LINE__);
+    }
+    const fs::path oversized = temp.path / "oversized.toml";
+    writeBytes(oversized, std::string(64u * 1024u + 1u, '#'));
+    expectPresetError({"validate", "--input", oversized.string()}, env, configPath,
+                      ambientDir, {"input", "file-too-large"}, __LINE__);
+    expectPresetError({"validate", "--input", (temp.path / "missing.toml").string()},
+                      env, configPath, ambientDir, {"input", "read-error"}, __LINE__);
+    expectPresetError({"validate", "--input", temp.path.string()}, env, configPath,
+                      ambientDir, {"input", "read-error"}, __LINE__);
+
+    expectPresetError({"bogus"}, env, configPath, ambientDir,
+                      {"bogus", "invalid-option"}, __LINE__);
+    expectPresetError({}, env, configPath, ambientDir,
+                      {"preset", "missing-argument"}, __LINE__);
+    expectPresetError({"catalogue", "--extra", "x"}, env, configPath, ambientDir,
+                      {"--extra", "invalid-option"}, __LINE__);
+    expectPresetError({"catalogue", "--extra", "x", "--extra", "y"}, env, configPath,
+                      ambientDir, {"invalid-option"}, __LINE__);
+    expectPresetError({"validate"}, env, configPath, ambientDir,
+                      {"input", "missing-argument"}, __LINE__);
+    expectPresetError({"validate", "--input"}, env, configPath, ambientDir,
+                      {"input", "missing-argument"}, __LINE__);
+    {
+        const ProcessResult full =
+            spawnPreset({"catalogue"}, env, StdoutMode::DevFull);
+        EXPECT(full.exitCode == 2);
+        EXPECT(full.err.find("output: write-error") != std::string::npos);
+        const ProcessResult closed =
+            spawnPreset({"catalogue"}, env, StdoutMode::ClosedPipe);
+        EXPECT(closed.exitCode == 2);
+        EXPECT(closed.err.find("output: write-error") != std::string::npos);
+    }
+
+    EXPECT(treeSnapshot(ambientDir) == before);
+    EXPECT(readBytes(configPath) == "sentinel\n");
+    if (hasRepositoryConfig)
+        EXPECT(readBytes(repositoryConfig) == repositoryConfigBefore);
+}
+
+void checkPresetStoreAndReplayCli()
+{
+    const fs::path repositoryConfig = findRepositoryConfig();
+    const bool hasRepositoryConfig = !repositoryConfig.empty();
+    std::string repositoryConfigBefore;
+    if (hasRepositoryConfig)
+        repositoryConfigBefore = readBytes(repositoryConfig);
+
+    TempDirectory temp;
+    fs::path configPath;
+    const EnvSpec env =
+        ambientEnvironment(temp, "preset-flow", "sentinel\n", configPath);
+    const fs::path ambientDir = temp.path / "preset-flow";
+    const std::vector<std::string> before = treeSnapshot(ambientDir);
+
+    const fs::path storePath = temp.path / "store.db";
+    const fs::path freshPath = temp.path / "fresh.db";
+    const fs::path backupPath = temp.path / "backup.db";
+    const fs::path secondImportPath = temp.path / "second-import.db";
+    const fs::path firstInput = temp.path / "first.toml";
+    const fs::path secondInput = temp.path / "second.toml";
+    const fs::path thirdInput = temp.path / "third.toml";
+    writeBytes(firstInput,
+               presetTomlText("alpha", 1, "One", 0.5, 2, true, "drop", false));
+    writeBytes(secondInput,
+               presetTomlText("alpha", 2, "Two", 1.0, 5, false, "slowdown", true));
+    writeBytes(thirdInput,
+               presetTomlText("alpha", 3, "Three", 0.0, 1, true, "drop", false));
+
+    const ProcessResult savedFirst =
+        spawnPreset({"save", "--store", storePath.string(), "--input",
+                     firstInput.string()},
+                    env);
+    EXPECT(savedFirst.exitCode == 0);
+    EXPECT(savedFirst.err.empty());
+    const Json savedFirstJson = parseReport(savedFirst.out, "presetStore", __LINE__);
+    EXPECT(savedFirstJson.at("inserted").asBool());
+    EXPECT(!savedFirstJson.at("idempotent").asBool());
+    EXPECT(savedFirstJson.at("preset").at("revision").asInt64() == 1);
+
+    const ProcessResult savedSecond =
+        spawnPreset({"save", "--store", storePath.string(), "--input",
+                     secondInput.string()},
+                    env);
+    EXPECT(savedSecond.exitCode == 0);
+    EXPECT(savedSecond.err.empty());
+    const Json savedSecondJson = parseReport(savedSecond.out, "presetStore", __LINE__);
+    EXPECT(savedSecondJson.at("inserted").asBool());
+
+    const std::string expectedFirstToml =
+        "format_version = 1\n"
+        "catalogue_version = \"1\"\n"
+        "preset_id = \"alpha\"\n"
+        "revision = 1\n"
+        "name = \"One\"\n"
+        "\n[settings]\n"
+        "av = 0.5\n"
+        "resolution = 2\n"
+        "alternating_existence = true\n"
+        "visible_phase_duration = 1.0\n"
+        "imperceptible_phase_duration = 1.0\n"
+        "frame_handling = \"drop\"\n"
+        "complementary_display = false\n";
+    const ProcessResult exported =
+        spawnPreset({"export", "--store", storePath.string(), "--preset-id", "alpha",
+                     "--revision", "1"},
+                    env);
+    EXPECT(exported.exitCode == 0);
+    EXPECT(exported.err.empty());
+    EXPECT(exported.out == expectedFirstToml);
+
+    const ProcessResult got =
+        spawnPreset({"get", "--store", storePath.string(), "--preset-id", "alpha",
+                     "--revision", "2"},
+                    env);
+    EXPECT(got.exitCode == 0);
+    EXPECT(got.err.empty());
+    const Json gotJson = parseReport(got.out, "presetGet", __LINE__);
+    const Json &gotPreset = gotJson.at("preset");
+    EXPECT(gotPreset.at("presetId").asString() == "alpha");
+    EXPECT(gotPreset.at("revision").asInt64() == 2);
+    EXPECT(gotPreset.at("name").asString() == "Two");
+    EXPECT(gotPreset.at("settings").at("av").asDouble() == 1.0);
+    EXPECT(gotPreset.at("settings").at("resolution").asInt64() == 5);
+    EXPECT(!gotPreset.at("settings").at("alternatingExistence").asBool());
+    EXPECT(gotPreset.at("settings").at("frameHandling").asString() == "slowdown");
+    EXPECT(gotPreset.at("settings").at("complementaryDisplay").asBool());
+
+    const ProcessResult listed =
+        spawnPreset({"list", "--store", storePath.string()}, env);
+    EXPECT(listed.exitCode == 0);
+    EXPECT(listed.err.empty());
+    const Json listedJson = parseReport(listed.out, "presetList", __LINE__);
+    const Json &listedRevisions = listedJson.at("revisions");
+    require(listedRevisions.type == Json::Type::Array &&
+                listedRevisions.array.size() == 2,
+            "preset list must contain two revisions");
+    EXPECT(listedRevisions.array[0].at("revision").asInt64() == 1);
+    EXPECT(listedRevisions.array[1].at("revision").asInt64() == 2);
+    const ProcessResult filtered =
+        spawnPreset({"list", "--store", storePath.string(), "--preset-id", "alpha"},
+                    env);
+    EXPECT(filtered.exitCode == 0);
+    const Json filteredJson = parseReport(filtered.out, "presetList", __LINE__);
+    EXPECT(filteredJson.at("revisions").array.size() == 2);
+    const ProcessResult missingList =
+        spawnPreset({"list", "--store", storePath.string(), "--preset-id", "ghost"},
+                    env);
+    EXPECT(missingList.exitCode == 0);
+    EXPECT(parseReport(missingList.out, "presetList", __LINE__)
+               .at("revisions").array.empty());
+
+    // Import the earlier exported TOML into a fresh SQLite database.
+    const fs::path exportedPath = temp.path / "exported.toml";
+    writeBytes(exportedPath, exported.out);
+    const ProcessResult imported =
+        spawnPreset({"import", "--store", freshPath.string(), "--input",
+                     exportedPath.string()},
+                    env);
+    EXPECT(imported.exitCode == 0);
+    EXPECT(imported.err.empty());
+    const Json importedJson = parseReport(imported.out, "presetStore", __LINE__);
+    EXPECT(importedJson.at("inserted").asBool());
+    EXPECT(!importedJson.at("idempotent").asBool());
+    EXPECT(importedJson.at("preset").at("revision").asInt64() == 1);
+
+    // Fresh-process replay of the exact selected revision.
+    const std::vector<std::string> replayArgs{
+        "replay", "--store", freshPath.string(), "--preset-id", "alpha",
+        "--revision", "1",
+    };
+    const ProcessResult replayed = spawnPreset(replayArgs, env);
+    EXPECT(replayed.exitCode == 0);
+    EXPECT(replayed.err.empty());
+    const Json replayJson = parseReport(replayed.out, "presetReplay", __LINE__);
+    EXPECT(replayJson.at("formatVersion").asInt64() == 1);
+    EXPECT(replayJson.at("preset").at("presetId").asString() == "alpha");
+    EXPECT(replayJson.at("preset").at("revision").asInt64() == 1);
+    EXPECT(replayJson.at("preset").at("name").asString() == "One");
+    EXPECT(replayJson.at("preset").at("catalogueVersion").asString() == "1");
+    EXPECT(replayJson.at("passed").asBool());
+    EXPECT(replayJson.at("executedCases").asInt64() == 1);
+    EXPECT(replayJson.at("executedOperations").asInt64() == 0);
+    EXPECT(replayJson.at("firstDivergence").type == Json::Type::Null);
+    const Json &replayCases = replayJson.at("cases");
+    require(replayCases.type == Json::Type::Array && replayCases.array.size() == 1,
+            "replay report must contain one case");
+    const Json &replayCase = replayCases.array[0];
+    EXPECT(replayCase.at("caseId").asString() == "preset");
+    EXPECT(replayCase.at("frameHandling").asString() == "drop");
+    EXPECT(replayCase.at("initial").at("av").asDouble() == 0.5);
+    EXPECT(replayCase.at("initial").at("resolution").asInt64() == 2);
+    EXPECT(replayCase.at("initial").at("alternating").asBool());
+    const ProcessResult replayedAgain = spawnPreset(replayArgs, env);
+    EXPECT(replayedAgain.exitCode == 0);
+    EXPECT(replayedAgain.out == replayed.out);
+
+    // The full deterministic replay report matches between the original store
+    // and the fresh imported database.
+    const ProcessResult replayedOriginal =
+        spawnPreset({"replay", "--store", storePath.string(), "--preset-id", "alpha",
+                     "--revision", "1"},
+                    env);
+    EXPECT(replayedOriginal.exitCode == 0);
+    EXPECT(replayedOriginal.err.empty());
+    EXPECT(replayedOriginal.out == replayed.out);
+
+    const ProcessResult replayedSecond =
+        spawnPreset({"replay", "--store", storePath.string(), "--preset-id", "alpha",
+                     "--revision", "2"},
+                    env);
+    EXPECT(replayedSecond.exitCode == 0);
+    const Json replaySecondJson = parseReport(replayedSecond.out, "presetReplay", __LINE__);
+    EXPECT(replaySecondJson.at("preset").at("revision").asInt64() == 2);
+    EXPECT(replaySecondJson.at("preset").at("name").asString() == "Two");
+    EXPECT(replaySecondJson.at("cases").array[0].at("frameHandling").asString() ==
+           "slowdown");
+    EXPECT(replaySecondJson.at("cases").array[0].at("initial").at("av").asDouble() ==
+           1.0);
+    EXPECT(replaySecondJson.at("cases").array[0].at("initial").at("resolution").asInt64() ==
+           5);
+    EXPECT(!replaySecondJson.at("cases").array[0].at("initial").at("alternating").asBool());
+
+    // Scenario replay uses the preset's effective settings and frame handling.
+    const fs::path scenarioPath = temp.path / "replay.json";
+    writeBytes(scenarioPath,
+               R"JSON({"formatVersion":1,"cases":[{"caseId":"preset-scenario","drive":"explicit","initial":{"av":0.5,"resolution":2,"alternating":true,"complementaryDisplay":false},"operations":[{"command":"start"},{"command":"advance 60"},{"checkpoint":{"expect":{"frame":60,"waveCount":2,"sourceRole":"paired"}}}]}]})JSON");
+    const ProcessResult scenarioReplay =
+        spawnPreset({"replay", "--store", freshPath.string(), "--preset-id", "alpha",
+                     "--revision", "1", "--scenario", scenarioPath.string()},
+                    env);
+    EXPECT(scenarioReplay.exitCode == 0);
+    EXPECT(scenarioReplay.err.empty());
+    const Json scenarioJson = parseReport(scenarioReplay.out, "presetReplay", __LINE__);
+    EXPECT(scenarioJson.at("passed").asBool());
+    EXPECT(scenarioJson.at("executedCases").asInt64() == 1);
+    EXPECT(scenarioJson.at("executedOperations").asInt64() == 3);
+    const Json &scenarioCase = scenarioJson.at("cases").array[0];
+    EXPECT(scenarioCase.at("caseId").asString() == "preset-scenario");
+    EXPECT(scenarioCase.at("operations").array[2].at("checkpoint").at("passed").asBool());
+
+    const fs::path wrongScenario = temp.path / "wrong-replay.json";
+    writeBytes(wrongScenario,
+               R"JSON({"formatVersion":1,"cases":[{"caseId":"preset-scenario","drive":"explicit","initial":{"av":0.5,"resolution":2,"alternating":true,"complementaryDisplay":false},"operations":[{"command":"start"},{"command":"advance 60"},{"checkpoint":{"expect":{"frame":60,"waveCount":3}}}]}]})JSON");
+    const ProcessResult failedReplay =
+        spawnPreset({"replay", "--store", freshPath.string(), "--preset-id", "alpha",
+                     "--revision", "1", "--scenario", wrongScenario.string()},
+                    env);
+    EXPECT(failedReplay.exitCode == 1);
+    EXPECT(failedReplay.err.empty());
+    const Json failedJson = parseReport(failedReplay.out, "presetReplay", __LINE__);
+    EXPECT(!failedJson.at("passed").asBool());
+    EXPECT(!failedJson.at("cases").array[0].at("passed").asBool());
+    EXPECT(failedJson.at("firstDivergence").at("caseId").asString() ==
+           "preset-scenario");
+    EXPECT(failedJson.at("firstDivergence").at("field").asString() ==
+           "checkpoint[0].waveCount");
+
+    const fs::path overrideScenario = temp.path / "override-replay.json";
+    writeBytes(overrideScenario,
+               R"JSON({"formatVersion":1,"cases":[{"caseId":"override","drive":"explicit","initial":{"av":0.5,"resolution":2,"alternating":true,"complementaryDisplay":false},"operations":[{"command":"start"},{"command":"advance 60"}]}]})JSON");
+    const ProcessResult overrideReplay =
+        spawnPreset({"replay", "--store", storePath.string(), "--preset-id", "alpha",
+                     "--revision", "2", "--scenario", overrideScenario.string()},
+                    env);
+    EXPECT(overrideReplay.exitCode == 0);
+    const Json overrideJson = parseReport(overrideReplay.out, "presetReplay", __LINE__);
+    const Json &overrideCase = overrideJson.at("cases").array[0];
+    EXPECT(overrideCase.at("frameHandling").asString() == "slowdown");
+    EXPECT(overrideCase.at("initial").at("av").asDouble() == 1.0);
+    EXPECT(overrideCase.at("initial").at("resolution").asInt64() == 5);
+    EXPECT(!overrideCase.at("initial").at("alternating").asBool());
+    EXPECT(overrideCase.at("operations").array[1].at("observation").at("waves")
+               .array.size() == 5);
+
+    // Multi-case scenario batches preserve both cases and summed counters in
+    // either order, with exit 1 and the first divergence from the failing case.
+    const auto checkMultiCaseReplay = [&](bool failingFirst, const std::string &label) {
+        const std::string passing =
+            R"({"caseId":"passing","drive":"explicit","initial":{"av":0.5,"resolution":2,"alternating":true,"complementaryDisplay":false},"operations":[{"command":"start"},{"command":"advance 60"},{"checkpoint":{"expect":{"frame":60,"waveCount":2}}}]})";
+        const std::string failing =
+            R"({"caseId":"failing","drive":"explicit","initial":{"av":0.5,"resolution":2,"alternating":true,"complementaryDisplay":false},"operations":[{"command":"start"},{"command":"advance 60"},{"checkpoint":{"expect":{"frame":60,"waveCount":3}}}]})";
+        const std::string document =
+            std::string("{\"formatVersion\":1,\"cases\":[") +
+            (failingFirst ? failing + "," + passing : passing + "," + failing) +
+            "]}";
+        const fs::path path = temp.path / ("multi-" + label + ".json");
+        writeBytes(path, document);
+        const ProcessResult result =
+            spawnPreset({"replay", "--store", freshPath.string(), "--preset-id",
+                         "alpha", "--revision", "1", "--scenario", path.string()},
+                        env);
+        EXPECT(result.exitCode == 1);
+        EXPECT(result.err.empty());
+        const Json report = parseReport(result.out, "presetReplay", __LINE__);
+        EXPECT(!report.at("passed").asBool());
+        EXPECT(report.at("executedCases").asInt64() == 2);
+        EXPECT(report.at("executedOperations").asInt64() == 6);
+        const Json &cases = report.at("cases");
+        require(cases.type == Json::Type::Array && cases.array.size() == 2,
+                "multi-case replay must retain both cases");
+        const Json &first = cases.array[0];
+        const Json &second = cases.array[1];
+        if (failingFirst) {
+            EXPECT(first.at("caseId").asString() == "failing");
+            EXPECT(second.at("caseId").asString() == "passing");
+        } else {
+            EXPECT(first.at("caseId").asString() == "passing");
+            EXPECT(second.at("caseId").asString() == "failing");
+        }
+        EXPECT(first.at("passed").asBool() == !failingFirst);
+        EXPECT(second.at("passed").asBool() == failingFirst);
+        EXPECT(report.at("firstDivergence").at("caseId").asString() == "failing");
+        EXPECT(report.at("firstDivergence").at("field").asString() ==
+               "checkpoint[0].waveCount");
+    };
+    checkMultiCaseReplay(false, "pass-first");
+    checkMultiCaseReplay(true, "fail-first");
+
+    // Baseline resolution 1 saves, exports, imports and replays.
+    {
+        const fs::path baselineFile = temp.path / "baseline.toml";
+        const fs::path baselineStore = temp.path / "baseline.db";
+        const fs::path baselineFresh = temp.path / "baseline-fresh.db";
+        writeBytes(baselineFile,
+                   presetTomlText("baseline", 1, "Baseline", 0.5, 1, true, "drop",
+                                  false));
+        const ProcessResult saved =
+            spawnPreset({"save", "--store", baselineStore.string(), "--input",
+                         baselineFile.string()},
+                        env);
+        EXPECT(saved.exitCode == 0);
+        EXPECT(saved.err.empty());
+        const ProcessResult baselineExport =
+            spawnPreset({"export", "--store", baselineStore.string(), "--preset-id",
+                         "baseline", "--revision", "1"},
+                        env);
+        EXPECT(baselineExport.exitCode == 0);
+        EXPECT(baselineExport.out.find("resolution = 1\n") != std::string::npos);
+        const fs::path baselineExportFile = temp.path / "baseline-export.toml";
+        writeBytes(baselineExportFile, baselineExport.out);
+        const ProcessResult baselineImport =
+            spawnPreset({"import", "--store", baselineFresh.string(), "--input",
+                         baselineExportFile.string()},
+                        env);
+        EXPECT(baselineImport.exitCode == 0);
+        const ProcessResult baselineReplay =
+            spawnPreset({"replay", "--store", baselineFresh.string(), "--preset-id",
+                         "baseline", "--revision", "1"},
+                        env);
+        EXPECT(baselineReplay.exitCode == 0);
+        const Json baselineJson =
+            parseReport(baselineReplay.out, "presetReplay", __LINE__);
+        EXPECT(baselineJson.at("cases").array[0].at("initial").at("resolution")
+                   .asInt64() == 1);
+    }
+
+    // Non-trivial real values preserve exact doubles through CLI transfer and
+    // replay.
+    {
+        const fs::path realStore = temp.path / "real.db";
+        const double expValue = 1.23456789012345e-7;
+        const double decimalValue = 0.123456789012345;
+        const std::pair<std::string, std::pair<double, std::string>> reals[] = {
+            {"decimal", {decimalValue, presetRealText(decimalValue)}},
+            {"exponent", {expValue, "1.23456789012345e-7"}},
+        };
+        for (const auto &entry : reals) {
+            const fs::path input = temp.path / ("real-" + entry.first + ".toml");
+            std::string doc =
+                presetTomlText("real-" + entry.first, 1, entry.first, 0.0, 2, true,
+                               "drop", false);
+            const std::size_t pos = doc.find("av = ");
+            doc.replace(pos, doc.find('\n', pos) - pos,
+                        "av = " + entry.second.second);
+            writeBytes(input, doc);
+            const ProcessResult saved =
+                spawnPreset({"save", "--store", realStore.string(), "--input",
+                             input.string()},
+                            env);
+            EXPECT(saved.exitCode == 0);
+            const ProcessResult exported =
+                spawnPreset({"export", "--store", realStore.string(), "--preset-id",
+                             "real-" + entry.first, "--revision", "1"},
+                            env);
+            EXPECT(exported.exitCode == 0);
+            const fs::path exportFile =
+                temp.path / ("real-" + entry.first + "-export.toml");
+            writeBytes(exportFile, exported.out);
+            const fs::path realFresh =
+                temp.path / ("real-" + entry.first + "-fresh.db");
+            const ProcessResult imported =
+                spawnPreset({"import", "--store", realFresh.string(), "--input",
+                             exportFile.string()},
+                            env);
+            EXPECT(imported.exitCode == 0);
+            const ProcessResult replay =
+                spawnPreset({"replay", "--store", realFresh.string(), "--preset-id",
+                             "real-" + entry.first, "--revision", "1"},
+                            env);
+            EXPECT(replay.exitCode == 0);
+            const Json report = parseReport(replay.out, "presetReplay", __LINE__);
+            EXPECT(report.at("cases").array[0].at("initial").at("av").asDouble() ==
+                   entry.second.first);
+        }
+    }
+
+    // Preset complementaryDisplay overrides the scenario value and changes
+    // the reported observation.
+    {
+        const fs::path displayStore = temp.path / "display.db";
+        const fs::path displayInput = temp.path / "display.toml";
+        writeBytes(displayInput,
+                   presetTomlText("display", 1, "Display", 0.5, 2, true, "drop",
+                                  true));
+        const ProcessResult displaySaved =
+            spawnPreset({"save", "--store", displayStore.string(), "--input",
+                         displayInput.string()},
+                        env);
+        EXPECT(displaySaved.exitCode == 0);
+        const fs::path displayScenario = temp.path / "display-replay.json";
+        writeBytes(displayScenario,
+                   R"JSON({"formatVersion":1,"cases":[{"caseId":"display","drive":"explicit","initial":{"av":0.5,"resolution":2,"alternating":true,"complementaryDisplay":false},"operations":[{"command":"start"},{"command":"advance 61"}]}]})JSON");
+        const ProcessResult displayReplay =
+            spawnPreset({"replay", "--store", displayStore.string(), "--preset-id",
+                         "display", "--revision", "1", "--scenario",
+                         displayScenario.string()},
+                        env);
+        EXPECT(displayReplay.exitCode == 0);
+        const Json displayJson =
+            parseReport(displayReplay.out, "presetReplay", __LINE__);
+        EXPECT(displayJson.at("preset").at("settings").at("complementaryDisplay")
+                   .asBool());
+        const Json &displayRoles =
+            displayJson.at("cases").array[0].at("operations").array[1]
+                .at("observation").at("shellRoles");
+        require(displayRoles.type == Json::Type::Array &&
+                    displayRoles.array.size() == 3,
+                "display replay must report three shells at frame 61");
+        EXPECT(displayRoles.array[2].asString() == "paired");
+    }
+
+    const fs::path invalidScenario = temp.path / "invalid-replay.json";
+    writeBytes(invalidScenario,
+               R"JSON({"formatVersion":1,"cases":[{"caseId":"x","drive":"warp","initial":{"av":0.5,"resolution":2,"alternating":false,"complementaryDisplay":false},"operations":[]}]})JSON");
+    expectPresetError({"replay", "--store", storePath.string(), "--preset-id", "alpha",
+                       "--revision", "1", "--scenario",
+                       invalidScenario.string()},
+                      env, configPath, ambientDir,
+                      {"cases[0].drive", "invalid-drive"}, __LINE__);
+
+    // Missing revision/identity and CLI argument diagnostics.
+    expectPresetError({"replay", "--store", freshPath.string(), "--preset-id", "alpha",
+                       "--revision", "99"},
+                      env, configPath, ambientDir,
+                      {"revision", "missing-revision"}, __LINE__);
+    expectPresetError({"get", "--store", freshPath.string(), "--preset-id", "alpha",
+                       "--revision", "99"},
+                      env, configPath, ambientDir,
+                      {"revision", "missing-revision"}, __LINE__);
+    expectPresetError({"export", "--store", freshPath.string(), "--preset-id", "ghost",
+                       "--revision", "1"},
+                      env, configPath, ambientDir,
+                      {"revision", "missing-revision"}, __LINE__);
+    expectPresetError({"get", "--store", freshPath.string(), "--preset-id", "alpha"},
+                      env, configPath, ambientDir,
+                      {"revision", "missing-argument"}, __LINE__);
+    expectPresetError({"replay", "--store", freshPath.string(), "--revision", "1"},
+                      env, configPath, ambientDir,
+                      {"preset_id", "missing-argument"}, __LINE__);
+    expectPresetError({"get", "--store", freshPath.string(), "--preset-id", "alpha",
+                       "--revision", "0"},
+                      env, configPath, ambientDir,
+                      {"revision", "invalid-value"}, __LINE__);
+    expectPresetError({"get", "--store", freshPath.string(), "--preset-id", "alpha",
+                       "--revision", "abc"},
+                      env, configPath, ambientDir,
+                      {"revision", "invalid-value"}, __LINE__);
+    expectPresetError({"get", "--store", freshPath.string(), "--preset-id", "alpha",
+                       "--revision", "-1"},
+                      env, configPath, ambientDir,
+                      {"revision", "invalid-value"}, __LINE__);
+    expectPresetError({"list", "--store", freshPath.string(), "--store",
+                       freshPath.string()},
+                      env, configPath, ambientDir,
+                      {"--store", "duplicate-option"}, __LINE__);
+    expectPresetError({"list", "--store", freshPath.string(), "--bogus", "x"},
+                      env, configPath, ambientDir,
+                      {"--bogus", "invalid-option"}, __LINE__);
+    expectPresetError({"get", "--store", (temp.path / "missing.db").string(),
+                       "--preset-id", "alpha", "--revision", "1"},
+                      env, configPath, ambientDir,
+                      {"store", "io-error"}, __LINE__);
+
+    // Identity validation applies to every preset-id read/filter entry point;
+    // an explicit empty list filter is rejected rather than meaning "all".
+    const std::string overlongId(129, 'a');
+    const std::string invalidUtf8Id = std::string("bad\xff", 4);
+    const std::string controlId = "bad\x01id";
+    for (const std::string &badId : {overlongId, invalidUtf8Id, controlId}) {
+        const std::string code =
+            badId == invalidUtf8Id ? "invalid-utf8" : "invalid-value";
+        expectPresetError({"get", "--store", freshPath.string(), "--preset-id",
+                           badId, "--revision", "1"},
+                          env, configPath, ambientDir,
+                          {"preset_id", code}, __LINE__);
+        expectPresetError({"list", "--store", freshPath.string(), "--preset-id",
+                           badId},
+                          env, configPath, ambientDir,
+                          {"preset_id", code}, __LINE__);
+        expectPresetError({"export", "--store", freshPath.string(), "--preset-id",
+                           badId, "--revision", "1"},
+                          env, configPath, ambientDir,
+                          {"preset_id", code}, __LINE__);
+        expectPresetError({"replay", "--store", freshPath.string(), "--preset-id",
+                           badId, "--revision", "1"},
+                          env, configPath, ambientDir,
+                          {"preset_id", code}, __LINE__);
+    }
+    expectPresetError({"list", "--store", freshPath.string(), "--preset-id", ""},
+                      env, configPath, ambientDir,
+                      {"preset_id", "invalid-value"}, __LINE__);
+    expectPresetError({"get", "--store", freshPath.string(), "--preset-id", "",
+                       "--revision", "1"},
+                      env, configPath, ambientDir,
+                      {"preset_id", "invalid-value"}, __LINE__);
+    const ProcessResult allStillListed =
+        spawnPreset({"list", "--store", freshPath.string()}, env);
+    EXPECT(allStillListed.exitCode == 0);
+    EXPECT(parseReport(allStillListed.out, "presetList", __LINE__)
+               .at("revisions").array.size() == 1);
+
+    // Idempotent reimport and conflicting content through the CLI.
+    const fs::path reordered = temp.path / "reordered.toml";
+    writeBytes(reordered,
+               "# comment\nname = \"One\"\nrevision = 1\npreset_id = \"alpha\"\n"
+               "catalogue_version = \"1\"\nformat_version = 1\n\n[settings]\n"
+               "complementary_display = false\nframe_handling = 'drop'\n"
+               "imperceptible_phase_duration = 1.0\nvisible_phase_duration = 1e0\n"
+               "alternating_existence = true\nresolution = 2\nav = 5e-1\n");
+    const ProcessResult idempotent =
+        spawnPreset({"import", "--store", freshPath.string(), "--input",
+                     reordered.string()},
+                    env);
+    EXPECT(idempotent.exitCode == 0);
+    const Json idempotentJson = parseReport(idempotent.out, "presetStore", __LINE__);
+    EXPECT(!idempotentJson.at("inserted").asBool());
+    EXPECT(idempotentJson.at("idempotent").asBool());
+
+    const ProcessResult freshListBefore =
+        spawnPreset({"list", "--store", freshPath.string()}, env);
+    EXPECT(freshListBefore.exitCode == 0);
+    const std::vector<std::pair<std::string, std::string>> conflicts{
+        {"name", presetTomlText("alpha", 1, "Changed", 0.5, 2, true, "drop", false)},
+        {"av", presetTomlText("alpha", 1, "One", 0.6, 2, true, "drop", false)},
+        {"resolution", presetTomlText("alpha", 1, "One", 0.5, 5, true, "drop", false)},
+        {"alternating",
+         presetTomlText("alpha", 1, "One", 0.5, 2, false, "drop", false)},
+        {"frameHandling",
+         presetTomlText("alpha", 1, "One", 0.5, 2, true, "slowdown", false)},
+        {"complementary",
+         presetTomlText("alpha", 1, "One", 0.5, 2, true, "drop", true)},
+    };
+    for (const auto &entry : conflicts) {
+        const fs::path conflictPath =
+            temp.path / ("conflict-" + entry.first + ".toml");
+        writeBytes(conflictPath, entry.second);
+        expectPresetError({"import", "--store", freshPath.string(), "--input",
+                           conflictPath.string()},
+                          env, configPath, ambientDir,
+                          {"revision", "conflict"}, __LINE__);
+    }
+    const ProcessResult afterConflict =
+        spawnPreset({"export", "--store", freshPath.string(), "--preset-id", "alpha",
+                     "--revision", "1"},
+                    env);
+    EXPECT(afterConflict.exitCode == 0);
+    EXPECT(afterConflict.out == expectedFirstToml);
+    const ProcessResult freshList =
+        spawnPreset({"list", "--store", freshPath.string()}, env);
+    EXPECT(freshList.exitCode == 0);
+    EXPECT(freshList.out == freshListBefore.out);
+
+    // Invalid imports into an existing store leave its list and exported bytes
+    // unchanged.
+    const std::string duplicateSettings =
+        presetTomlText("alpha", 1, "One", 0.5, 2, true, "drop", false) +
+        "av = 0.5\n";
+    std::string wrongType =
+        presetTomlText("alpha", 1, "One", 0.5, 2, true, "drop", false);
+    wrongType.replace(wrongType.find("av = 0.5"), 8, "av = 0");
+    const std::vector<std::pair<std::string, std::pair<std::string, std::vector<std::string>>>> invalidImports{
+        {"duplicate", {duplicateSettings, {"settings.av", "duplicate-key"}}},
+        {"missing",
+         {"format_version = 1\n", {"catalogue_version", "missing-field"}}},
+        {"wrong-type", {wrongType, {"settings.av", "invalid-value"}}},
+        {"negative", {presetTomlText("alpha", -1, "One", 0.5, 2, true, "drop", false),
+                      {"revision", "invalid-value"}}},
+    };
+    for (const auto &entry : invalidImports) {
+        const fs::path path = temp.path / ("invalid-" + entry.first + ".toml");
+        writeBytes(path, entry.second.first);
+        expectPresetError({"import", "--store", freshPath.string(), "--input",
+                           path.string()},
+                          env, configPath, ambientDir, entry.second.second, __LINE__);
+    }
+    const ProcessResult afterInvalidImports =
+        spawnPreset({"export", "--store", freshPath.string(), "--preset-id", "alpha",
+                     "--revision", "1"},
+                    env);
+    EXPECT(afterInvalidImports.exitCode == 0);
+    EXPECT(afterInvalidImports.out == expectedFirstToml);
+    const ProcessResult freshListAfterInvalid =
+        spawnPreset({"list", "--store", freshPath.string()}, env);
+    EXPECT(freshListAfterInvalid.exitCode == 0);
+    EXPECT(freshListAfterInvalid.out == freshListBefore.out);
+
+    // Invalid save/import against a fresh store path creates no file.
+    const fs::path malformedImport = temp.path / "malformed.toml";
+    writeBytes(malformedImport, "format_version = 1\n[settings\n");
+    const fs::path neverCreated = temp.path / "never-created.db";
+    expectPresetError({"save", "--store", neverCreated.string(), "--input",
+                       malformedImport.string()},
+                      env, configPath, ambientDir,
+                      {"document", "invalid-toml"}, __LINE__);
+    EXPECT(!fs::exists(neverCreated));
+    const fs::path missingFields = temp.path / "missing-fields.toml";
+    writeBytes(missingFields, "format_version = 1\n");
+    expectPresetError({"import", "--store", neverCreated.string(), "--input",
+                       missingFields.string()},
+                      env, configPath, ambientDir,
+                      {"catalogue_version", "missing-field"}, __LINE__);
+    EXPECT(!fs::exists(neverCreated));
+    expectPresetError({"import", "--store", freshPath.string(), "--input",
+                       malformedImport.string()},
+                      env, configPath, ambientDir,
+                      {"document", "invalid-toml"}, __LINE__);
+    const ProcessResult saveNewPath =
+        spawnPreset({"save", "--store", neverCreated.string(), "--input",
+                     firstInput.string()},
+                    env);
+    EXPECT(saveNewPath.exitCode == 0);
+    EXPECT(fs::exists(neverCreated));
+    const fs::path missingInput = temp.path / "missing-input.toml";
+    expectPresetError({"save", "--store", freshPath.string(), "--input",
+                       missingInput.string()},
+                      env, configPath, ambientDir,
+                      {"input", "read-error"}, __LINE__);
+    const fs::path oversizedInput = temp.path / "oversized-input.toml";
+    writeBytes(oversizedInput, std::string(64u * 1024u + 1u, '#'));
+    expectPresetError({"save", "--store", freshPath.string(), "--input",
+                       oversizedInput.string()},
+                      env, configPath, ambientDir,
+                      {"input", "file-too-large"}, __LINE__);
+    expectPresetError({"save", "--store", temp.path.string(), "--input",
+                       firstInput.string()},
+                      env, configPath, ambientDir,
+                      {"store", "io-error"}, __LINE__);
+
+    // Read-only store rejects writes while reads still work.
+    require(chmod(storePath.c_str(), 0444) == 0, "could not make store read-only");
+    const ProcessResult readOnlyExport =
+        spawnPreset({"export", "--store", storePath.string(), "--preset-id", "alpha",
+                     "--revision", "1"},
+                    env);
+    EXPECT(readOnlyExport.exitCode == 0);
+    EXPECT(readOnlyExport.out == expectedFirstToml);
+    expectPresetError({"save", "--store", storePath.string(), "--input",
+                       thirdInput.string()},
+                      env, configPath, ambientDir,
+                      {"store", "read-only"}, __LINE__);
+    chmod(storePath.c_str(), 0644);
+    const ProcessResult afterReadOnly =
+        spawnPreset({"list", "--store", storePath.string()}, env);
+    EXPECT(parseReport(afterReadOnly.out, "presetList", __LINE__)
+               .at("revisions").array.size() == 2);
+
+    // Backup, restore from backup and retained readable TOML.
+    const ProcessResult backup =
+        spawnPreset({"backup", "--store", storePath.string(), "--to",
+                     backupPath.string()},
+                    env);
+    EXPECT(backup.exitCode == 0);
+    EXPECT(backup.err.empty());
+    const Json backupJson = parseReport(backup.out, "presetBackup", __LINE__);
+    EXPECT(backupJson.at("backedUp").asBool());
+    EXPECT(backupJson.at("revisions").asInt64() == 2);
+    const ProcessResult backedReplay =
+        spawnPreset({"replay", "--store", backupPath.string(), "--preset-id", "alpha",
+                     "--revision", "1"},
+                    env);
+    EXPECT(backedReplay.exitCode == 0);
+    EXPECT(parseReport(backedReplay.out, "presetReplay", __LINE__)
+               .at("preset").at("revision").asInt64() == 1);
+    const ProcessResult backedExport =
+        spawnPreset({"export", "--store", backupPath.string(), "--preset-id", "alpha",
+                     "--revision", "1"},
+                    env);
+    EXPECT(backedExport.out == expectedFirstToml);
+    const ProcessResult secondImport =
+        spawnPreset({"import", "--store", secondImportPath.string(), "--input",
+                     exportedPath.string()},
+                    env);
+    EXPECT(secondImport.exitCode == 0);
+    const fs::path backupDirectory = temp.path / "backup-directory";
+    fs::create_directories(backupDirectory);
+    expectPresetError({"backup", "--store", storePath.string(), "--to",
+                       backupDirectory.string()},
+                      env, configPath, ambientDir,
+                      {"store", "io-error"}, __LINE__);
+    const std::string aliasedBackup =
+        storePath.parent_path().string() + "/./" + storePath.filename().string();
+    expectPresetError({"backup", "--store", storePath.string(), "--to",
+                       aliasedBackup},
+                      env, configPath, ambientDir,
+                      {"store", "io-error"}, __LINE__);
+    const ProcessResult afterAliasedBackup =
+        spawnPreset({"list", "--store", storePath.string()}, env);
+    EXPECT(afterAliasedBackup.exitCode == 0);
+    EXPECT(parseReport(afterAliasedBackup.out, "presetList", __LINE__)
+               .at("revisions").array.size() == 2);
+
+    // Existing empty or non-store SQLite files are rejected by every read
+    // subcommand without byte changes, while saving to a new path works.
+    {
+        const fs::path emptyPath = temp.path / "empty-cli.db";
+        writeBytes(emptyPath, std::string());
+        const auto expectAllReadsRejected = [&](const fs::path &path,
+                                                const std::string &label) {
+            const std::string beforeBytes = readBytes(path);
+            const fs::path backupDest = temp.path / (label + "-backup.db");
+            expectPresetError({"get", "--store", path.string(), "--preset-id",
+                               "alpha", "--revision", "1"},
+                              env, configPath, ambientDir,
+                              {"store", "io-error"}, __LINE__);
+            expectPresetError({"list", "--store", path.string()}, env,
+                              configPath, ambientDir, {"store", "io-error"},
+                              __LINE__);
+            expectPresetError({"export", "--store", path.string(), "--preset-id",
+                               "alpha", "--revision", "1"},
+                              env, configPath, ambientDir,
+                              {"store", "io-error"}, __LINE__);
+            expectPresetError({"backup", "--store", path.string(), "--to",
+                               backupDest.string()},
+                              env, configPath, ambientDir,
+                              {"store", "io-error"}, __LINE__);
+            EXPECT(readBytes(path) == beforeBytes);
+            EXPECT(!fs::exists(backupDest));
+        };
+        expectAllReadsRejected(emptyPath, "empty");
+
+        const fs::path otherPath = temp.path / "other-cli.db";
+        require(createNonStoreSqlite(otherPath),
+                "could not create non-store sqlite file");
+        expectAllReadsRejected(otherPath, "other");
+
+        const fs::path newPath = temp.path / "new-cli-store.db";
+        EXPECT(!fs::exists(newPath));
+        const ProcessResult savedNew =
+            spawnPreset({"save", "--store", newPath.string(), "--input",
+                         firstInput.string()},
+                        env);
+        EXPECT(savedNew.exitCode == 0);
+        EXPECT(fs::exists(newPath));
+        const ProcessResult listedNew =
+            spawnPreset({"list", "--store", newPath.string()}, env);
+        EXPECT(listedNew.exitCode == 0);
+        EXPECT(parseReport(listedNew.out, "presetList", __LINE__)
+                   .at("revisions").array.size() == 1);
+    }
+
+    {
+        const ProcessResult full =
+            spawnPreset({"list", "--store", storePath.string()}, env,
+                        StdoutMode::DevFull);
+        EXPECT(full.exitCode == 2);
+        EXPECT(full.err.find("output: write-error") != std::string::npos);
+        const ProcessResult closed =
+            spawnPreset({"export", "--store", storePath.string(), "--preset-id",
+                         "alpha", "--revision", "1"},
+                        env, StdoutMode::ClosedPipe);
+        EXPECT(closed.exitCode == 2);
+        EXPECT(closed.err.find("output: write-error") != std::string::npos);
+    }
+
+    EXPECT(treeSnapshot(ambientDir) == before);
+    EXPECT(readBytes(configPath) == "sentinel\n");
+    if (hasRepositoryConfig)
+        EXPECT(readBytes(repositoryConfig) == repositoryConfigBefore);
+}
+
 } // namespace
 
 int main(int argc, char **argv)
@@ -2582,6 +3646,8 @@ int main(int argc, char **argv)
         checkScenarioDisplayOnCli();
         checkScenarioReportDetailsCli();
         checkScenarioInvalidDocuments();
+        checkPresetCatalogueAndValidateCli();
+        checkPresetStoreAndReplayCli();
     } catch (const std::exception &error) {
         ++failures;
         std::cerr << "cli-test.cpp: exception: " << error.what() << '\n';

@@ -666,6 +666,34 @@ Final candidate receipts are recorded in the story result.
     range and only the committed G2 follow-up and record-only paths remain;
     local verification passed with 128/128 fixtures and that scope check.
 
+- T3 immutable presets and catalogue (2026-12-31, baseline
+  `54e7e14ace72ad5973cc4dd7b8cee14a7e42454e`):
+  - Added the Tools public `preset.h` catalogue/store/replay API derived from
+    Simulation D1 `parameterDefinitions()`, strict bounded TOML decode and
+    canonical export, typed validation/equality, the SQLite pimpl store with
+    atomic immutable publication/idempotence/conflict detection, ordered
+    get/list/export, consistent backup verification and exact-revision replay.
+  - Added internal `preset_catalogue.cpp`, `toml.{h,cpp}`, `preset_model.{h,cpp}`,
+    `sqlite_api.h`, `preset_store.cpp` and `preset_replay.cpp`; SQLite discovery
+    and linkage are scoped to `chaos-tools` under `CHAOS_BUILD_TOOLS` only.
+    Public Tools headers include only `case.h` and standard headers; SQLite,
+    parser and runner symbols stay internal.
+  - Extended the CLI with `preset` subcommands (`catalogue`, `validate`, `save`,
+    `import`, `export`, `get`, `list`, `backup`, `replay`) with deterministic
+    JSON reports (`presetReportFormatVersion = 1`), raw canonical TOML export,
+    stderr diagnostics and `0`/`2` exits plus replay `1` assertion divergence.
+  - Added `preset-test` / required suite `chaos-tools-preset` and extended the
+    active `tools-qt-free` row to four Tools suites; `cli-test` covers preset
+    CLI reports/schema, fresh-process replay, exit/stream separation, invalid
+    documents, idempotence/conflict, read-only, backup/restore and explicit
+    ambient-config isolation.
+  - Trusted scope: `tests/architecture/scopes/3-1-save-and-replay-immutable-presets.json`.
+    Shared allowlist/isolation/inventory and root-document proposals are
+    Integration-owned changes; candidate evidence is recorded here and the
+    operator/Integration approval remains an explicit handoff action rather
+    than fabricated approval. Recovery rehearsal is documented in
+    `tests/tools/TESTING.md` and the backup/restore procedure is exercised by
+    the suite.
 - T2 replay and bounded scenarios (2026-12-31, baseline
   `6ba8de7ad02ce1b63aa988a065997a23a8ea6c4f`):
   - Added the T2 standard-library-only Tools API (`DriveMode`, `FrameHandling`,

@@ -2,7 +2,14 @@
   "schemaVersion": 1,
   "reports": {
     "case": "caseReport",
-    "batch": "batchReport"
+    "batch": "batchReport",
+    "presetCatalogue": "presetCatalogueReport",
+    "presetValidate": "presetValidateReport",
+    "presetStore": "presetStoreReport",
+    "presetGet": "presetGetReport",
+    "presetList": "presetListReport",
+    "presetBackup": "presetBackupReport",
+    "presetReplay": "presetReplayReport"
   },
   "definitions": {
     "caseReport": {
@@ -202,6 +209,205 @@
         "expected": "string",
         "actual": "string",
         "tolerance": {"nullable": "number"}
+      }
+    },
+    "presetCatalogueReport": {
+      "required": ["formatVersion", "catalogueVersion", "parameters"],
+      "fields": {
+        "formatVersion": "integer",
+        "catalogueVersion": "string",
+        "parameters": {"array": "catalogueParameter"}
+      }
+    },
+    "catalogueParameter": {
+      "required": [
+        "key",
+        "type",
+        "unit",
+        "scope",
+        "catalogueVersion",
+        "domain",
+        "shippedValue",
+        "fallbackValue"
+      ],
+      "fields": {
+        "key": "string",
+        "type": "string",
+        "unit": "string",
+        "scope": "string",
+        "catalogueVersion": "string",
+        "domain": "catalogueDomain",
+        "shippedValue": "catalogueValue",
+        "fallbackValue": "catalogueValue"
+      }
+    },
+    "catalogueDomain": {
+      "required": ["kind"],
+      "fields": {
+        "kind": "string"
+      },
+      "variants": {
+        "discriminator": "kind",
+        "cases": {
+          "nonnegative-finite-real": {
+            "required": [],
+            "fields": {}
+          },
+          "boolean": {
+            "required": [],
+            "fields": {}
+          },
+          "finite-real-set": {
+            "required": ["values"],
+            "fields": {
+              "values": {"array": "number"}
+            }
+          },
+          "finite-integer-set": {
+            "required": ["values"],
+            "fields": {
+              "values": {"array": "integer"}
+            }
+          },
+          "finite-string-set": {
+            "required": ["values"],
+            "fields": {
+              "values": {"array": "string"}
+            }
+          }
+        }
+      }
+    },
+    "catalogueValue": {
+      "required": ["type", "value"],
+      "fields": {
+        "type": "string"
+      },
+      "variants": {
+        "discriminator": "type",
+        "cases": {
+          "real": {
+            "required": [],
+            "fields": {
+              "value": "number"
+            }
+          },
+          "integer": {
+            "required": [],
+            "fields": {
+              "value": "integer"
+            }
+          },
+          "boolean": {
+            "required": [],
+            "fields": {
+              "value": "boolean"
+            }
+          },
+          "choice": {
+            "required": [],
+            "fields": {
+              "value": "string"
+            }
+          }
+        }
+      }
+    },
+    "preset": {
+      "required": [
+        "formatVersion",
+        "catalogueVersion",
+        "presetId",
+        "revision",
+        "name",
+        "settings"
+      ],
+      "fields": {
+        "formatVersion": "integer",
+        "catalogueVersion": "string",
+        "presetId": "string",
+        "revision": "integer",
+        "name": "string",
+        "settings": "presetSettings"
+      }
+    },
+    "presetSettings": {
+      "required": [
+        "av",
+        "resolution",
+        "alternatingExistence",
+        "visiblePhaseDuration",
+        "imperceptiblePhaseDuration",
+        "frameHandling",
+        "complementaryDisplay"
+      ],
+      "fields": {
+        "av": "number",
+        "resolution": "integer",
+        "alternatingExistence": "boolean",
+        "visiblePhaseDuration": "number",
+        "imperceptiblePhaseDuration": "number",
+        "frameHandling": "string",
+        "complementaryDisplay": "boolean"
+      }
+    },
+    "presetValidateReport": {
+      "required": ["formatVersion", "valid", "preset"],
+      "fields": {
+        "formatVersion": "integer",
+        "valid": "boolean",
+        "preset": "preset"
+      }
+    },
+    "presetStoreReport": {
+      "required": ["formatVersion", "inserted", "idempotent", "preset"],
+      "fields": {
+        "formatVersion": "integer",
+        "inserted": "boolean",
+        "idempotent": "boolean",
+        "preset": "preset"
+      }
+    },
+    "presetGetReport": {
+      "required": ["formatVersion", "preset"],
+      "fields": {
+        "formatVersion": "integer",
+        "preset": "preset"
+      }
+    },
+    "presetListReport": {
+      "required": ["formatVersion", "revisions"],
+      "fields": {
+        "formatVersion": "integer",
+        "revisions": {"array": "preset"}
+      }
+    },
+    "presetBackupReport": {
+      "required": ["formatVersion", "backedUp", "revisions"],
+      "fields": {
+        "formatVersion": "integer",
+        "backedUp": "boolean",
+        "revisions": "integer"
+      }
+    },
+    "presetReplayReport": {
+      "required": [
+        "formatVersion",
+        "preset",
+        "passed",
+        "executedCases",
+        "executedOperations",
+        "cases",
+        "firstDivergence"
+      ],
+      "fields": {
+        "formatVersion": "integer",
+        "preset": "preset",
+        "passed": "boolean",
+        "executedCases": "integer",
+        "executedOperations": "integer",
+        "cases": {"array": "scenarioReport"},
+        "firstDivergence": {"nullable": "divergence"}
       }
     }
   }
