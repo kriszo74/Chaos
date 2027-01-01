@@ -8,6 +8,7 @@ sources: ["_bmad-output/program-chaos-simulation/tickets/initiative-chaos-simula
 companions: ["_bmad-output/program-chaos-simulation/arch-spine-chaos-modules/arch-spine-chaos-modules.md", "_bmad-output/program-chaos-simulation/migration-plan-chaos-modules/migration-plan-chaos-modules.md"]
 after: ["epic-shared-migration-verification"]
 refined: true
+status: done
 risk: medium
 model: "GPT-6.1 Terra (openai/gpt-6.1-terra)"
 ---
@@ -64,3 +65,4 @@ No target OKRs are specified.
 
 - Decision (2026-12-28): D1 gates T3 only and is independent of T1, T2, G1 and L1 after P4.
 - Decision (2026-12-29): D1 waits for the full shared-verification epic, including the 13.4 test-documentation split, because D1 records its new test guidance in the final Simulation guide; it still gates T3 only and remains independent of T1, T2, G1 and L1.
+- Decision (2027-01-01): Closed after the retrospective (`accepted-with-open-items`) and owner confirmation. 14.1 is `done`; the program owner accepted D1 and cleared the T3 D1 gate on 2026-12-31 (`54e7e14`), the automated parameter I/O suite follow-up landed in `3839e98`, and the current merged tree at `7b060a7` passes the 25/25 full desktop suite (8 QTest suites, 0 skipped) and the five-row isolation matrix (24 verified suites). Receipt-consistency items remain non-blocking follow-ups.
