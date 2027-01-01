@@ -143,6 +143,31 @@ types under Interaction names, removed the broad `src` export and kept
 operations, camera/gesture policy and internal headers hidden. The public
 closure guard and negative policy readers keep that boundary enforced.
 
+### Simulation helper boundary (16.2)
+
+Story 16.2 completed the Simulation helper boundary approved by the Simulation
+provider and the affected Interaction and Tools consumer owners (human owner
+approval recorded 2027-01-01 in the interactive session; trusted scope
+`tests/architecture/scopes/16-2-keep-simulation-helpers-internal.json`):
+`geometry.h` and `roles.h` moved from `src/simulation/include/chaos/simulation/`
+to `src/simulation/internal/`, `snapshot.h` now declares only `classify` over
+the approved value types, and the `classify` definition lives in
+`src/simulation/internal/snapshot.cpp`. `chaos-simulation` keeps the same
+exported roots and Interaction (`session.cpp`) and Tools (`case.cpp`) continue
+to call `classify` without source changes or behavior differences.
+
+Eight negative direct-consumer probes under
+`tests/architecture/fixtures/current/direct-consumer-negative/` compile with
+the approved Simulation and consumer include roots and prove that
+`simulationGeometry`, `sourceRole`, `shellRole` and `shellRoles` stay
+unreachable through `simulation.h` and through their former direct headers.
+The positive `tests/architecture/fixtures/current/simulation_classify_consumer.cpp`
+includes only `chaos/simulation/simulation.h`, builds as a staged CMake
+consumer linked to `chaos-simulation`, and verifies the source role and ordered
+shell roles with complementary display off and on. `test_guards.py` runs both
+sets alongside the existing negative policy readers; the guarded fixture suite
+now reports 136 passed, 0 failed.
+
 ### Active Source Interaction boundary (L1)
 
 The `source-interaction` module is active (`planned: false`) with production
@@ -961,3 +986,24 @@ separately compiled Qt topic sources with shared test-only support:
     orchestration-owned and was not run by this dev session; Integration-owner
     approval for shared allowlist/inventory/scope changes remains an explicit
     operator action recorded by the parent workflow.
+
+- Story 16.2 Simulation helper boundary (2027-01-01, baseline
+  `6f96fe4b8766f5c5bd65efc26c36d53c568eaaac`, candidate
+  `ab0dd015b04de085c5915fd2ca1adfb0d89d9305`):
+  - Human owner approval was recorded in the interactive session for the
+    Simulation provider and the affected Interaction and Tools consumer owners
+    in trusted scope
+    `tests/architecture/scopes/16-2-keep-simulation-helpers-internal.json`.
+  - Moved geometry and role helper declarations to
+    `src/simulation/internal/`, kept `classify` as the public declaration with
+    an internal definition in `src/simulation/internal/snapshot.cpp`, and
+    preserved all independent Simulation tests and consumer call sites.
+  - `python3 tests/architecture/test_guards.py --root .` reported 136 passed,
+    0 failed; `ctest --test-dir build/space-view -R '^chaos-' --output-on-failure`
+    passed 16/16; `run-local-verification.sh` printed `LOCAL VERIFICATION PASSED`;
+    and `run-integration-check.sh <scope> ab0dd01` printed
+    `INTEGRATION CHECK PASSED` with all five isolation rows clean and 24
+    verified suites (`simulation-qt-free` 7, `interaction-qt-free` 3,
+    `tools-qt-free` 4, `source-interaction-qt-free` 1, `gui-without-tools` 9).
+  - The full desktop suite remains orchestration-owned and was not run by this
+    dev session; the independent medium review reported 0 findings.
