@@ -1891,6 +1891,234 @@ add_test(NAME unexpected-suite COMMAND fixture-test)
             raise AssertionError("isolation matrix unexpectedly accepted an extra suite")
 
 
+def test_isolation_matrix_junit_outcome_fixture() -> None:
+    import isolation_matrix
+
+    with tempfile.TemporaryDirectory(prefix="chaos-matrix-outcomes-") as tmp:
+        root = Path(tmp)
+
+        def expect_reject(name: str, content: str, expected: List[str], suites: List[str] | None = None) -> None:
+            path = root / name
+            write(path, content)
+            try:
+                isolation_matrix.validate_junit_outcomes(path, "fixture-row", suites or ["fixture-suite"])
+            except AssertionError as exc:
+                message = str(exc)
+                for text in expected:
+                    assert text in message, f"expected {text!r} in {message!r}"
+            else:
+                raise AssertionError(f"isolation matrix accepted invalid JUnit result {name}")
+
+        positive = root / "positive.xml"
+        write(positive, """<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="Linux-c++" tests="2">
+  <testcase name="fixture-one" classname="fixture-one" time="0" status="run"/>
+  <testcase name="fixture-two" classname="fixture-two" time="0" status="run"/>
+</testsuite>
+""")
+        verified = isolation_matrix.validate_junit_outcomes(
+            positive, "fixture-row", ["fixture-one", "fixture-two"]
+        )
+        assert verified == 2, verified
+        multi = root / "multi.xml"
+        write(multi, """<testsuites>
+  <testsuite name="one"><testcase name="fixture-one" status="run"/></testsuite>
+  <testsuite name="two"><testcase name="fixture-two" status="run"/></testsuite>
+</testsuites>
+""")
+        assert isolation_matrix.validate_junit_outcomes(
+            multi, "fixture-row", ["fixture-two", "fixture-one"]
+        ) == 2
+        try:
+            isolation_matrix.validate_junit_outcomes(
+                positive, "fixture-row", ["fixture-one", "fixture-one"]
+            )
+        except AssertionError as exc:
+            message = str(exc)
+            assert "fixture-row: fixture-one: duplicate expected suite" in message, message
+        else:
+            raise AssertionError("isolation matrix accepted duplicate expected suite names")
+
+        expect_reject(
+            "missing.xml",
+            '<testsuite><testcase name="other" status="run"/></testsuite>',
+            ["fixture-row: fixture-suite: missing outcome"],
+        )
+        expect_reject(
+            "skipped.xml",
+            '<testsuite><testcase name="fixture-suite" status="notrun">'
+            '<skipped message="SKIP_RETURN_CODE=0"/></testcase></testsuite>',
+            ["fixture-row: fixture-suite: skipped outcome"],
+        )
+        expect_reject(
+            "skipped-only.xml",
+            '<testsuite><testcase name="fixture-suite" status="run">'
+            '<skipped message="skip"/></testcase></testsuite>',
+            ["fixture-row: fixture-suite: skipped outcome"],
+        )
+        expect_reject(
+            "disabled.xml",
+            '<testsuite><testcase name="fixture-suite" status="disabled"/></testsuite>',
+            ["fixture-row: fixture-suite: disabled outcome"],
+        )
+        expect_reject(
+            "failed.xml",
+            '<testsuite><testcase name="fixture-suite" status="fail">'
+            '<failure message="Failed"/></testcase></testsuite>',
+            ["fixture-row: fixture-suite: failed outcome"],
+        )
+        expect_reject(
+            "error.xml",
+            '<testsuite><testcase name="fixture-suite" status="run">'
+            '<error message="boom"/></testcase></testsuite>',
+            ["fixture-row: fixture-suite: failed outcome"],
+        )
+        expect_reject(
+            "duplicate.xml",
+            """<testsuites>
+  <testsuite><testcase name="fixture-suite" status="run"/></testsuite>
+  <testsuite><testcase name="fixture-suite" status="notrun"><skipped/></testcase></testsuite>
+</testsuites>""",
+            ["fixture-row: fixture-suite: duplicate outcome"],
+        )
+        expect_reject(
+            "unexpected.xml",
+            '<testsuite><testcase name="fixture-suite" status="run"/>'
+            '<testcase name="extra-suite" status="run"/></testsuite>',
+            ["fixture-row: extra-suite: unexpected outcome"],
+        )
+        expect_reject(
+            "unknown-status.xml",
+            '<testsuite><testcase name="fixture-suite" status="mystery"/></testsuite>',
+            ["fixture-row: fixture-suite: malformed outcome"],
+        )
+        expect_reject(
+            "invalid.xml",
+            "<testsuite><testcase",
+            ["fixture-row: malformed JUnit result"],
+        )
+        expect_reject(
+            "root.xml",
+            "<not-junit/>",
+            ["fixture-row: malformed JUnit result"],
+        )
+        expect_reject(
+            "nameless.xml",
+            '<testsuite><testcase status="run"/></testsuite>',
+            ["fixture-row: malformed JUnit result"],
+        )
+        try:
+            isolation_matrix.validate_junit_outcomes(root / "absent.xml", "fixture-row", ["fixture-suite"])
+        except AssertionError as exc:
+            message = str(exc)
+            assert "fixture-row: unreadable JUnit result" in message, message
+        else:
+            raise AssertionError("isolation matrix accepted a missing JUnit file")
+
+
+def test_isolation_matrix_incomplete_outcome_fixture() -> None:
+    import contextlib
+    import io
+    sys.path.insert(0, str(HERE))
+    import isolation_matrix
+
+    with tempfile.TemporaryDirectory(prefix="chaos-matrix-incomplete-") as tmp:
+        root = Path(tmp) / "skip"
+        write(root / "src/simulation/CMakeLists.txt", "add_library(chaos-simulation STATIC source.cpp)\n")
+        write(root / "src/simulation/source.cpp", "int fixtureValue() { return 0; }\n")
+        write(root / "tests/simulation/CMakeLists.txt", """add_executable(fixture-test test.cpp)
+add_test(NAME fixture-suite COMMAND fixture-test)
+set_tests_properties(fixture-suite PROPERTIES SKIP_RETURN_CODE 0)
+""")
+        write(root / "tests/simulation/test.cpp", "int main() { return 0; }\n")
+        allowlist = {
+            "modules": {
+                "simulation": {
+                    "path": "src/simulation",
+                    "production_targets": ["chaos-simulation"],
+                    "test_targets": ["fixture-test"],
+                    "source_paths": ["src/simulation/**"],
+                    "pure": True,
+                    "planned": False,
+                    "public_header_roots": [],
+                    "value_header_roots": [],
+                    "internal_paths": [],
+                }
+            }
+        }
+        row = {
+            "id": "fixture-row",
+            "planned": False,
+            "modules": ["simulation"],
+            "test_modules": ["simulation"],
+            "product_targets": ["chaos-simulation"],
+            "test_targets": ["fixture-test"],
+            "suites": ["fixture-suite"],
+            "gui": False,
+            "qt": False,
+        }
+        output = io.StringIO()
+        try:
+            with contextlib.redirect_stdout(output):
+                isolation_matrix.run_row(root, allowlist, row, "fixture-revision")
+        except AssertionError as exc:
+            message = str(exc)
+            assert "fixture-row: fixture-suite: skipped outcome" in message, message
+            assert "ctest failed" not in message, message
+        else:
+            raise AssertionError("isolation matrix accepted the audited SKIP_RETURN_CODE 0 false pass")
+        assert "PASS fixture-row" not in output.getvalue(), output.getvalue()
+
+        failed_root = Path(tmp) / "failed"
+        write(failed_root / "src/simulation/CMakeLists.txt", "add_library(chaos-simulation STATIC source.cpp)\n")
+        write(failed_root / "src/simulation/source.cpp", "int fixtureValue() { return 0; }\n")
+        write(failed_root / "tests/simulation/CMakeLists.txt", """add_executable(pass-test pass.cpp)
+add_test(NAME fixture-pass COMMAND pass-test)
+add_executable(disabled-test pass.cpp)
+add_test(NAME fixture-disabled COMMAND disabled-test)
+set_tests_properties(fixture-disabled PROPERTIES DISABLED TRUE)
+add_executable(fail-test fail.cpp)
+add_test(NAME fixture-failed COMMAND fail-test)
+""")
+        write(failed_root / "tests/simulation/pass.cpp", "int main() { return 0; }\n")
+        write(failed_root / "tests/simulation/fail.cpp", "int main() { return 3; }\n")
+        failed_allowlist = {
+            "modules": {
+                "simulation": {
+                    "path": "src/simulation",
+                    "production_targets": ["chaos-simulation"],
+                    "test_targets": ["pass-test", "disabled-test", "fail-test"],
+                    "source_paths": ["src/simulation/**"],
+                    "pure": True,
+                    "planned": False,
+                    "public_header_roots": [],
+                    "value_header_roots": [],
+                    "internal_paths": [],
+                }
+            }
+        }
+        failed_row = {
+            "id": "failed-row",
+            "planned": False,
+            "modules": ["simulation"],
+            "test_modules": ["simulation"],
+            "product_targets": ["chaos-simulation"],
+            "test_targets": ["pass-test", "disabled-test", "fail-test"],
+            "suites": ["fixture-pass", "fixture-disabled", "fixture-failed"],
+            "gui": False,
+            "qt": False,
+        }
+        try:
+            with contextlib.redirect_stdout(io.StringIO()):
+                isolation_matrix.run_row(failed_root, failed_allowlist, failed_row, "fixture-revision")
+        except AssertionError as exc:
+            message = str(exc)
+            assert "failed-row: fixture-disabled: disabled outcome" in message, message
+            assert "failed-row: fixture-failed: failed outcome" in message, message
+        else:
+            raise AssertionError("isolation matrix accepted disabled and failed outcomes")
+
+
 def test_isolation_matrix_gui_staging_fixture() -> None:
     import isolation_matrix
 
@@ -2130,6 +2358,7 @@ add_test(NAME fixture-suite COMMAND fixture-test)
         pass_output = pass_proc.stdout + pass_proc.stderr
         assert pass_proc.returncode == 0, pass_output
         assert "PASS active-row" in pass_output, pass_output
+        assert "1 suites passed" in pass_output, pass_output
         write(active_root / "tests/simulation/CMakeLists.txt", """add_executable(fixture-test test.cpp)
 add_test(NAME fixture-suite COMMAND fixture-test)
 add_test(NAME unexpected-suite COMMAND fixture-test)
@@ -2976,6 +3205,8 @@ def main() -> int:
     runner.case("exceptions: live test-only consumers and selectors remain isolated",
                 test_live_test_only_consumers_and_selectors_are_isolated)
     runner.case("isolation matrix: clean row accepted and unexpected suite rejected", test_isolation_matrix_fixture)
+    runner.case("isolation matrix: JUnit outcomes require one verified pass per case", test_isolation_matrix_junit_outcome_fixture)
+    runner.case("isolation matrix: skipped, disabled and failed outcomes fail rows", test_isolation_matrix_incomplete_outcome_fixture)
     runner.case("isolation matrix: GUI staging does not require legacy root sources", test_isolation_matrix_gui_staging_fixture)
     runner.case("isolation matrix: dependency closure required for staged modules", test_isolation_matrix_dependency_closure_fixture)
     runner.case("isolation matrix: Qt prefix falls back to main worktree", test_isolation_matrix_qt_prefix_fixture)

@@ -1,0 +1,16 @@
+{
+  "ticket": "16.1",
+  "title": "Detect incomplete isolation results",
+  "base": "0f0e8683a2d921ecee38460103a8126a4bb798b6",
+  "owner": "Integration",
+  "approved_by": "2026-12-31 refined-story approval for story 16.1",
+  "allowed_paths": [
+    "tests/architecture/isolation_matrix.py",
+    "tests/architecture/test_guards.py",
+    "tests/architecture/scopes/16-1-detect-incomplete-isolation-results.json",
+    "_bmad-output/program-chaos-simulation/tickets/initiative-chaos-simulation/tickets/epic-architecture-hardening/tickets/story-detect-incomplete-isolation-results-result.md",
+    "_bmad-output/program-chaos-simulation/tickets/initiative-chaos-simulation/deferred-work.md",
+    ".bmad-loop/operator/16.1.json"
+  ],
+  "notes": "Integration scope for story 16.1: add CTest JUnit per-case outcome validation to the isolation matrix runner and positive/negative guard fixtures, including the audited SKIP_RETURN_CODE 0 skip false pass, plus the trusted scope record, story result, deferred-work ledger and operator bookkeeping paths. Isolation matrix rows, allowlist/inventory policy, root documentation, production sources and ticket plan files remain unchanged."
+}
