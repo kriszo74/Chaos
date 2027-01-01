@@ -168,6 +168,100 @@ shell roles with complementary display off and on. `test_guards.py` runs both
 sets alongside the existing negative policy readers; the guarded fixture suite
 now reports 136 passed, 0 failed.
 
+### SQLite and required-suite guards (16.3)
+
+Story 16.3 closes audit findings 3 and 4 under trusted scope
+`tests/architecture/scopes/16-3-guard-sqlite-and-required-suites.json`
+(base `b94cb3ba65751799794c271144e2c4e4b4ddcaa2`):
+
+- `guard.py` adds the structured `forbidden-sqlite-link` rule for direct
+  `target.links` entries owned by modules other than `tools`. SQLite identity
+  covers package targets (`SQLite::SQLite3`, `SQLite3::SQLite3`),
+  runtime/imported aliases (`sqlite3-runtime`, `sqlite3_runtime`), modeled
+  imported-target `IMPORTED_LOCATION`/`IMPORTED_LOCATION_*` and
+  `IMPORTED_IMPLIB`/`IMPORTED_IMPLIB_*` locations (including multi-target
+  `set_property` and `set_target_properties` forms), imported interface
+  `INTERFACE_LINK_LIBRARIES` forwarding through `set_property`,
+  `set_target_properties` and `target_link_libraries`, and alias chains
+  resolving to those, direct library names (`sqlite3`, `sqlite3.lib`,
+  `libsqlite3`, `libsqlite3.lib`, versioned `libsqlite3.so*`/`.a`, `.dylib`,
+  `.dll`, `.dll.a` and `-lsqlite3`) and direct library paths. Unresolved CMake
+  variables or generator expressions in imported locations or interface links
+  fail closed for non-Tools modules. Only `target.links` entries are inspected;
+  the transitive static-library link closure is not walked, so a non-Tools
+  target that links a static library closing over SQLite remains accepted.
+  Tools keeps its approved SQLite package, runtime, alias, imported, interface
+  and direct links, and no policy exception was added.
+- `allowlist.json` requires `chaos-simulation-parameter-definitions-io` in
+  `required_test_suites`, so a missing or renamed registration reports
+  `missing-required-suite`.
+- `test_guards.py` adds negative fixtures for every SQLite link form, alias
+  chains, arbitrarily named imported targets (location, multi-target
+  `set_property`, `IMPORTED_IMPLIB`, unresolved-location and alias forms),
+  imported interface wrappers (`set_target_properties` and
+  `target_link_libraries`) and non-Tools test targets; positive Tools SQLite
+  and transitive static-closure fixtures; renamed and removed parameter-I/O
+  suite fixtures; and live plus
+  drift fixtures comparing policy-required Qt-free suites (excluding
+  `chaos-architecture-guards` from the policy side) with the union of active
+  Qt-free isolation-row suites (`planned == false`, `qt == false`), reporting
+  both directions by name and ignoring planned or Qt rows, including an
+  explicit planned-row fixture with an unmatched suite.
+- `.bmad-loop/policy.toml` (gitignored local orchestrator config) configures
+  the single full-desktop verify command to write a JUnit result, preserve
+  `LastTest.log` as `build/space-view/Testing/full-desktop-lasttest.log`,
+  record candidate revision/status/diff evidence, and fail closed unless all
+  25 CTest cases and all eight QTest suites report zero skips. The full desktop
+  run remains orchestration-owned and was not run by the development session.
+- Initial implementation candidate
+  `6416907431fac18356a016de38a69f56a61cef2f` passed 154 fixtures; the
+  review-fix candidate
+  `1a3a6c8250817e82a6011490953b909ebd6d8e53` adds imported-target location
+  modeling and the expanded SQLite-form/planned-row fixtures. Final dev-session
+  receipts at `1a3a6c8250817e82a6011490953b909ebd6d8e53`:
+  - Review follow-up patch verification on the final candidate:
+    `python3 tests/architecture/test_guards.py --root .` passed 171/171
+    fixtures, `run-local-verification.sh` printed `LOCAL VERIFICATION PASSED`
+    (guards, 171/171 fixtures and trusted 16.3 scope), the Qt-free selector
+    passed 16/16 after rebuilding `build/space-view`, and
+    `tests/architecture/run-isolation-matrix.sh` printed
+    `Isolation matrix PASSED` at `21d4ce15453d1667714cf41650dbaf06d6248fdc`
+    with all five rows and 7 + 3 + 4 + 1 + 9 = 24 verified cases (guard-only
+    review patches leave the staged production state unchanged). Tools-off
+    build artifacts in `build/chaos-tools-off-16-3` and
+    `build/chaos-gui-tools-off-16-3` remain free of SQLite cache entries,
+    `DT_NEEDED` entries and SQLite symbols.
+  - `python3 tests/architecture/test_guards.py --root .`: 164 passed,
+    0 failed (pre-follow-up candidate).
+  - `tests/architecture/run-local-verification.sh tests/architecture/scopes/16-3-guard-sqlite-and-required-suites.json`
+    printed `LOCAL VERIFICATION PASSED` (guards, 164/164 fixtures and trusted
+    16.3 scope).
+  - `tests/architecture/run-isolation-matrix.sh` printed
+    `Isolation matrix PASSED`: all five rows built product-only clean with
+    verified per-case counts 7 + 3 + 4 + 1 + 9 = 24 (`simulation-qt-free` 7,
+    `interaction-qt-free` 3, `tools-qt-free` 4,
+    `source-interaction-qt-free` 1, `gui-without-tools` 9) at
+    `1a3a6c8250817e82a6011490953b909ebd6d8e53`.
+  - Fresh Tools-off Qt-free configure/build in `build/chaos-tools-off-16-3`
+    (`-DCHAOS_BUILD_TOOLS=OFF -DCHAOS_BUILD_GUI=OFF -DBUILD_TESTING=ON
+    -DCMAKE_DISABLE_FIND_PACKAGE_Qt6=ON`): built and passed 12/12 CTest
+    suites; `CMakeCache.txt` contains no SQLite entry, no Tools/CLI artifacts
+    exist, and built archives/executables have no SQLite symbols or
+    `DT_NEEDED` entries.
+  - Fresh Tools-off desktop product configure/build in
+    `build/chaos-gui-tools-off-16-3` (`-DCHAOS_BUILD_TOOLS=OFF
+    -DCHAOS_BUILD_GUI=ON -DBUILD_TESTING=OFF` with the repository Qt prefix):
+    `chaos`, `space-view`, `chaos-simulation`, `chaos-interaction` and
+    `chaos-source-interaction` built; `ctest -N` reports 0 tests, no Tools/CLI
+    artifacts exist, `CMakeCache.txt` contains no SQLite entry, and `chaos` plus
+    all archives have no SQLite `DT_NEEDED` or symbols.
+  - `cmake --build build/space-view --parallel 3` and
+    `ctest --test-dir build/space-view -R '^chaos-' --output-on-failure`: 16/16
+    Qt-free suites passed.
+  - The single full-desktop run remains orchestration-owned and was not run by
+    this development session; the story result records the orchestrator verify
+    evidence status.
+
 ### Active Source Interaction boundary (L1)
 
 The `source-interaction` module is active (`planned: false`) with production

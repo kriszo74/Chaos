@@ -217,6 +217,7 @@
     "chaos-simulation-schedule",
     "chaos-simulation-state",
     "chaos-simulation-snapshot",
+    "chaos-simulation-parameter-definitions-io",
     "chaos-interaction-camera",
     "chaos-interaction-input",
     "chaos-interaction-session",

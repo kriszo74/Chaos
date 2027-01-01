@@ -302,6 +302,196 @@ def mut_missing_suite(root: Path) -> None:
     write(root / "tests/CMakeLists.txt", "# suite removed\n")
 
 
+def make_sqlite_link_mutation(item: str) -> CaseFn:
+    def mutate(root: Path) -> None:
+        cmake = root / "src/simulation/CMakeLists.txt"
+        cmake.write_text(cmake.read_text() + f"target_link_libraries(chaos-simulation PRIVATE {item})\n")
+    return mutate
+
+
+def mut_sqlite_alias_chain(root: Path) -> None:
+    cmake = root / "src/simulation/CMakeLists.txt"
+    cmake.write_text(
+        cmake.read_text()
+        + "add_library(sqlite-package-alias ALIAS SQLite::SQLite3)\n"
+        + "add_library(sqlite-package-alias-2 ALIAS sqlite-package-alias)\n"
+        + "target_link_libraries(chaos-simulation PRIVATE sqlite-package-alias-2)\n"
+    )
+
+
+def mut_sqlite_imported_target(root: Path) -> None:
+    cmake = root / "src/simulation/CMakeLists.txt"
+    cmake.write_text(
+        cmake.read_text()
+        + "add_library(storage-runtime UNKNOWN IMPORTED)\n"
+        + "set_target_properties(storage-runtime PROPERTIES IMPORTED_LOCATION \"/usr/lib/x86_64-linux-gnu/libsqlite3.so.0\")\n"
+        + "target_link_libraries(chaos-simulation PRIVATE storage-runtime)\n"
+    )
+
+
+def mut_sqlite_imported_target_alias(root: Path) -> None:
+    cmake = root / "src/simulation/CMakeLists.txt"
+    cmake.write_text(
+        cmake.read_text()
+        + "add_library(storage-runtime UNKNOWN IMPORTED)\n"
+        + "set_property(TARGET storage-runtime PROPERTY IMPORTED_LOCATION_RELEASE /usr/lib/x86_64-linux-gnu/libsqlite3.so.0.8.6)\n"
+        + "add_library(storage-alias ALIAS storage-runtime)\n"
+        + "target_link_libraries(chaos-simulation PRIVATE storage-alias)\n"
+    )
+
+
+def mut_sqlite_multi_target_set_property(root: Path) -> None:
+    cmake = root / "src/simulation/CMakeLists.txt"
+    cmake.write_text(
+        cmake.read_text()
+        + "add_library(storage-target-a UNKNOWN IMPORTED)\n"
+        + "add_library(storage-target-b UNKNOWN IMPORTED)\n"
+        + "set_property(TARGET storage-target-a storage-target-b PROPERTY IMPORTED_LOCATION /usr/lib/x86_64-linux-gnu/libsqlite3.so.0)\n"
+        + "target_link_libraries(chaos-simulation PRIVATE storage-target-b)\n"
+    )
+
+
+def mut_sqlite_imported_implib(root: Path) -> None:
+    cmake = root / "src/simulation/CMakeLists.txt"
+    cmake.write_text(
+        cmake.read_text()
+        + "add_library(storage-runtime UNKNOWN IMPORTED)\n"
+        + "set_target_properties(storage-runtime PROPERTIES IMPORTED_IMPLIB \"C:/sqlite/sqlite3.lib\")\n"
+        + "target_link_libraries(chaos-simulation PRIVATE storage-runtime)\n"
+    )
+
+
+def mut_sqlite_imported_location_unresolved(root: Path) -> None:
+    cmake = root / "src/simulation/CMakeLists.txt"
+    cmake.write_text(
+        cmake.read_text()
+        + "add_library(storage-runtime UNKNOWN IMPORTED)\n"
+        + "set_target_properties(storage-runtime PROPERTIES IMPORTED_LOCATION \"${SQLITE_LIBRARY}\")\n"
+        + "target_link_libraries(chaos-simulation PRIVATE storage-runtime)\n"
+    )
+
+
+def mut_sqlite_imported_interface_property(root: Path) -> None:
+    cmake = root / "src/simulation/CMakeLists.txt"
+    cmake.write_text(
+        cmake.read_text()
+        + "add_library(storage-wrapper INTERFACE IMPORTED)\n"
+        + "set_target_properties(storage-wrapper PROPERTIES INTERFACE_LINK_LIBRARIES sqlite3)\n"
+        + "target_link_libraries(chaos-simulation PRIVATE storage-wrapper)\n"
+    )
+
+
+def mut_sqlite_imported_interface_target_link(root: Path) -> None:
+    cmake = root / "src/simulation/CMakeLists.txt"
+    cmake.write_text(
+        cmake.read_text()
+        + "add_library(storage-wrapper INTERFACE IMPORTED)\n"
+        + "target_link_libraries(storage-wrapper INTERFACE sqlite3)\n"
+        + "target_link_libraries(chaos-simulation PRIVATE storage-wrapper)\n"
+    )
+
+
+def add_tools_module(root: Path) -> None:
+    data = load_allowlist(root)
+    data["modules"]["tools"] = {
+        "path": "src/tools",
+        "production_targets": ["chaos-tools"],
+        "test_targets": [],
+        "source_paths": ["src/tools/**"],
+        "pure": True,
+        "planned": False,
+        "public_header_roots": [],
+        "value_header_roots": [],
+        "internal_paths": ["src/tools/internal/**"],
+    }
+    data["approved_exports"]["chaos-tools"] = []
+    save_allowlist(root, data)
+    write(root / "src/tools/CMakeLists.txt", """add_library(sqlite3-runtime UNKNOWN IMPORTED)
+add_library(storage-runtime UNKNOWN IMPORTED)
+set_target_properties(storage-runtime PROPERTIES IMPORTED_LOCATION "/usr/lib/x86_64-linux-gnu/libsqlite3.so.0")
+add_library(storage-implib UNKNOWN IMPORTED)
+set_target_properties(storage-implib PROPERTIES IMPORTED_IMPLIB "C:/sqlite/sqlite3.lib")
+add_library(storage-wrapper INTERFACE IMPORTED)
+set_target_properties(storage-wrapper PROPERTIES INTERFACE_LINK_LIBRARIES sqlite3)
+add_library(storage-alias ALIAS storage-runtime)
+add_library(sqlite-package-alias ALIAS SQLite::SQLite3)
+add_library(chaos-tools STATIC tools.cpp)
+target_link_libraries(chaos-tools PRIVATE
+    SQLite::SQLite3
+    SQLite3::SQLite3
+    sqlite3-runtime
+    sqlite3_runtime
+    storage-runtime
+    storage-implib
+    storage-wrapper
+    storage-alias
+    sqlite-package-alias
+    sqlite3
+    sqlite3.lib
+    libsqlite3
+    libsqlite3.lib
+    libsqlite3.so.0
+    libsqlite3.so.0.8.6
+    libsqlite3.a
+    libsqlite3.dylib
+    libsqlite3.dll
+    libsqlite3.dll.a
+    -lsqlite3
+    /usr/lib/x86_64-linux-gnu/libsqlite3.so.0)
+""")
+    write(root / "src/tools/tools.cpp", "int toolFixture() { return 0; }\n")
+    main = root / "CMakeLists.txt"
+    main.write_text(main.read_text().replace(
+        "add_subdirectory(src/gui)",
+        "add_subdirectory(src/tools)\nadd_subdirectory(src/gui)",
+    ))
+
+
+def mut_sqlite_transitive_static_closure(root: Path) -> None:
+    add_tools_module(root)
+    data = load_allowlist(root)
+    data["allowed_edges"].append({"from": "gui", "to": "tools"})
+    save_allowlist(root, data)
+    cmake = root / "src/gui/CMakeLists.txt"
+    cmake.write_text(cmake.read_text().replace(
+        "target_link_libraries(chaos PRIVATE chaos-interaction)",
+        "target_link_libraries(chaos PRIVATE chaos-interaction chaos-tools)",
+    ))
+
+
+def mut_sqlite_test_target_link(root: Path) -> None:
+    data = load_allowlist(root)
+    data["modules"]["gui"]["test_targets"].append("chaos-test")
+    save_allowlist(root, data)
+    write(root / "src/gui/test.cpp", "int main() { return 0; }\n")
+    cmake = root / "src/gui/CMakeLists.txt"
+    cmake.write_text(cmake.read_text() + """add_executable(chaos-test test.cpp)
+target_link_libraries(chaos-test PRIVATE sqlite3)
+""")
+
+
+def require_parameter_io_suite(root: Path) -> None:
+    data = load_allowlist(root)
+    data["required_test_suites"].append("chaos-simulation-parameter-definitions-io")
+    save_allowlist(root, data)
+
+
+def mut_parameter_io_suite_registered(root: Path) -> None:
+    require_parameter_io_suite(root)
+    tests = root / "tests/CMakeLists.txt"
+    tests.write_text(tests.read_text() + "add_test(NAME chaos-simulation-parameter-definitions-io COMMAND true)\n")
+
+
+def mut_parameter_io_suite_renamed(root: Path) -> None:
+    require_parameter_io_suite(root)
+    tests = root / "tests/CMakeLists.txt"
+    tests.write_text(tests.read_text() + "add_test(NAME chaos-simulation-parameter-definitions-io-old COMMAND true)\n")
+
+
+def mut_parameter_io_suite_removed(root: Path) -> None:
+    require_parameter_io_suite(root)
+
+
 def mut_reverse_model_edge(root: Path) -> None:
     data = load_allowlist(root)
     data["modules"]["source-interaction"] = {
@@ -2915,6 +3105,114 @@ target_link_libraries(source-interaction-boundary-reader PRIVATE chaos-source-in
         )
 
 
+def qt_free_inventory_discrepancies(allowlist_path: Path, isolation_path: Path) -> List[str]:
+    allowlist = json.loads(allowlist_path.read_text(encoding="utf-8"))
+    matrix = json.loads(isolation_path.read_text(encoding="utf-8"))
+    policy_required = {str(name) for name in allowlist.get("required_test_suites", [])}
+    policy_required.discard("chaos-architecture-guards")
+    active_qt_free = set()
+    for row in matrix.get("rows", []):
+        if not isinstance(row, dict):
+            continue
+        if row.get("planned") or row.get("qt"):
+            continue
+        active_qt_free.update(str(name) for name in row.get("suites", []))
+    discrepancies: List[str] = []
+    for name in sorted(policy_required - active_qt_free):
+        discrepancies.append(
+            f"policy-required Qt-free suite {name} is absent from active Qt-free isolation rows"
+        )
+    for name in sorted(active_qt_free - policy_required):
+        discrepancies.append(
+            f"active Qt-free isolation suite {name} is absent from policy required_test_suites"
+        )
+    return discrepancies
+
+
+def test_live_qt_free_suite_inventory(repo: Path) -> None:
+    allowlist_path = repo / "tests/architecture/allowlist.json"
+    isolation_path = repo / "tests/architecture/isolation-matrix.json"
+    allowlist = json.loads(allowlist_path.read_text(encoding="utf-8"))
+    assert "chaos-simulation-parameter-definitions-io" in allowlist.get("required_test_suites", []), (
+        "policy must require chaos-simulation-parameter-definitions-io"
+    )
+    discrepancies = qt_free_inventory_discrepancies(allowlist_path, isolation_path)
+    assert not discrepancies, (
+        "live Qt-free suite inventories drift: " + "; ".join(discrepancies)
+    )
+
+
+def test_qt_free_suite_inventory_drift_fixture(repo: Path) -> None:
+    allowlist_path = repo / "tests/architecture/allowlist.json"
+    isolation_path = repo / "tests/architecture/isolation-matrix.json"
+    allowlist = json.loads(allowlist_path.read_text(encoding="utf-8"))
+    matrix = json.loads(isolation_path.read_text(encoding="utf-8"))
+    assert any(
+        not isinstance(row, dict) or (not row.get("planned") and not row.get("qt"))
+        for row in matrix.get("rows", [])
+    ), "isolation matrix must contain an active Qt-free row"
+    with tempfile.TemporaryDirectory(prefix="chaos-suite-inventory-") as tmp:
+        policy_path = Path(tmp) / "allowlist.json"
+        policy_isolation_path = Path(tmp) / "isolation-matrix.json"
+        write(policy_path, json.dumps(allowlist, indent=2) + "\n")
+        write(policy_isolation_path, json.dumps(matrix, indent=2) + "\n")
+        assert qt_free_inventory_discrepancies(policy_path, policy_isolation_path) == [], (
+            "matching fixture inventories must pass"
+        )
+
+        drifted_policy = json.loads(json.dumps(allowlist))
+        drifted_policy["required_test_suites"].append("chaos-policy-only-suite")
+        write(policy_path, json.dumps(drifted_policy, indent=2) + "\n")
+        policy_errors = qt_free_inventory_discrepancies(policy_path, policy_isolation_path)
+        assert len(policy_errors) == 1 and "chaos-policy-only-suite" in policy_errors[0], (
+            f"policy-only drift was not reported by name: {policy_errors}"
+        )
+
+        write(policy_path, json.dumps(allowlist, indent=2) + "\n")
+        drifted_matrix = json.loads(json.dumps(matrix))
+        for row in drifted_matrix["rows"]:
+            if not row.get("planned") and not row.get("qt"):
+                row["suites"].append("chaos-isolation-only-suite")
+                break
+        write(policy_isolation_path, json.dumps(drifted_matrix, indent=2) + "\n")
+        isolation_errors = qt_free_inventory_discrepancies(policy_path, policy_isolation_path)
+        assert len(isolation_errors) == 1 and "chaos-isolation-only-suite" in isolation_errors[0], (
+            f"isolation-only drift was not reported by name: {isolation_errors}"
+        )
+
+        ignored_matrix = json.loads(json.dumps(matrix))
+        ignored_matrix["rows"].append({
+            "id": "planned-fixture-row",
+            "planned": True,
+            "modules": [],
+            "test_modules": [],
+            "product_targets": [],
+            "test_targets": [],
+            "suites": ["chaos-planned-row-only-suite"],
+            "gui": False,
+            "qt": False,
+        })
+        for row in ignored_matrix["rows"]:
+            if row.get("planned") or row.get("qt"):
+                row["suites"].append("chaos-ignored-row-suite")
+        write(policy_isolation_path, json.dumps(ignored_matrix, indent=2) + "\n")
+        assert qt_free_inventory_discrepancies(policy_path, policy_isolation_path) == [], (
+            "planned and Qt isolation rows must not count toward the active Qt-free inventory"
+        )
+
+        guards_matrix = json.loads(json.dumps(matrix))
+        for row in guards_matrix["rows"]:
+            if not row.get("planned") and not row.get("qt"):
+                row["suites"].append("chaos-architecture-guards")
+                break
+        write(policy_isolation_path, json.dumps(guards_matrix, indent=2) + "\n")
+        guards_errors = qt_free_inventory_discrepancies(policy_path, policy_isolation_path)
+        assert len(guards_errors) == 1 and "chaos-architecture-guards" in guards_errors[0], (
+            "chaos-architecture-guards must be excluded from the policy side only: "
+            f"{guards_errors}"
+        )
+
+
 def test_live_repo(repo: Path) -> None:
     allowlist = repo / "tests/architecture/allowlist.json"
     proc = subprocess.run(
@@ -3096,8 +3394,18 @@ def main() -> int:
     runner.case("positive: current source-interaction boundary reader compiles, links and runs with only its usage root",
                 lambda: test_current_source_interaction_boundary_reader(repo))
     runner.case("positive: live repository graph and header guards pass", lambda: test_live_repo(repo))
+    runner.case("positive: live Qt-free suite inventories match policy and active rows",
+                lambda: test_live_qt_free_suite_inventory(repo))
+    runner.case("fixtures: Qt-free suite inventory drift is reported by name in both directions",
+                lambda: test_qt_free_suite_inventory_drift_fixture(repo))
     runner.case("positive: live desktop GUI suites are split by topic without test-body aggregation",
                 lambda: test_live_split_gui_suites(repo))
+    runner.expect_pass("positive: Tools SQLite package, runtime, direct and alias links pass",
+                       add_tools_module)
+    runner.expect_pass("positive: non-Tools target transitive static SQLite closure passes",
+                       mut_sqlite_transitive_static_closure)
+    runner.expect_pass("positive: required parameter I/O suite registration passes",
+                       mut_parameter_io_suite_registered)
     runner.expect_pass("positive: baseline fixture project passes")
     runner.expect_pass("positive: approved matching exception suppresses violation", mut_used_exception)
     runner.expect_pass("positive: named test-only exception suppresses test consumer violation", mut_used_test_exception)
@@ -3170,6 +3478,121 @@ def main() -> int:
     runner.expect_reject("graph: reverse model edge rejected", mut_reverse_model_edge,
                          [("forbidden-direct-link", "chaos-source-interaction")])
     runner.expect_reject("graph: missing required suite", mut_missing_suite, [("missing-required-suite", "chaos-simulation")])
+    for sqlite_form in (
+        "sqlite3",
+        "sqlite3.lib",
+        "libsqlite3",
+        "libsqlite3.lib",
+        "sqlite3.so",
+        "libsqlite3.so",
+        "libsqlite3.so.0",
+        "libsqlite3.so.0.8.6",
+        "sqlite3.a",
+        "libsqlite3.a",
+        "libsqlite3.dylib",
+        "libsqlite3.dll",
+        "libsqlite3.dll.a",
+        "/usr/lib/x86_64-linux-gnu/libsqlite3.so.0",
+        "SQLite::SQLite3",
+        "SQLite3::SQLite3",
+        "sqlite3-runtime",
+        "sqlite3_runtime",
+        "-lsqlite3",
+    ):
+        runner.expect_reject(
+            f"graph: SQLite link form {sqlite_form} rejected outside Tools",
+            make_sqlite_link_mutation(sqlite_form),
+            [
+                ("forbidden-sqlite-link", "target=chaos-simulation"),
+                ("forbidden-sqlite-link", "source=src/simulation/CMakeLists.txt"),
+                ("forbidden-sqlite-link", sqlite_form),
+            ],
+        )
+    runner.expect_reject(
+        "graph: SQLite alias chain rejected outside Tools",
+        mut_sqlite_alias_chain,
+        [
+            ("forbidden-sqlite-link", "SQLite::SQLite3"),
+            ("forbidden-sqlite-link", "sqlite-package-alias-2"),
+        ],
+    )
+    runner.expect_reject(
+        "graph: SQLite imported target location rejected outside Tools",
+        mut_sqlite_imported_target,
+        [
+            ("forbidden-sqlite-link", "target=chaos-simulation"),
+            ("forbidden-sqlite-link", "destination=storage-runtime"),
+            ("forbidden-sqlite-link", "libsqlite3.so.0"),
+        ],
+    )
+    runner.expect_reject(
+        "graph: SQLite alias of imported target location rejected outside Tools",
+        mut_sqlite_imported_target_alias,
+        [
+            ("forbidden-sqlite-link", "target=chaos-simulation"),
+            ("forbidden-sqlite-link", "destination=storage-runtime"),
+            ("forbidden-sqlite-link", "storage-alias"),
+        ],
+    )
+    runner.expect_reject(
+        "graph: SQLite imported target location in multi-target set_property rejected",
+        mut_sqlite_multi_target_set_property,
+        [
+            ("forbidden-sqlite-link", "target=chaos-simulation"),
+            ("forbidden-sqlite-link", "destination=storage-target-b"),
+            ("forbidden-sqlite-link", "libsqlite3.so.0"),
+        ],
+    )
+    runner.expect_reject(
+        "graph: SQLite imported target IMPORTED_IMPLIB rejected outside Tools",
+        mut_sqlite_imported_implib,
+        [
+            ("forbidden-sqlite-link", "target=chaos-simulation"),
+            ("forbidden-sqlite-link", "destination=storage-runtime"),
+            ("forbidden-sqlite-link", "sqlite3.lib"),
+        ],
+    )
+    runner.expect_reject(
+        "graph: unresolved imported target location fails closed",
+        mut_sqlite_imported_location_unresolved,
+        [("unresolved-cmake-variable", "${SQLITE_LIBRARY}")],
+    )
+    runner.expect_reject(
+        "graph: SQLite imported interface link property rejected outside Tools",
+        mut_sqlite_imported_interface_property,
+        [
+            ("forbidden-sqlite-link", "target=chaos-simulation"),
+            ("forbidden-sqlite-link", "storage-wrapper"),
+            ("forbidden-sqlite-link", "sqlite3"),
+        ],
+    )
+    runner.expect_reject(
+        "graph: SQLite imported interface target_link_libraries rejected outside Tools",
+        mut_sqlite_imported_interface_target_link,
+        [
+            ("forbidden-sqlite-link", "target=chaos-simulation"),
+            ("forbidden-sqlite-link", "storage-wrapper"),
+            ("forbidden-sqlite-link", "sqlite3"),
+        ],
+    )
+    runner.expect_reject(
+        "graph: SQLite link in non-Tools test target rejected",
+        mut_sqlite_test_target_link,
+        [
+            ("forbidden-sqlite-link", "target=chaos-test"),
+            ("forbidden-sqlite-link", "sqlite3"),
+        ],
+    )
+    runner.expect_reject(
+        "graph: renamed parameter I/O suite reported missing",
+        mut_parameter_io_suite_renamed,
+        [("missing-required-suite", "chaos-simulation-parameter-definitions-io")],
+    )
+    runner.expect_reject(
+        "graph: removed parameter I/O suite reported missing",
+        mut_parameter_io_suite_removed,
+        [("missing-required-suite", "chaos-simulation-parameter-definitions-io")],
+    )
     runner.expect_reject("exceptions: unapproved exception", mut_unapproved_exception, [("unapproved-exception", "missing-approval")])
     runner.expect_reject("exceptions: whitespace approval rejected", mut_unapproved_whitespace_exception,
                          [("unapproved-exception", "blank-approval")])
