@@ -1,0 +1,142 @@
+#!/usr/bin/env bash
+# Created by DeepSeek V4.1 Flash 1214 (opencode-go/deepseek-v4.1-flash).
+# Run the full desktop suite and preserve fail-closed per-case CTest and QTest
+# skip evidence for the final candidate. Build the tree first.
+set -uo pipefail
+
+ROOT="$(git rev-parse --show-toplevel)"
+BUILD_DIR="${CHAOS_DESKTOP_BUILD_DIR:-${ROOT}/build/space-view}"
+if [[ $# -gt 0 ]]; then
+    BUILD_DIR="$1"
+fi
+case "${BUILD_DIR}" in
+    /*) ;;
+    *) BUILD_DIR="${ROOT}/${BUILD_DIR}" ;;
+esac
+
+TESTING_DIR="${BUILD_DIR}/Testing"
+JUNIT="${TESTING_DIR}/full-desktop-junit.xml"
+LASTTEST="${TESTING_DIR}/full-desktop-lasttest.log"
+REVISION="${TESTING_DIR}/full-desktop-revision.txt"
+mkdir -p "${TESTING_DIR}"
+rm -f "${JUNIT}" "${LASTTEST}" "${REVISION}"
+
+ctest --test-dir "${BUILD_DIR}" --output-on-failure \
+    --output-junit "${JUNIT}" \
+    --test-output-size-passed 10485760 \
+    --test-output-size-failed 10485760
+ctest_rc=$?
+
+if [[ -f "${TESTING_DIR}/Temporary/LastTest.log" ]]; then
+    cp "${TESTING_DIR}/Temporary/LastTest.log" "${LASTTEST}"
+fi
+{
+    git -C "${ROOT}" rev-parse HEAD
+    echo 'working-tree-status:'
+    git -C "${ROOT}" status --porcelain=v1
+    echo 'worktree-diff-sha256:'
+    git -C "${ROOT}" diff | sha256sum
+} > "${REVISION}"
+
+python3 - "${TESTING_DIR}" <<'PY'
+import re
+import sys
+import xml.etree.ElementTree as ET
+from pathlib import Path
+
+testing = Path(sys.argv[1])
+junit = testing / "full-desktop-junit.xml"
+lasttest = testing / "full-desktop-lasttest.log"
+errors = []
+expected_cases = 25
+qt_cases = [
+    "space-view-rendering",
+    "space-view-rendering-dpr2",
+    "space-view-input",
+    "space-view-input-dpr2",
+    "space-view-popup",
+    "space-view-popup-dpr2",
+    "space-view-run-lifecycle",
+    "space-view-run-lifecycle-dpr2",
+]
+
+if not junit.is_file():
+    errors.append(f"missing JUnit evidence file: {junit}")
+else:
+    try:
+        root = ET.parse(junit).getroot()
+        cases = list(root.iter("testcase"))
+        names = {}
+        for case in cases:
+            name = case.get("name") or ""
+            names.setdefault(name, []).append(case)
+        if len(cases) != expected_cases:
+            errors.append(f"expected {expected_cases} CTest cases, found {len(cases)}")
+        for name, entries in sorted(names.items()):
+            if len(entries) != 1:
+                errors.append(f"duplicate CTest outcome for {name}")
+                continue
+            case = entries[0]
+            status = case.get("status")
+            child_tags = {child.tag for child in list(case)}
+            if status != "run" or child_tags & {"failure", "error", "skipped"}:
+                errors.append(
+                    f"CTest case {name} has non-passing outcome "
+                    f"status={status!r} children={sorted(child_tags)}"
+                )
+    except Exception as exc:
+        errors.append(f"invalid JUnit evidence: {exc}")
+
+if not lasttest.is_file():
+    errors.append(f"missing LastTest.log evidence file: {lasttest}")
+else:
+    text = lasttest.read_text(encoding="utf-8", errors="replace")
+    sections = {}
+    current = None
+    for line in text.splitlines():
+        match = re.match(r"^\s*\d+/\d+ Testing: (.+?)\s*$", line)
+        if match:
+            current = match.group(1)
+            sections.setdefault(current, [])
+            continue
+        if current is not None:
+            sections[current].append(line)
+    qt_summary = []
+    for name in qt_cases:
+        lines = sections.get(name)
+        if lines is None:
+            errors.append(f"missing LastTest.log section for QTest suite {name}")
+            continue
+        body = "\n".join(lines)
+        totals = re.findall(
+            r"^Totals:\s*(\d+)\s+passed,\s*(\d+)\s+failed,\s*(\d+)\s+skipped,\s*(\d+)\s+blacklisted",
+            body,
+            re.M,
+        )
+        if len(totals) != 1:
+            errors.append(f"QTest suite {name} has {len(totals)} Totals lines, expected 1")
+            continue
+        passed, failed, skipped, blacklisted = map(int, totals[0])
+        if failed or skipped or blacklisted or passed <= 0:
+            errors.append(
+                f"QTest suite {name} non-passing totals: "
+                f"passed={passed} failed={failed} skipped={skipped} blacklisted={blacklisted}"
+            )
+        qt_summary.append(f"{name}={passed} passed/{skipped} skipped")
+    if not errors:
+        print(
+            "full-desktop evidence: 25 CTest cases passed/0 skipped; "
+            "8 QTest suites 0 skipped (" + "; ".join(qt_summary) + ")"
+        )
+
+if errors:
+    for error in errors:
+        print(f"full-desktop evidence error: {error}", file=sys.stderr)
+    sys.exit(1)
+PY
+validate_rc=$?
+
+if [[ ${ctest_rc} -ne 0 ]]; then
+    exit "${ctest_rc}"
+fi
+exit "${validate_rc}"

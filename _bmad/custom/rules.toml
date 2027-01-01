@@ -155,3 +155,31 @@ persistent_facts = [
 persistent_facts = [
   "When an awaiting-operator result sets `followup_review_recommended: true` or the story requires a separate reviewer audit, record in the confirmation/closure receipt whether that follow-up review or audit ran and its commit/result; do not let `bmad-loop confirm` silently skip a recommended follow-up review.",
 ]
+
+[[rules]]
+id = "verify-evidence-executed-not-configured"
+match = "bmad-*"
+
+[rules.agent]
+persistent_facts = [
+  "Treat verification as satisfied only from an executed log or artifact of the actual command: confirm the verify run executed it and that the required JUnit, LastTest.log, per-case CTest and per-suite QTest skip evidence exists for the final candidate. A configuration edit, especially to gitignored `.bmad-loop/policy.toml`, is not evidence until executed; if the orchestrator cannot execute or preserve required checks, record an explicit operator gate instead of claiming completion.",
+]
+
+[rules.workflow]
+persistent_facts = [
+  "Treat verification as satisfied only from an executed log or artifact of the actual command: confirm the verify run executed it and that the required JUnit, LastTest.log, per-case CTest and per-suite QTest skip evidence exists for the final candidate. A configuration edit, especially to gitignored `.bmad-loop/policy.toml`, is not evidence until executed; if the orchestrator cannot execute or preserve required checks, record an explicit operator gate instead of claiming completion.",
+]
+
+[[rules]]
+id = "close-built-hitl-before-dependent"
+match = "bmad-*"
+
+[rules.agent]
+persistent_facts = [
+  "Before resuming a bmad-loop run after an interactive `hitl` story, confirm that story's ticket is closed (`status: done`) or has an explicit recorded acceptance; a foreign-active `built`/`review` row must be closed before dependent stories start.",
+]
+
+[rules.workflow]
+persistent_facts = [
+  "Before resuming a bmad-loop run after an interactive `hitl` story, confirm that story's ticket is closed (`status: done`) or has an explicit recorded acceptance; a foreign-active `built`/`review` row must be closed before dependent stories start.",
+]
