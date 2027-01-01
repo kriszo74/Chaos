@@ -5,6 +5,7 @@ add_library(chaos-simulation STATIC
     internal/roles.cpp
     internal/schedule.cpp
     internal/simulation.cpp
+    internal/snapshot.cpp
     internal/startup.cpp)
 target_compile_features(chaos-simulation PUBLIC cxx_std_17)
 target_include_directories(chaos-simulation PUBLIC

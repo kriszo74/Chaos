@@ -1,7 +1,7 @@
 // Created by DeepSeek V4.1 Flash 1214 (opencode-go/deepseek-v4.1-flash).
 #pragma once
 
-#include "chaos/simulation/geometry.h"
+#include "geometry.h"
 #include "chaos/simulation/values/roles.h"
 
 #include <vector>

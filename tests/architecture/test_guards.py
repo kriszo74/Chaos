@@ -2673,6 +2673,122 @@ def test_current_negative_policy_readers(repo: Path) -> None:
         )
 
 
+SIMULATION_DIRECT_CONSUMER_ROOTS = [
+    "src/simulation/include",
+    "src/simulation/values/include",
+]
+
+DIRECT_CONSUMER_NEGATIVE_READERS = {
+    "geometry-through-simulation-header.cpp": ("simulationGeometry",),
+    "geometry-through-direct-header.cpp": (
+        "chaos/simulation/geometry.h",
+        "simulationGeometry",
+    ),
+    "source-role-through-simulation-header.cpp": ("sourceRole",),
+    "source-role-through-direct-header.cpp": (
+        "chaos/simulation/roles.h",
+        "sourceRole",
+    ),
+    "shell-role-through-simulation-header.cpp": ("shellRole",),
+    "shell-role-through-direct-header.cpp": (
+        "chaos/simulation/roles.h",
+        "shellRole",
+    ),
+    "shell-roles-through-simulation-header.cpp": ("shellRoles",),
+    "shell-roles-through-direct-header.cpp": (
+        "chaos/simulation/roles.h",
+        "shellRoles",
+    ),
+}
+
+
+def _direct_consumer_include_roots(repo: Path) -> List[Path]:
+    allowlist = json.loads((repo / "tests/architecture/allowlist.json").read_text(encoding="utf-8"))
+    approved_simulation = list(allowlist["approved_exports"]["chaos-simulation"])
+    assert sorted(approved_simulation) == sorted(SIMULATION_DIRECT_CONSUMER_ROOTS), (
+        f"Simulation direct-consumer include roots must match approved exports: {approved_simulation}"
+    )
+    roots: List[str] = []
+    for target in ("chaos-simulation", "chaos-interaction", "chaos-tools"):
+        for root in allowlist["approved_exports"][target]:
+            if root not in roots:
+                roots.append(root)
+    resolved = [(repo / root).resolve() for root in roots]
+    assert all(root.is_dir() for root in resolved), f"missing approved export root: {resolved}"
+    return resolved
+
+
+def test_current_direct_consumer_simulation_boundary(repo: Path) -> None:
+    simulation_include = repo / "src/simulation/include/chaos/simulation"
+    for hidden in ("geometry.h", "roles.h"):
+        assert not (simulation_include / hidden).exists(), (
+            f"hidden Simulation helper header remains public: {hidden}"
+        )
+    negative_dir = repo / "tests/architecture/fixtures/current/direct-consumer-negative"
+    files = sorted(negative_dir.glob("*.cpp"))
+    assert {path.name for path in files} == set(DIRECT_CONSUMER_NEGATIVE_READERS), (
+        f"direct-consumer negative probe roster differs: {[path.name for path in files]}"
+    )
+    compiler = os.environ.get("CXX", "c++")
+    include_roots = _direct_consumer_include_roots(repo)
+    for source in files:
+        cmd = [compiler, "-std=c++17", "-fsyntax-only"]
+        for root in include_roots:
+            cmd.extend(["-I", str(root)])
+        cmd.append(str(source))
+        proc = subprocess.run(cmd, capture_output=True, text=True, cwd=repo)
+        output = proc.stdout + proc.stderr
+        assert proc.returncode != 0, (
+            f"direct-consumer negative probe unexpectedly compiled: {source.name}\n{output}"
+        )
+        expected_tokens = DIRECT_CONSUMER_NEGATIVE_READERS[source.name]
+        assert any(token in output for token in expected_tokens), (
+            f"direct-consumer negative probe {source.name} failed without naming "
+            f"{expected_tokens!r}:\n{output}"
+        )
+    positive = repo / "tests/architecture/fixtures/current/simulation_classify_consumer.cpp"
+    quoted_includes = re.findall(r'#include\s+"([^"]+)"', positive.read_text(encoding="utf-8"))
+    assert quoted_includes == ["chaos/simulation/simulation.h"], (
+        f"Simulation classify consumer must include only chaos/simulation/simulation.h, got {quoted_includes}"
+    )
+    with tempfile.TemporaryDirectory(prefix="chaos-simulation-classify-consumer-") as tmp:
+        project = Path(tmp) / "project"
+        shutil.copytree(repo / "src/source-interaction", project / "src/source-interaction")
+        shutil.copytree(repo / "src/simulation", project / "src/simulation")
+        write(project / "CMakeLists.txt", """cmake_minimum_required(VERSION 3.21)
+project(ChaosSimulationClassifyConsumer LANGUAGES CXX)
+add_subdirectory(src/source-interaction)
+add_subdirectory(src/simulation)
+add_executable(simulation-classify-consumer simulation_classify_consumer.cpp)
+target_compile_features(simulation-classify-consumer PRIVATE cxx_std_17)
+target_link_libraries(simulation-classify-consumer PRIVATE chaos-simulation)
+""")
+        write(project / "simulation_classify_consumer.cpp", positive.read_text(encoding="utf-8"))
+        build = Path(tmp) / "build"
+        configure = subprocess.run(
+            ["cmake", "-S", str(project), "-B", str(build), "-DCMAKE_DISABLE_FIND_PACKAGE_Qt6=ON"],
+            capture_output=True, text=True, timeout=120,
+        )
+        assert configure.returncode == 0, (
+            f"Simulation classify consumer CMake configure failed:\n{configure.stdout}{configure.stderr}"
+        )
+        build_proc = subprocess.run(
+            ["cmake", "--build", str(build), "--parallel", "2"],
+            capture_output=True, text=True, timeout=180,
+        )
+        assert build_proc.returncode == 0, (
+            f"Simulation classify consumer CMake build failed:\n{build_proc.stdout}{build_proc.stderr}"
+        )
+        run_proc = subprocess.run(
+            [str(build / "simulation-classify-consumer")],
+            capture_output=True, text=True, timeout=30,
+        )
+        assert run_proc.returncode == 0, (
+            f"Simulation classify consumer failed its checks (exit {run_proc.returncode}):\n"
+            f"{run_proc.stdout}{run_proc.stderr}"
+        )
+
+
 def test_current_data_only_value_reader(repo: Path) -> None:
     source = repo / "tests/architecture/fixtures/current/data_only_value_reader.cpp"
     with tempfile.TemporaryDirectory(prefix="chaos-value-reader-") as tmp:
@@ -2973,6 +3089,8 @@ def main() -> int:
                 lambda: test_current_legal_reader(repo))
     runner.case("negative: current facade hides policy names and internal headers",
                 lambda: test_current_negative_policy_readers(repo))
+    runner.case("positive: direct Simulation consumer classifies while hidden helpers stay unreachable",
+                lambda: test_current_direct_consumer_simulation_boundary(repo))
     runner.case("positive: current data-only value reader compiles with only values root",
                 lambda: test_current_data_only_value_reader(repo))
     runner.case("positive: current source-interaction boundary reader compiles, links and runs with only its usage root",

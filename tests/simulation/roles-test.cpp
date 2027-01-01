@@ -1,6 +1,6 @@
 // Created by DeepSeek V4.1 Flash 1214 (opencode-go/deepseek-v4.1-flash).
-#include "chaos/simulation/geometry.h"
-#include "chaos/simulation/roles.h"
+#include "../../src/simulation/internal/geometry.h"
+#include "../../src/simulation/internal/roles.h"
 
 #include <array>
 #include <cstdint>
