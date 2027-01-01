@@ -302,6 +302,196 @@ def mut_missing_suite(root: Path) -> None:
     write(root / "tests/CMakeLists.txt", "# suite removed\n")
 
 
+def make_sqlite_link_mutation(item: str) -> CaseFn:
+    def mutate(root: Path) -> None:
+        cmake = root / "src/simulation/CMakeLists.txt"
+        cmake.write_text(cmake.read_text() + f"target_link_libraries(chaos-simulation PRIVATE {item})\n")
+    return mutate
+
+
+def mut_sqlite_alias_chain(root: Path) -> None:
+    cmake = root / "src/simulation/CMakeLists.txt"
+    cmake.write_text(
+        cmake.read_text()
+        + "add_library(sqlite-package-alias ALIAS SQLite::SQLite3)\n"
+        + "add_library(sqlite-package-alias-2 ALIAS sqlite-package-alias)\n"
+        + "target_link_libraries(chaos-simulation PRIVATE sqlite-package-alias-2)\n"
+    )
+
+
+def mut_sqlite_imported_target(root: Path) -> None:
+    cmake = root / "src/simulation/CMakeLists.txt"
+    cmake.write_text(
+        cmake.read_text()
+        + "add_library(storage-runtime UNKNOWN IMPORTED)\n"
+        + "set_target_properties(storage-runtime PROPERTIES IMPORTED_LOCATION \"/usr/lib/x86_64-linux-gnu/libsqlite3.so.0\")\n"
+        + "target_link_libraries(chaos-simulation PRIVATE storage-runtime)\n"
+    )
+
+
+def mut_sqlite_imported_target_alias(root: Path) -> None:
+    cmake = root / "src/simulation/CMakeLists.txt"
+    cmake.write_text(
+        cmake.read_text()
+        + "add_library(storage-runtime UNKNOWN IMPORTED)\n"
+        + "set_property(TARGET storage-runtime PROPERTY IMPORTED_LOCATION_RELEASE /usr/lib/x86_64-linux-gnu/libsqlite3.so.0.8.6)\n"
+        + "add_library(storage-alias ALIAS storage-runtime)\n"
+        + "target_link_libraries(chaos-simulation PRIVATE storage-alias)\n"
+    )
+
+
+def mut_sqlite_multi_target_set_property(root: Path) -> None:
+    cmake = root / "src/simulation/CMakeLists.txt"
+    cmake.write_text(
+        cmake.read_text()
+        + "add_library(storage-target-a UNKNOWN IMPORTED)\n"
+        + "add_library(storage-target-b UNKNOWN IMPORTED)\n"
+        + "set_property(TARGET storage-target-a storage-target-b PROPERTY IMPORTED_LOCATION /usr/lib/x86_64-linux-gnu/libsqlite3.so.0)\n"
+        + "target_link_libraries(chaos-simulation PRIVATE storage-target-b)\n"
+    )
+
+
+def mut_sqlite_imported_implib(root: Path) -> None:
+    cmake = root / "src/simulation/CMakeLists.txt"
+    cmake.write_text(
+        cmake.read_text()
+        + "add_library(storage-runtime UNKNOWN IMPORTED)\n"
+        + "set_target_properties(storage-runtime PROPERTIES IMPORTED_IMPLIB \"C:/sqlite/sqlite3.lib\")\n"
+        + "target_link_libraries(chaos-simulation PRIVATE storage-runtime)\n"
+    )
+
+
+def mut_sqlite_imported_location_unresolved(root: Path) -> None:
+    cmake = root / "src/simulation/CMakeLists.txt"
+    cmake.write_text(
+        cmake.read_text()
+        + "add_library(storage-runtime UNKNOWN IMPORTED)\n"
+        + "set_target_properties(storage-runtime PROPERTIES IMPORTED_LOCATION \"${SQLITE_LIBRARY}\")\n"
+        + "target_link_libraries(chaos-simulation PRIVATE storage-runtime)\n"
+    )
+
+
+def mut_sqlite_imported_interface_property(root: Path) -> None:
+    cmake = root / "src/simulation/CMakeLists.txt"
+    cmake.write_text(
+        cmake.read_text()
+        + "add_library(storage-wrapper INTERFACE IMPORTED)\n"
+        + "set_target_properties(storage-wrapper PROPERTIES INTERFACE_LINK_LIBRARIES sqlite3)\n"
+        + "target_link_libraries(chaos-simulation PRIVATE storage-wrapper)\n"
+    )
+
+
+def mut_sqlite_imported_interface_target_link(root: Path) -> None:
+    cmake = root / "src/simulation/CMakeLists.txt"
+    cmake.write_text(
+        cmake.read_text()
+        + "add_library(storage-wrapper INTERFACE IMPORTED)\n"
+        + "target_link_libraries(storage-wrapper INTERFACE sqlite3)\n"
+        + "target_link_libraries(chaos-simulation PRIVATE storage-wrapper)\n"
+    )
+
+
+def add_tools_module(root: Path) -> None:
+    data = load_allowlist(root)
+    data["modules"]["tools"] = {
+        "path": "src/tools",
+        "production_targets": ["chaos-tools"],
+        "test_targets": [],
+        "source_paths": ["src/tools/**"],
+        "pure": True,
+        "planned": False,
+        "public_header_roots": [],
+        "value_header_roots": [],
+        "internal_paths": ["src/tools/internal/**"],
+    }
+    data["approved_exports"]["chaos-tools"] = []
+    save_allowlist(root, data)
+    write(root / "src/tools/CMakeLists.txt", """add_library(sqlite3-runtime UNKNOWN IMPORTED)
+add_library(storage-runtime UNKNOWN IMPORTED)
+set_target_properties(storage-runtime PROPERTIES IMPORTED_LOCATION "/usr/lib/x86_64-linux-gnu/libsqlite3.so.0")
+add_library(storage-implib UNKNOWN IMPORTED)
+set_target_properties(storage-implib PROPERTIES IMPORTED_IMPLIB "C:/sqlite/sqlite3.lib")
+add_library(storage-wrapper INTERFACE IMPORTED)
+set_target_properties(storage-wrapper PROPERTIES INTERFACE_LINK_LIBRARIES sqlite3)
+add_library(storage-alias ALIAS storage-runtime)
+add_library(sqlite-package-alias ALIAS SQLite::SQLite3)
+add_library(chaos-tools STATIC tools.cpp)
+target_link_libraries(chaos-tools PRIVATE
+    SQLite::SQLite3
+    SQLite3::SQLite3
+    sqlite3-runtime
+    sqlite3_runtime
+    storage-runtime
+    storage-implib
+    storage-wrapper
+    storage-alias
+    sqlite-package-alias
+    sqlite3
+    sqlite3.lib
+    libsqlite3
+    libsqlite3.lib
+    libsqlite3.so.0
+    libsqlite3.so.0.8.6
+    libsqlite3.a
+    libsqlite3.dylib
+    libsqlite3.dll
+    libsqlite3.dll.a
+    -lsqlite3
+    /usr/lib/x86_64-linux-gnu/libsqlite3.so.0)
+""")
+    write(root / "src/tools/tools.cpp", "int toolFixture() { return 0; }\n")
+    main = root / "CMakeLists.txt"
+    main.write_text(main.read_text().replace(
+        "add_subdirectory(src/gui)",
+        "add_subdirectory(src/tools)\nadd_subdirectory(src/gui)",
+    ))
+
+
+def mut_sqlite_transitive_static_closure(root: Path) -> None:
+    add_tools_module(root)
+    data = load_allowlist(root)
+    data["allowed_edges"].append({"from": "gui", "to": "tools"})
+    save_allowlist(root, data)
+    cmake = root / "src/gui/CMakeLists.txt"
+    cmake.write_text(cmake.read_text().replace(
+        "target_link_libraries(chaos PRIVATE chaos-interaction)",
+        "target_link_libraries(chaos PRIVATE chaos-interaction chaos-tools)",
+    ))
+
+
+def mut_sqlite_test_target_link(root: Path) -> None:
+    data = load_allowlist(root)
+    data["modules"]["gui"]["test_targets"].append("chaos-test")
+    save_allowlist(root, data)
+    write(root / "src/gui/test.cpp", "int main() { return 0; }\n")
+    cmake = root / "src/gui/CMakeLists.txt"
+    cmake.write_text(cmake.read_text() + """add_executable(chaos-test test.cpp)
+target_link_libraries(chaos-test PRIVATE sqlite3)
+""")
+
+
+def require_parameter_io_suite(root: Path) -> None:
+    data = load_allowlist(root)
+    data["required_test_suites"].append("chaos-simulation-parameter-definitions-io")
+    save_allowlist(root, data)
+
+
+def mut_parameter_io_suite_registered(root: Path) -> None:
+    require_parameter_io_suite(root)
+    tests = root / "tests/CMakeLists.txt"
+    tests.write_text(tests.read_text() + "add_test(NAME chaos-simulation-parameter-definitions-io COMMAND true)\n")
+
+
+def mut_parameter_io_suite_renamed(root: Path) -> None:
+    require_parameter_io_suite(root)
+    tests = root / "tests/CMakeLists.txt"
+    tests.write_text(tests.read_text() + "add_test(NAME chaos-simulation-parameter-definitions-io-old COMMAND true)\n")
+
+
+def mut_parameter_io_suite_removed(root: Path) -> None:
+    require_parameter_io_suite(root)
+
+
 def mut_reverse_model_edge(root: Path) -> None:
     data = load_allowlist(root)
     data["modules"]["source-interaction"] = {
@@ -1364,6 +1554,30 @@ def test_scope_ticket_tampering_rejected() -> None:
         assert "out-of-scope-path" in output and "src/forbidden/file.txt" in output, output
 
 
+def test_scope_narrowing_accepted_and_widening_rejected() -> None:
+    with tempfile.TemporaryDirectory(prefix="chaos-scope-narrow-") as tmp:
+        repo, scope_file, trusted = make_scope_repo(Path(tmp))
+        narrowed = dict(trusted)
+        narrowed["allowed_paths"] = [
+            "src/allowed/file.txt",
+            "tests/result/sub/**",
+            "tests/architecture/scope.json",
+        ]
+        write(scope_file, json.dumps(narrowed, indent=2) + "\n")
+        write(repo / "src/allowed/file.txt", "changed\n")
+        write(repo / "tests/result/sub/new.md", "narrowed result\n")
+        proc = run_scope(repo, scope_file)
+        output = proc.stdout + proc.stderr
+        assert proc.returncode == 0, f"narrowed scope unexpectedly failed:\n{output}"
+        widened = dict(narrowed)
+        widened["allowed_paths"] = list(narrowed["allowed_paths"]) + ["src/forbidden/**"]
+        write(scope_file, json.dumps(widened, indent=2) + "\n")
+        proc = run_scope(repo, scope_file)
+        output = proc.stdout + proc.stderr
+        assert proc.returncode != 0, f"widened scope unexpectedly passed:\n{output}"
+        assert "untrusted-scope-rewrite" in output, output
+
+
 def test_invalid_today() -> None:
     with tempfile.TemporaryDirectory(prefix="chaos-arch-fixture-") as tmp:
         root = Path(tmp)
@@ -1867,6 +2081,234 @@ add_test(NAME unexpected-suite COMMAND fixture-test)
             raise AssertionError("isolation matrix unexpectedly accepted an extra suite")
 
 
+def test_isolation_matrix_junit_outcome_fixture() -> None:
+    import isolation_matrix
+
+    with tempfile.TemporaryDirectory(prefix="chaos-matrix-outcomes-") as tmp:
+        root = Path(tmp)
+
+        def expect_reject(name: str, content: str, expected: List[str], suites: List[str] | None = None) -> None:
+            path = root / name
+            write(path, content)
+            try:
+                isolation_matrix.validate_junit_outcomes(path, "fixture-row", suites or ["fixture-suite"])
+            except AssertionError as exc:
+                message = str(exc)
+                for text in expected:
+                    assert text in message, f"expected {text!r} in {message!r}"
+            else:
+                raise AssertionError(f"isolation matrix accepted invalid JUnit result {name}")
+
+        positive = root / "positive.xml"
+        write(positive, """<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="Linux-c++" tests="2">
+  <testcase name="fixture-one" classname="fixture-one" time="0" status="run"/>
+  <testcase name="fixture-two" classname="fixture-two" time="0" status="run"/>
+</testsuite>
+""")
+        verified = isolation_matrix.validate_junit_outcomes(
+            positive, "fixture-row", ["fixture-one", "fixture-two"]
+        )
+        assert verified == 2, verified
+        multi = root / "multi.xml"
+        write(multi, """<testsuites>
+  <testsuite name="one"><testcase name="fixture-one" status="run"/></testsuite>
+  <testsuite name="two"><testcase name="fixture-two" status="run"/></testsuite>
+</testsuites>
+""")
+        assert isolation_matrix.validate_junit_outcomes(
+            multi, "fixture-row", ["fixture-two", "fixture-one"]
+        ) == 2
+        try:
+            isolation_matrix.validate_junit_outcomes(
+                positive, "fixture-row", ["fixture-one", "fixture-one"]
+            )
+        except AssertionError as exc:
+            message = str(exc)
+            assert "fixture-row: fixture-one: duplicate expected suite" in message, message
+        else:
+            raise AssertionError("isolation matrix accepted duplicate expected suite names")
+
+        expect_reject(
+            "missing.xml",
+            '<testsuite><testcase name="other" status="run"/></testsuite>',
+            ["fixture-row: fixture-suite: missing outcome"],
+        )
+        expect_reject(
+            "skipped.xml",
+            '<testsuite><testcase name="fixture-suite" status="notrun">'
+            '<skipped message="SKIP_RETURN_CODE=0"/></testcase></testsuite>',
+            ["fixture-row: fixture-suite: skipped outcome"],
+        )
+        expect_reject(
+            "skipped-only.xml",
+            '<testsuite><testcase name="fixture-suite" status="run">'
+            '<skipped message="skip"/></testcase></testsuite>',
+            ["fixture-row: fixture-suite: skipped outcome"],
+        )
+        expect_reject(
+            "disabled.xml",
+            '<testsuite><testcase name="fixture-suite" status="disabled"/></testsuite>',
+            ["fixture-row: fixture-suite: disabled outcome"],
+        )
+        expect_reject(
+            "failed.xml",
+            '<testsuite><testcase name="fixture-suite" status="fail">'
+            '<failure message="Failed"/></testcase></testsuite>',
+            ["fixture-row: fixture-suite: failed outcome"],
+        )
+        expect_reject(
+            "error.xml",
+            '<testsuite><testcase name="fixture-suite" status="run">'
+            '<error message="boom"/></testcase></testsuite>',
+            ["fixture-row: fixture-suite: failed outcome"],
+        )
+        expect_reject(
+            "duplicate.xml",
+            """<testsuites>
+  <testsuite><testcase name="fixture-suite" status="run"/></testsuite>
+  <testsuite><testcase name="fixture-suite" status="notrun"><skipped/></testcase></testsuite>
+</testsuites>""",
+            ["fixture-row: fixture-suite: duplicate outcome"],
+        )
+        expect_reject(
+            "unexpected.xml",
+            '<testsuite><testcase name="fixture-suite" status="run"/>'
+            '<testcase name="extra-suite" status="run"/></testsuite>',
+            ["fixture-row: extra-suite: unexpected outcome"],
+        )
+        expect_reject(
+            "unknown-status.xml",
+            '<testsuite><testcase name="fixture-suite" status="mystery"/></testsuite>',
+            ["fixture-row: fixture-suite: malformed outcome"],
+        )
+        expect_reject(
+            "invalid.xml",
+            "<testsuite><testcase",
+            ["fixture-row: malformed JUnit result"],
+        )
+        expect_reject(
+            "root.xml",
+            "<not-junit/>",
+            ["fixture-row: malformed JUnit result"],
+        )
+        expect_reject(
+            "nameless.xml",
+            '<testsuite><testcase status="run"/></testsuite>',
+            ["fixture-row: malformed JUnit result"],
+        )
+        try:
+            isolation_matrix.validate_junit_outcomes(root / "absent.xml", "fixture-row", ["fixture-suite"])
+        except AssertionError as exc:
+            message = str(exc)
+            assert "fixture-row: unreadable JUnit result" in message, message
+        else:
+            raise AssertionError("isolation matrix accepted a missing JUnit file")
+
+
+def test_isolation_matrix_incomplete_outcome_fixture() -> None:
+    import contextlib
+    import io
+    sys.path.insert(0, str(HERE))
+    import isolation_matrix
+
+    with tempfile.TemporaryDirectory(prefix="chaos-matrix-incomplete-") as tmp:
+        root = Path(tmp) / "skip"
+        write(root / "src/simulation/CMakeLists.txt", "add_library(chaos-simulation STATIC source.cpp)\n")
+        write(root / "src/simulation/source.cpp", "int fixtureValue() { return 0; }\n")
+        write(root / "tests/simulation/CMakeLists.txt", """add_executable(fixture-test test.cpp)
+add_test(NAME fixture-suite COMMAND fixture-test)
+set_tests_properties(fixture-suite PROPERTIES SKIP_RETURN_CODE 0)
+""")
+        write(root / "tests/simulation/test.cpp", "int main() { return 0; }\n")
+        allowlist = {
+            "modules": {
+                "simulation": {
+                    "path": "src/simulation",
+                    "production_targets": ["chaos-simulation"],
+                    "test_targets": ["fixture-test"],
+                    "source_paths": ["src/simulation/**"],
+                    "pure": True,
+                    "planned": False,
+                    "public_header_roots": [],
+                    "value_header_roots": [],
+                    "internal_paths": [],
+                }
+            }
+        }
+        row = {
+            "id": "fixture-row",
+            "planned": False,
+            "modules": ["simulation"],
+            "test_modules": ["simulation"],
+            "product_targets": ["chaos-simulation"],
+            "test_targets": ["fixture-test"],
+            "suites": ["fixture-suite"],
+            "gui": False,
+            "qt": False,
+        }
+        output = io.StringIO()
+        try:
+            with contextlib.redirect_stdout(output):
+                isolation_matrix.run_row(root, allowlist, row, "fixture-revision")
+        except AssertionError as exc:
+            message = str(exc)
+            assert "fixture-row: fixture-suite: skipped outcome" in message, message
+            assert "ctest failed" not in message, message
+        else:
+            raise AssertionError("isolation matrix accepted the audited SKIP_RETURN_CODE 0 false pass")
+        assert "PASS fixture-row" not in output.getvalue(), output.getvalue()
+
+        failed_root = Path(tmp) / "failed"
+        write(failed_root / "src/simulation/CMakeLists.txt", "add_library(chaos-simulation STATIC source.cpp)\n")
+        write(failed_root / "src/simulation/source.cpp", "int fixtureValue() { return 0; }\n")
+        write(failed_root / "tests/simulation/CMakeLists.txt", """add_executable(pass-test pass.cpp)
+add_test(NAME fixture-pass COMMAND pass-test)
+add_executable(disabled-test pass.cpp)
+add_test(NAME fixture-disabled COMMAND disabled-test)
+set_tests_properties(fixture-disabled PROPERTIES DISABLED TRUE)
+add_executable(fail-test fail.cpp)
+add_test(NAME fixture-failed COMMAND fail-test)
+""")
+        write(failed_root / "tests/simulation/pass.cpp", "int main() { return 0; }\n")
+        write(failed_root / "tests/simulation/fail.cpp", "int main() { return 3; }\n")
+        failed_allowlist = {
+            "modules": {
+                "simulation": {
+                    "path": "src/simulation",
+                    "production_targets": ["chaos-simulation"],
+                    "test_targets": ["pass-test", "disabled-test", "fail-test"],
+                    "source_paths": ["src/simulation/**"],
+                    "pure": True,
+                    "planned": False,
+                    "public_header_roots": [],
+                    "value_header_roots": [],
+                    "internal_paths": [],
+                }
+            }
+        }
+        failed_row = {
+            "id": "failed-row",
+            "planned": False,
+            "modules": ["simulation"],
+            "test_modules": ["simulation"],
+            "product_targets": ["chaos-simulation"],
+            "test_targets": ["pass-test", "disabled-test", "fail-test"],
+            "suites": ["fixture-pass", "fixture-disabled", "fixture-failed"],
+            "gui": False,
+            "qt": False,
+        }
+        try:
+            with contextlib.redirect_stdout(io.StringIO()):
+                isolation_matrix.run_row(failed_root, failed_allowlist, failed_row, "fixture-revision")
+        except AssertionError as exc:
+            message = str(exc)
+            assert "failed-row: fixture-disabled: disabled outcome" in message, message
+            assert "failed-row: fixture-failed: failed outcome" in message, message
+        else:
+            raise AssertionError("isolation matrix accepted disabled and failed outcomes")
+
+
 def test_isolation_matrix_gui_staging_fixture() -> None:
     import isolation_matrix
 
@@ -2106,6 +2548,7 @@ add_test(NAME fixture-suite COMMAND fixture-test)
         pass_output = pass_proc.stdout + pass_proc.stderr
         assert pass_proc.returncode == 0, pass_output
         assert "PASS active-row" in pass_output, pass_output
+        assert "1 suites passed" in pass_output, pass_output
         write(active_root / "tests/simulation/CMakeLists.txt", """add_executable(fixture-test test.cpp)
 add_test(NAME fixture-suite COMMAND fixture-test)
 add_test(NAME unexpected-suite COMMAND fixture-test)
@@ -2420,6 +2863,122 @@ def test_current_negative_policy_readers(repo: Path) -> None:
         )
 
 
+SIMULATION_DIRECT_CONSUMER_ROOTS = [
+    "src/simulation/include",
+    "src/simulation/values/include",
+]
+
+DIRECT_CONSUMER_NEGATIVE_READERS = {
+    "geometry-through-simulation-header.cpp": ("simulationGeometry",),
+    "geometry-through-direct-header.cpp": (
+        "chaos/simulation/geometry.h",
+        "simulationGeometry",
+    ),
+    "source-role-through-simulation-header.cpp": ("sourceRole",),
+    "source-role-through-direct-header.cpp": (
+        "chaos/simulation/roles.h",
+        "sourceRole",
+    ),
+    "shell-role-through-simulation-header.cpp": ("shellRole",),
+    "shell-role-through-direct-header.cpp": (
+        "chaos/simulation/roles.h",
+        "shellRole",
+    ),
+    "shell-roles-through-simulation-header.cpp": ("shellRoles",),
+    "shell-roles-through-direct-header.cpp": (
+        "chaos/simulation/roles.h",
+        "shellRoles",
+    ),
+}
+
+
+def _direct_consumer_include_roots(repo: Path) -> List[Path]:
+    allowlist = json.loads((repo / "tests/architecture/allowlist.json").read_text(encoding="utf-8"))
+    approved_simulation = list(allowlist["approved_exports"]["chaos-simulation"])
+    assert sorted(approved_simulation) == sorted(SIMULATION_DIRECT_CONSUMER_ROOTS), (
+        f"Simulation direct-consumer include roots must match approved exports: {approved_simulation}"
+    )
+    roots: List[str] = []
+    for target in ("chaos-simulation", "chaos-interaction", "chaos-tools"):
+        for root in allowlist["approved_exports"][target]:
+            if root not in roots:
+                roots.append(root)
+    resolved = [(repo / root).resolve() for root in roots]
+    assert all(root.is_dir() for root in resolved), f"missing approved export root: {resolved}"
+    return resolved
+
+
+def test_current_direct_consumer_simulation_boundary(repo: Path) -> None:
+    simulation_include = repo / "src/simulation/include/chaos/simulation"
+    for hidden in ("geometry.h", "roles.h"):
+        assert not (simulation_include / hidden).exists(), (
+            f"hidden Simulation helper header remains public: {hidden}"
+        )
+    negative_dir = repo / "tests/architecture/fixtures/current/direct-consumer-negative"
+    files = sorted(negative_dir.glob("*.cpp"))
+    assert {path.name for path in files} == set(DIRECT_CONSUMER_NEGATIVE_READERS), (
+        f"direct-consumer negative probe roster differs: {[path.name for path in files]}"
+    )
+    compiler = os.environ.get("CXX", "c++")
+    include_roots = _direct_consumer_include_roots(repo)
+    for source in files:
+        cmd = [compiler, "-std=c++17", "-fsyntax-only"]
+        for root in include_roots:
+            cmd.extend(["-I", str(root)])
+        cmd.append(str(source))
+        proc = subprocess.run(cmd, capture_output=True, text=True, cwd=repo)
+        output = proc.stdout + proc.stderr
+        assert proc.returncode != 0, (
+            f"direct-consumer negative probe unexpectedly compiled: {source.name}\n{output}"
+        )
+        expected_tokens = DIRECT_CONSUMER_NEGATIVE_READERS[source.name]
+        assert any(token in output for token in expected_tokens), (
+            f"direct-consumer negative probe {source.name} failed without naming "
+            f"{expected_tokens!r}:\n{output}"
+        )
+    positive = repo / "tests/architecture/fixtures/current/simulation_classify_consumer.cpp"
+    quoted_includes = re.findall(r'#include\s+"([^"]+)"', positive.read_text(encoding="utf-8"))
+    assert quoted_includes == ["chaos/simulation/simulation.h"], (
+        f"Simulation classify consumer must include only chaos/simulation/simulation.h, got {quoted_includes}"
+    )
+    with tempfile.TemporaryDirectory(prefix="chaos-simulation-classify-consumer-") as tmp:
+        project = Path(tmp) / "project"
+        shutil.copytree(repo / "src/source-interaction", project / "src/source-interaction")
+        shutil.copytree(repo / "src/simulation", project / "src/simulation")
+        write(project / "CMakeLists.txt", """cmake_minimum_required(VERSION 3.21)
+project(ChaosSimulationClassifyConsumer LANGUAGES CXX)
+add_subdirectory(src/source-interaction)
+add_subdirectory(src/simulation)
+add_executable(simulation-classify-consumer simulation_classify_consumer.cpp)
+target_compile_features(simulation-classify-consumer PRIVATE cxx_std_17)
+target_link_libraries(simulation-classify-consumer PRIVATE chaos-simulation)
+""")
+        write(project / "simulation_classify_consumer.cpp", positive.read_text(encoding="utf-8"))
+        build = Path(tmp) / "build"
+        configure = subprocess.run(
+            ["cmake", "-S", str(project), "-B", str(build), "-DCMAKE_DISABLE_FIND_PACKAGE_Qt6=ON"],
+            capture_output=True, text=True, timeout=120,
+        )
+        assert configure.returncode == 0, (
+            f"Simulation classify consumer CMake configure failed:\n{configure.stdout}{configure.stderr}"
+        )
+        build_proc = subprocess.run(
+            ["cmake", "--build", str(build), "--parallel", "2"],
+            capture_output=True, text=True, timeout=180,
+        )
+        assert build_proc.returncode == 0, (
+            f"Simulation classify consumer CMake build failed:\n{build_proc.stdout}{build_proc.stderr}"
+        )
+        run_proc = subprocess.run(
+            [str(build / "simulation-classify-consumer")],
+            capture_output=True, text=True, timeout=30,
+        )
+        assert run_proc.returncode == 0, (
+            f"Simulation classify consumer failed its checks (exit {run_proc.returncode}):\n"
+            f"{run_proc.stdout}{run_proc.stderr}"
+        )
+
+
 def test_current_data_only_value_reader(repo: Path) -> None:
     source = repo / "tests/architecture/fixtures/current/data_only_value_reader.cpp"
     with tempfile.TemporaryDirectory(prefix="chaos-value-reader-") as tmp:
@@ -2543,6 +3102,114 @@ target_link_libraries(source-interaction-boundary-reader PRIVATE chaos-source-in
         assert run_proc.returncode == 0, (
             f"staged boundary reader failed its checks (exit {run_proc.returncode}):\n"
             f"{run_proc.stdout}{run_proc.stderr}"
+        )
+
+
+def qt_free_inventory_discrepancies(allowlist_path: Path, isolation_path: Path) -> List[str]:
+    allowlist = json.loads(allowlist_path.read_text(encoding="utf-8"))
+    matrix = json.loads(isolation_path.read_text(encoding="utf-8"))
+    policy_required = {str(name) for name in allowlist.get("required_test_suites", [])}
+    policy_required.discard("chaos-architecture-guards")
+    active_qt_free = set()
+    for row in matrix.get("rows", []):
+        if not isinstance(row, dict):
+            continue
+        if row.get("planned") or row.get("qt"):
+            continue
+        active_qt_free.update(str(name) for name in row.get("suites", []))
+    discrepancies: List[str] = []
+    for name in sorted(policy_required - active_qt_free):
+        discrepancies.append(
+            f"policy-required Qt-free suite {name} is absent from active Qt-free isolation rows"
+        )
+    for name in sorted(active_qt_free - policy_required):
+        discrepancies.append(
+            f"active Qt-free isolation suite {name} is absent from policy required_test_suites"
+        )
+    return discrepancies
+
+
+def test_live_qt_free_suite_inventory(repo: Path) -> None:
+    allowlist_path = repo / "tests/architecture/allowlist.json"
+    isolation_path = repo / "tests/architecture/isolation-matrix.json"
+    allowlist = json.loads(allowlist_path.read_text(encoding="utf-8"))
+    assert "chaos-simulation-parameter-definitions-io" in allowlist.get("required_test_suites", []), (
+        "policy must require chaos-simulation-parameter-definitions-io"
+    )
+    discrepancies = qt_free_inventory_discrepancies(allowlist_path, isolation_path)
+    assert not discrepancies, (
+        "live Qt-free suite inventories drift: " + "; ".join(discrepancies)
+    )
+
+
+def test_qt_free_suite_inventory_drift_fixture(repo: Path) -> None:
+    allowlist_path = repo / "tests/architecture/allowlist.json"
+    isolation_path = repo / "tests/architecture/isolation-matrix.json"
+    allowlist = json.loads(allowlist_path.read_text(encoding="utf-8"))
+    matrix = json.loads(isolation_path.read_text(encoding="utf-8"))
+    assert any(
+        not isinstance(row, dict) or (not row.get("planned") and not row.get("qt"))
+        for row in matrix.get("rows", [])
+    ), "isolation matrix must contain an active Qt-free row"
+    with tempfile.TemporaryDirectory(prefix="chaos-suite-inventory-") as tmp:
+        policy_path = Path(tmp) / "allowlist.json"
+        policy_isolation_path = Path(tmp) / "isolation-matrix.json"
+        write(policy_path, json.dumps(allowlist, indent=2) + "\n")
+        write(policy_isolation_path, json.dumps(matrix, indent=2) + "\n")
+        assert qt_free_inventory_discrepancies(policy_path, policy_isolation_path) == [], (
+            "matching fixture inventories must pass"
+        )
+
+        drifted_policy = json.loads(json.dumps(allowlist))
+        drifted_policy["required_test_suites"].append("chaos-policy-only-suite")
+        write(policy_path, json.dumps(drifted_policy, indent=2) + "\n")
+        policy_errors = qt_free_inventory_discrepancies(policy_path, policy_isolation_path)
+        assert len(policy_errors) == 1 and "chaos-policy-only-suite" in policy_errors[0], (
+            f"policy-only drift was not reported by name: {policy_errors}"
+        )
+
+        write(policy_path, json.dumps(allowlist, indent=2) + "\n")
+        drifted_matrix = json.loads(json.dumps(matrix))
+        for row in drifted_matrix["rows"]:
+            if not row.get("planned") and not row.get("qt"):
+                row["suites"].append("chaos-isolation-only-suite")
+                break
+        write(policy_isolation_path, json.dumps(drifted_matrix, indent=2) + "\n")
+        isolation_errors = qt_free_inventory_discrepancies(policy_path, policy_isolation_path)
+        assert len(isolation_errors) == 1 and "chaos-isolation-only-suite" in isolation_errors[0], (
+            f"isolation-only drift was not reported by name: {isolation_errors}"
+        )
+
+        ignored_matrix = json.loads(json.dumps(matrix))
+        ignored_matrix["rows"].append({
+            "id": "planned-fixture-row",
+            "planned": True,
+            "modules": [],
+            "test_modules": [],
+            "product_targets": [],
+            "test_targets": [],
+            "suites": ["chaos-planned-row-only-suite"],
+            "gui": False,
+            "qt": False,
+        })
+        for row in ignored_matrix["rows"]:
+            if row.get("planned") or row.get("qt"):
+                row["suites"].append("chaos-ignored-row-suite")
+        write(policy_isolation_path, json.dumps(ignored_matrix, indent=2) + "\n")
+        assert qt_free_inventory_discrepancies(policy_path, policy_isolation_path) == [], (
+            "planned and Qt isolation rows must not count toward the active Qt-free inventory"
+        )
+
+        guards_matrix = json.loads(json.dumps(matrix))
+        for row in guards_matrix["rows"]:
+            if not row.get("planned") and not row.get("qt"):
+                row["suites"].append("chaos-architecture-guards")
+                break
+        write(policy_isolation_path, json.dumps(guards_matrix, indent=2) + "\n")
+        guards_errors = qt_free_inventory_discrepancies(policy_path, policy_isolation_path)
+        assert len(guards_errors) == 1 and "chaos-architecture-guards" in guards_errors[0], (
+            "chaos-architecture-guards must be excluded from the policy side only: "
+            f"{guards_errors}"
         )
 
 
@@ -2720,13 +3387,25 @@ def main() -> int:
                 lambda: test_current_legal_reader(repo))
     runner.case("negative: current facade hides policy names and internal headers",
                 lambda: test_current_negative_policy_readers(repo))
+    runner.case("positive: direct Simulation consumer classifies while hidden helpers stay unreachable",
+                lambda: test_current_direct_consumer_simulation_boundary(repo))
     runner.case("positive: current data-only value reader compiles with only values root",
                 lambda: test_current_data_only_value_reader(repo))
     runner.case("positive: current source-interaction boundary reader compiles, links and runs with only its usage root",
                 lambda: test_current_source_interaction_boundary_reader(repo))
     runner.case("positive: live repository graph and header guards pass", lambda: test_live_repo(repo))
+    runner.case("positive: live Qt-free suite inventories match policy and active rows",
+                lambda: test_live_qt_free_suite_inventory(repo))
+    runner.case("fixtures: Qt-free suite inventory drift is reported by name in both directions",
+                lambda: test_qt_free_suite_inventory_drift_fixture(repo))
     runner.case("positive: live desktop GUI suites are split by topic without test-body aggregation",
                 lambda: test_live_split_gui_suites(repo))
+    runner.expect_pass("positive: Tools SQLite package, runtime, direct and alias links pass",
+                       add_tools_module)
+    runner.expect_pass("positive: non-Tools target transitive static SQLite closure passes",
+                       mut_sqlite_transitive_static_closure)
+    runner.expect_pass("positive: required parameter I/O suite registration passes",
+                       mut_parameter_io_suite_registered)
     runner.expect_pass("positive: baseline fixture project passes")
     runner.expect_pass("positive: approved matching exception suppresses violation", mut_used_exception)
     runner.expect_pass("positive: named test-only exception suppresses test consumer violation", mut_used_test_exception)
@@ -2799,6 +3478,121 @@ def main() -> int:
     runner.expect_reject("graph: reverse model edge rejected", mut_reverse_model_edge,
                          [("forbidden-direct-link", "chaos-source-interaction")])
     runner.expect_reject("graph: missing required suite", mut_missing_suite, [("missing-required-suite", "chaos-simulation")])
+    for sqlite_form in (
+        "sqlite3",
+        "sqlite3.lib",
+        "libsqlite3",
+        "libsqlite3.lib",
+        "sqlite3.so",
+        "libsqlite3.so",
+        "libsqlite3.so.0",
+        "libsqlite3.so.0.8.6",
+        "sqlite3.a",
+        "libsqlite3.a",
+        "libsqlite3.dylib",
+        "libsqlite3.dll",
+        "libsqlite3.dll.a",
+        "/usr/lib/x86_64-linux-gnu/libsqlite3.so.0",
+        "SQLite::SQLite3",
+        "SQLite3::SQLite3",
+        "sqlite3-runtime",
+        "sqlite3_runtime",
+        "-lsqlite3",
+    ):
+        runner.expect_reject(
+            f"graph: SQLite link form {sqlite_form} rejected outside Tools",
+            make_sqlite_link_mutation(sqlite_form),
+            [
+                ("forbidden-sqlite-link", "target=chaos-simulation"),
+                ("forbidden-sqlite-link", "source=src/simulation/CMakeLists.txt"),
+                ("forbidden-sqlite-link", sqlite_form),
+            ],
+        )
+    runner.expect_reject(
+        "graph: SQLite alias chain rejected outside Tools",
+        mut_sqlite_alias_chain,
+        [
+            ("forbidden-sqlite-link", "SQLite::SQLite3"),
+            ("forbidden-sqlite-link", "sqlite-package-alias-2"),
+        ],
+    )
+    runner.expect_reject(
+        "graph: SQLite imported target location rejected outside Tools",
+        mut_sqlite_imported_target,
+        [
+            ("forbidden-sqlite-link", "target=chaos-simulation"),
+            ("forbidden-sqlite-link", "destination=storage-runtime"),
+            ("forbidden-sqlite-link", "libsqlite3.so.0"),
+        ],
+    )
+    runner.expect_reject(
+        "graph: SQLite alias of imported target location rejected outside Tools",
+        mut_sqlite_imported_target_alias,
+        [
+            ("forbidden-sqlite-link", "target=chaos-simulation"),
+            ("forbidden-sqlite-link", "destination=storage-runtime"),
+            ("forbidden-sqlite-link", "storage-alias"),
+        ],
+    )
+    runner.expect_reject(
+        "graph: SQLite imported target location in multi-target set_property rejected",
+        mut_sqlite_multi_target_set_property,
+        [
+            ("forbidden-sqlite-link", "target=chaos-simulation"),
+            ("forbidden-sqlite-link", "destination=storage-target-b"),
+            ("forbidden-sqlite-link", "libsqlite3.so.0"),
+        ],
+    )
+    runner.expect_reject(
+        "graph: SQLite imported target IMPORTED_IMPLIB rejected outside Tools",
+        mut_sqlite_imported_implib,
+        [
+            ("forbidden-sqlite-link", "target=chaos-simulation"),
+            ("forbidden-sqlite-link", "destination=storage-runtime"),
+            ("forbidden-sqlite-link", "sqlite3.lib"),
+        ],
+    )
+    runner.expect_reject(
+        "graph: unresolved imported target location fails closed",
+        mut_sqlite_imported_location_unresolved,
+        [("unresolved-cmake-variable", "${SQLITE_LIBRARY}")],
+    )
+    runner.expect_reject(
+        "graph: SQLite imported interface link property rejected outside Tools",
+        mut_sqlite_imported_interface_property,
+        [
+            ("forbidden-sqlite-link", "target=chaos-simulation"),
+            ("forbidden-sqlite-link", "storage-wrapper"),
+            ("forbidden-sqlite-link", "sqlite3"),
+        ],
+    )
+    runner.expect_reject(
+        "graph: SQLite imported interface target_link_libraries rejected outside Tools",
+        mut_sqlite_imported_interface_target_link,
+        [
+            ("forbidden-sqlite-link", "target=chaos-simulation"),
+            ("forbidden-sqlite-link", "storage-wrapper"),
+            ("forbidden-sqlite-link", "sqlite3"),
+        ],
+    )
+    runner.expect_reject(
+        "graph: SQLite link in non-Tools test target rejected",
+        mut_sqlite_test_target_link,
+        [
+            ("forbidden-sqlite-link", "target=chaos-test"),
+            ("forbidden-sqlite-link", "sqlite3"),
+        ],
+    )
+    runner.expect_reject(
+        "graph: renamed parameter I/O suite reported missing",
+        mut_parameter_io_suite_renamed,
+        [("missing-required-suite", "chaos-simulation-parameter-definitions-io")],
+    )
+    runner.expect_reject(
+        "graph: removed parameter I/O suite reported missing",
+        mut_parameter_io_suite_removed,
+        [("missing-required-suite", "chaos-simulation-parameter-definitions-io")],
+    )
     runner.expect_reject("exceptions: unapproved exception", mut_unapproved_exception, [("unapproved-exception", "missing-approval")])
     runner.expect_reject("exceptions: whitespace approval rejected", mut_unapproved_whitespace_exception,
                          [("unapproved-exception", "blank-approval")])
@@ -2943,6 +3737,7 @@ def main() -> int:
     runner.case("scope: uncommitted scope record rejected", test_uncommitted_scope_record)
     runner.case("scope: base tampering rejected", test_scope_base_tampering_rejected)
     runner.case("scope: ticket tampering rejected", test_scope_ticket_tampering_rejected)
+    runner.case("scope: narrowing accepted and widening rejected", test_scope_narrowing_accepted_and_widening_rejected)
     runner.case("exceptions: exception_matches requires the allowlist",
                 test_exception_matches_requires_allowlist)
     runner.case("exceptions: undeclared-target consumer classification uses source testness",
@@ -2951,6 +3746,8 @@ def main() -> int:
     runner.case("exceptions: live test-only consumers and selectors remain isolated",
                 test_live_test_only_consumers_and_selectors_are_isolated)
     runner.case("isolation matrix: clean row accepted and unexpected suite rejected", test_isolation_matrix_fixture)
+    runner.case("isolation matrix: JUnit outcomes require one verified pass per case", test_isolation_matrix_junit_outcome_fixture)
+    runner.case("isolation matrix: skipped, disabled and failed outcomes fail rows", test_isolation_matrix_incomplete_outcome_fixture)
     runner.case("isolation matrix: GUI staging does not require legacy root sources", test_isolation_matrix_gui_staging_fixture)
     runner.case("isolation matrix: dependency closure required for staged modules", test_isolation_matrix_dependency_closure_fixture)
     runner.case("isolation matrix: Qt prefix falls back to main worktree", test_isolation_matrix_qt_prefix_fixture)

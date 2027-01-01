@@ -531,6 +531,9 @@ class BuildModel:
     qt_files: Dict[str, List[str]] = field(default_factory=dict)
     cmake_files: List[Path] = field(default_factory=list)
     aliases: Dict[str, str] = field(default_factory=dict)
+    imported_locations: Dict[str, List[str]] = field(default_factory=dict)
+    imported_links: Dict[str, List[str]] = field(default_factory=dict)
+    imported_targets: Set[str] = field(default_factory=set)
 
 
 def _strip_cmake_comments(text: str) -> str:
@@ -983,20 +986,48 @@ class CMakeExecutor:
                 self.global_includes.append(self.norm_path_arg(item, current_dir))
             return
         if name == "set_property" and len(args) >= 4 and args[0] == "TARGET" and "PROPERTY" in args:
-            target = self.model.targets.get(args[1])
             prop_index = args.index("PROPERTY")
-            if target and prop_index + 1 < len(args):
+            target_names = [
+                item for item in args[1:prop_index]
+                if item.upper() not in ("APPEND", "APPEND_STRING")
+            ]
+            if prop_index + 1 < len(args):
                 prop = args[prop_index + 1].upper()
                 values = args[prop_index + 2:]
-                if prop == "INCLUDE_DIRECTORIES":
-                    for item in values:
-                        target.includes.append((self.norm_path_arg(item, current_dir), "PRIVATE"))
-                elif prop == "LINK_LIBRARIES":
-                    for item in values:
-                        target.links.append((self._unwrap_generator(item), "PRIVATE"))
-                elif prop == "SOURCES":
-                    for item in values:
-                        target.sources.append(self.norm_path_arg(item, current_dir))
+                for target_name in target_names:
+                    if prop in ("IMPORTED_LOCATION", "IMPORTED_IMPLIB") or prop.startswith(
+                        ("IMPORTED_LOCATION_", "IMPORTED_IMPLIB_")
+                    ):
+                        self.model.imported_locations.setdefault(target_name, []).extend(values)
+                    if prop == "INTERFACE_LINK_LIBRARIES" and target_name in self.model.imported_targets:
+                        for value in values:
+                            self._append_imported_links(target_name, value)
+                    target = self.model.targets.get(target_name)
+                    if target:
+                        if prop == "INCLUDE_DIRECTORIES":
+                            for item in values:
+                                target.includes.append((self.norm_path_arg(item, current_dir), "PRIVATE"))
+                        elif prop == "LINK_LIBRARIES":
+                            for item in values:
+                                target.links.append((self._unwrap_generator(item), "PRIVATE"))
+                        elif prop == "SOURCES":
+                            for item in values:
+                                target.sources.append(self.norm_path_arg(item, current_dir))
+            return
+        if name == "set_target_properties" and len(args) >= 4 and "PROPERTIES" in args:
+            prop_index = args.index("PROPERTIES")
+            targets = args[:prop_index]
+            prop_args = args[prop_index + 1:]
+            for index in range(0, len(prop_args) - 1, 2):
+                prop = prop_args[index].upper()
+                value = prop_args[index + 1]
+                for target_name in targets:
+                    if prop in ("IMPORTED_LOCATION", "IMPORTED_IMPLIB") or prop.startswith(
+                        ("IMPORTED_LOCATION_", "IMPORTED_IMPLIB_")
+                    ):
+                        self.model.imported_locations.setdefault(target_name, []).append(value)
+                    if prop == "INTERFACE_LINK_LIBRARIES" and target_name in self.model.imported_targets:
+                        self._append_imported_links(target_name, value)
             return
         if name == "add_subdirectory" and args:
             subdir = (current_dir / args[0]).resolve()
@@ -1011,6 +1042,7 @@ class CMakeExecutor:
                     self.model.aliases[target_name] = args[2]
                 return
             if "IMPORTED" in upper_args:
+                self.model.imported_targets.add(target_name)
                 return
             kind = args[1].upper() if len(args) > 1 and args[1].upper() in {"STATIC", "SHARED", "MODULE", "OBJECT", "INTERFACE"} else "STATIC"
             sources = args[2:] if len(args) > 2 and args[1].upper() in {"STATIC", "SHARED", "MODULE", "OBJECT", "INTERFACE"} else args[1:]
@@ -1024,6 +1056,7 @@ class CMakeExecutor:
                     self.model.aliases[target_name] = args[2]
                 return
             if name == "add_executable" and "IMPORTED" in upper_args:
+                self.model.imported_targets.add(target_name)
                 return
             sources = args[1:]
             self._add_target(target_name, "EXECUTABLE", sources, current_dir, cmd.file)
@@ -1047,6 +1080,11 @@ class CMakeExecutor:
                     item = self._unwrap_generator(item)
                     if item and item not in ("PRIVATE", "PUBLIC", "INTERFACE"):
                         target.links.append((item, vis))
+            elif target_name in self.model.imported_targets:
+                for vis, item in self._visibility_items(args[1:]):
+                    item = self._unwrap_generator(item)
+                    if item and item not in ("PRIVATE", "PUBLIC", "INTERFACE"):
+                        self.model.imported_links.setdefault(target_name, []).append(item)
             return
         if name == "target_include_directories" and args:
             target_name = args[0]
@@ -1120,6 +1158,12 @@ class CMakeExecutor:
             target.compile_options.append((self._unwrap_generator(option), "PRIVATE"))
         for include_dir in self.global_includes:
             target.includes.append((include_dir, "PRIVATE"))
+
+    def _append_imported_links(self, target_name: str, value: str) -> None:
+        for part in value.split(";"):
+            part = self._unwrap_generator(part.strip())
+            if part:
+                self.model.imported_links.setdefault(target_name, []).append(part)
 
     def _visibility_items(self, args: List[str]) -> List[Tuple[str, str]]:
         out: List[Tuple[str, str]] = []
@@ -1195,6 +1239,106 @@ def _module_source_patterns(allowlist: Dict[str, Any], module_name: str) -> List
     return list(allowlist.get("modules", {}).get(module_name, {}).get("source_paths", []))
 
 
+_SQLITE_PACKAGE_TARGET_RE = re.compile(r"^(?:sqlite|sqlite3)::sqlite3?$", re.IGNORECASE)
+_SQLITE_LIBRARY_RE = re.compile(
+    r"^(?:lib)?sqlite3(?:\.(?:so(?:\.[0-9]+)*|a|lib|dylib|dll|dll\.a))?$",
+    re.IGNORECASE,
+)
+
+
+def unresolved_item_rule(item: str) -> Optional[str]:
+    if "${" in item:
+        return "unresolved-cmake-variable"
+    if "$<" in item:
+        return "unresolved-generator-expression"
+    return None
+
+
+def resolve_alias_chain(item: str, aliases: Dict[str, str]) -> List[str]:
+    chain = [item]
+    seen = {item}
+    current = item
+    while current in aliases:
+        nxt = aliases[current]
+        if not nxt or nxt in seen:
+            break
+        chain.append(nxt)
+        seen.add(nxt)
+        current = nxt
+    return chain
+
+
+def resolved_alias(item: str, aliases: Dict[str, str]) -> str:
+    return resolve_alias_chain(item, aliases)[-1]
+
+
+def is_sqlite_dependency(item: str) -> bool:
+    name = item.strip()
+    if not name:
+        return False
+    normalized = name.replace("\\", "/")
+    base = normalized.rsplit("/", 1)[-1]
+    lowered = normalized.lower()
+    if lowered == "-lsqlite3":
+        return True
+    if _SQLITE_PACKAGE_TARGET_RE.match(name):
+        return True
+    if lowered in {"sqlite3-runtime", "sqlite3_runtime"}:
+        return True
+    return bool(_SQLITE_LIBRARY_RE.match(base))
+
+
+def imported_dependency_inputs(
+    item: str,
+    aliases: Dict[str, str],
+    imported_locations: Optional[Dict[str, List[str]]] = None,
+    imported_links: Optional[Dict[str, List[str]]] = None,
+) -> List[str]:
+    locations = imported_locations or {}
+    links = imported_links or {}
+    inputs: List[str] = []
+    seen: Set[str] = set()
+    pending = list(resolve_alias_chain(item, aliases))
+    while pending:
+        candidate = pending.pop(0)
+        if candidate in seen:
+            continue
+        seen.add(candidate)
+        inputs.extend(locations.get(candidate, []))
+        for link in links.get(candidate, []):
+            inputs.append(link)
+            pending.extend(resolve_alias_chain(link, aliases))
+    return inputs
+
+
+def sqlite_dependency_identity(
+    item: str,
+    aliases: Dict[str, str],
+    imported_locations: Optional[Dict[str, List[str]]] = None,
+    imported_links: Optional[Dict[str, List[str]]] = None,
+    _seen: Optional[Set[str]] = None,
+) -> Optional[Tuple[str, str]]:
+    locations = imported_locations or {}
+    links = imported_links or {}
+    seen = set(_seen or set())
+    chain = resolve_alias_chain(item, aliases)
+    resolved = chain[-1]
+    for candidate in reversed(chain):
+        if candidate in seen:
+            continue
+        seen.add(candidate)
+        if is_sqlite_dependency(candidate):
+            return candidate, candidate
+        for location in locations.get(candidate, []):
+            if is_sqlite_dependency(location):
+                return resolved, location
+        for link in links.get(candidate, []):
+            nested = sqlite_dependency_identity(link, aliases, locations, links, seen)
+            if nested is not None:
+                return nested
+    return None
+
+
 def graph_violations(root: Path, allowlist: Dict[str, Any], model: BuildModel) -> List[Dict[str, Any]]:
     allowlist = dict(allowlist)
     allowlist["_root"] = str(root)
@@ -1235,13 +1379,6 @@ def graph_violations(root: Path, allowlist: Dict[str, Any], model: BuildModel) -
                         module=mod_name,
                         path=declared,
                     ))
-
-    def unresolved_item_rule(item: str) -> Optional[str]:
-        if "${" in item:
-            return "unresolved-cmake-variable"
-        if "$<" in item:
-            return "unresolved-generator-expression"
-        return None
 
     # Source ownership for production targets.
     for name, target in sorted(model.targets.items()):
@@ -1333,7 +1470,47 @@ def graph_violations(root: Path, allowlist: Dict[str, Any], model: BuildModel) -
                     module=from_mod,
                 ))
                 continue
-            resolved_item = model.aliases.get(item, item)
+            resolved_item = resolved_alias(item, model.aliases)
+            if from_mod != "tools":
+                import_inputs = imported_dependency_inputs(
+                    item, model.aliases, model.imported_locations, model.imported_links
+                )
+                unresolved_import = next(
+                    (ref for ref in import_inputs if unresolved_item_rule(ref)), None
+                )
+                if unresolved_import is not None:
+                    vs.append(violation(
+                        unresolved_item_rule(unresolved_import) or "unresolved-cmake-variable",
+                        target=name,
+                        source=cmake_rel(target.cmake_file),
+                        destination=unresolved_import,
+                        detail="imported dependency uses an unresolved CMake variable or generator expression",
+                        module=from_mod,
+                    ))
+                    continue
+                sqlite_identity = sqlite_dependency_identity(
+                    item, model.aliases, model.imported_locations, model.imported_links
+                )
+                if sqlite_identity is not None:
+                    sqlite_destination, sqlite_source = sqlite_identity
+                    alias_note = "" if sqlite_destination == item else f" via alias {item}"
+                    import_note = (
+                        ""
+                        if sqlite_source == sqlite_destination
+                        else f" (imported location {sqlite_source})"
+                    )
+                    vs.append(violation(
+                        "forbidden-sqlite-link",
+                        target=name,
+                        source=cmake_rel(target.cmake_file),
+                        destination=sqlite_destination,
+                        detail=(
+                            f"module {from_mod} may not directly link SQLite dependency "
+                            f"{sqlite_destination}{import_note}{alias_note}"
+                        ),
+                        module=from_mod,
+                    ))
+                    continue
             item_target = model.targets.get(resolved_item)
             to_mod = prod_map.get(resolved_item) or test_map.get(resolved_item)
             if module.get("pure") and resolved_item.lower().startswith("qt"):
@@ -2576,6 +2753,29 @@ def _path_allowed(path: str, patterns: Sequence[str]) -> bool:
     return any(glob_match(path, pattern) for pattern in patterns)
 
 
+def _scope_pattern_covered(pattern: str, trusted_patterns: Sequence[str]) -> bool:
+    """Accept a candidate pattern only when it narrows trusted scope patterns."""
+    if pattern in trusted_patterns:
+        return True
+    normalized = norm_rel(pattern)
+    if normalized != pattern or normalized.startswith(".."):
+        return False
+    if not any(ch in normalized for ch in "*?"):
+        return any(glob_match(normalized, trusted) for trusted in trusted_patterns)
+    literal_prefix = next(
+        (normalized[:index] for index, ch in enumerate(normalized) if ch in "*?"),
+        "",
+    )
+    if not literal_prefix:
+        return False
+    for trusted in trusted_patterns:
+        if trusted.endswith("/**"):
+            root = trusted[:-2]
+            if root and literal_prefix.startswith(root):
+                return True
+    return False
+
+
 def scope_violations(root: Path, scope_path: Path) -> List[Dict[str, Any]]:
     vs: List[Dict[str, Any]] = []
     root = root.resolve()
@@ -2650,7 +2850,7 @@ def scope_violations(root: Path, scope_path: Path) -> List[Dict[str, Any]]:
         candidate_paths = []
         vs.append(violation("invalid-scope", target=str(trusted_scope.get("ticket", "scope")), source=scope_rel, destination="allowed_paths", detail="allowed_paths must be a non-empty list of path globs"))
     trusted_patterns = [str(p) for p in trusted_scope["allowed_paths"]]
-    extra = [str(p) for p in candidate_paths if str(p) not in trusted_patterns]
+    extra = [str(p) for p in candidate_paths if not _scope_pattern_covered(str(p), trusted_patterns)]
     if extra:
         vs.append(violation(
             "untrusted-scope-rewrite", target=str(trusted_scope.get("ticket", "scope")), source=scope_rel,
@@ -2818,6 +3018,7 @@ def main(argv: Optional[List[str]] = None) -> int:
         "foreign-implementation-source",
         "qt-in-pure-target",
         "forbidden-direct-link",
+        "forbidden-sqlite-link",
         "unapproved-usage-requirement",
         "unapproved-include-root",
         "dependency-cycle",

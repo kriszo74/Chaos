@@ -11,7 +11,7 @@ model: "DeepSeek V4.1 Flash 1214 (opencode-go/deepseek-v4.1-flash); GPT-6.1 Terr
 
 ## Owned behaviors and files
 
-Simulation owns space, logical time, sources, waves, run phase, AV, global N, alternation, geometry, cadence, classification, domain validation, startup decoding and application of model results. Source layout: public headers in `src/simulation/include`, approved data values in `src/simulation/values/include`, implementations in `src/simulation/internal/`; `chaos-simulation` exports only `src/simulation/include` and `src/simulation/values/include`.
+Simulation owns space, logical time, sources, waves, run phase, AV, global N, alternation, geometry, cadence, classification, domain validation, startup decoding and application of model results. Source layout: public headers in `src/simulation/include`, approved data values in `src/simulation/values/include`, implementations in `src/simulation/internal/`; geometry and role helper declarations live privately in `src/simulation/internal/` and only `classify` is declared on the public boundary. `chaos-simulation` exports only `src/simulation/include` and `src/simulation/values/include`.
 
 Owned test files are the six suites and shared fixture under `tests/simulation/`; `tests/simulation/CMakeLists.txt` registers the suite targets and CTest names.
 

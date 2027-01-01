@@ -1,0 +1,18 @@
+{
+  "ticket": "16.3",
+  "title": "Guard SQLite and required suites",
+  "base": "b94cb3ba65751799794c271144e2c4e4b4ddcaa2",
+  "owner": "Integration",
+  "approved_by": "2026-12-31 refined-story approval for story 16.3",
+  "allowed_paths": [
+    "tests/architecture/guard.py",
+    "tests/architecture/test_guards.py",
+    "tests/architecture/allowlist.json",
+    "tests/architecture/inventory.md",
+    "tests/architecture/scopes/16-3-guard-sqlite-and-required-suites.json",
+    "_bmad-output/program-chaos-simulation/tickets/initiative-chaos-simulation/tickets/epic-architecture-hardening/tickets/story-guard-sqlite-and-required-suites-result.md",
+    "_bmad-output/program-chaos-simulation/tickets/initiative-chaos-simulation/deferred-work.md",
+    ".bmad-loop/operator/16.3.json"
+  ],
+  "notes": "Integration scope for story 16.3: reject direct SQLite links outside Tools with alias-aware structured violations, add chaos-simulation-parameter-definitions-io to required suites, add SQLite and inventory-consistency guard fixtures, and record rule, suite, fixtures and receipts in the architecture inventory and story result bookkeeping paths. Isolation rows, production sources, module tests, root documentation and ticket plan files remain unchanged."
+}

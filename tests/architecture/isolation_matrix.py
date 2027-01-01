@@ -12,6 +12,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import xml.etree.ElementTree as ET
 from pathlib import Path
 from typing import Any, Dict, List
 
@@ -150,8 +151,71 @@ def registered_tests(build: Path) -> List[str]:
     for line in proc.stdout.splitlines():
         m = re.match(r"\s*Test\s+#\d+:\s+(.+?)\s*$", line)
         if m:
-            names.append(m.group(1))
+            name = m.group(1)
+            if name.endswith(" (Disabled)"):
+                name = name[: -len(" (Disabled)")]
+            names.append(name)
     return names
+
+
+def _testcase_outcome_error(testcase: ET.Element) -> str | None:
+    status = testcase.get("status")
+    child_tags = {child.tag for child in list(testcase)}
+    if status == "disabled":
+        return "disabled outcome"
+    if status == "fail" or "failure" in child_tags or "error" in child_tags:
+        return "failed outcome"
+    if status in ("notrun", "skipped") or "skipped" in child_tags:
+        return "skipped outcome"
+    if status == "run":
+        return None
+    return "malformed outcome"
+
+
+def validate_junit_outcomes(junit_path: Path, row_id: str, expected_suites: List[str]) -> int:
+    """Return the verified passing count, or fail closed with row-and-case diagnostics."""
+    try:
+        xml_bytes = junit_path.read_bytes()
+    except OSError as exc:
+        raise AssertionError(f"{row_id}: unreadable JUnit result {junit_path}: {exc}") from exc
+    try:
+        root = ET.fromstring(xml_bytes)
+    except ET.ParseError as exc:
+        raise AssertionError(f"{row_id}: malformed JUnit result: {exc}") from exc
+    if root.tag not in ("testsuite", "testsuites"):
+        raise AssertionError(
+            f"{row_id}: malformed JUnit result: unexpected root element {root.tag!r}"
+        )
+    outcomes: Dict[str, List[ET.Element]] = {}
+    for testcase in root.iter("testcase"):
+        name = testcase.get("name")
+        if not name or not name.strip():
+            raise AssertionError(f"{row_id}: malformed JUnit result: testcase without name")
+        outcomes.setdefault(name, []).append(testcase)
+    errors: List[str] = []
+    seen_expected: set[str] = set()
+    for name in expected_suites:
+        if name in seen_expected:
+            errors.append(f"{row_id}: {name}: duplicate expected suite")
+        seen_expected.add(name)
+    for name in expected_suites:
+        cases = outcomes.get(name, [])
+        if not cases:
+            errors.append(f"{row_id}: {name}: missing outcome")
+        elif len(cases) > 1:
+            errors.append(f"{row_id}: {name}: duplicate outcome")
+        else:
+            outcome_error = _testcase_outcome_error(cases[0])
+            if outcome_error is not None:
+                errors.append(f"{row_id}: {name}: {outcome_error}")
+    expected_set = set(expected_suites)
+    for name in sorted(set(outcomes) - expected_set):
+        if len(outcomes[name]) > 1:
+            errors.append(f"{row_id}: {name}: duplicate outcome")
+        errors.append(f"{row_id}: {name}: unexpected outcome")
+    if errors:
+        raise AssertionError("; ".join(errors))
+    return len(expected_suites)
 
 
 def run_row(root: Path, allowlist: Dict[str, Any], row: Dict[str, Any], repo_rev: str) -> None:
@@ -204,15 +268,28 @@ def run_row(root: Path, allowlist: Dict[str, Any], row: Dict[str, Any], repo_rev
         unexpected = [s for s in on_tests if s not in expected_suites]
         if unexpected:
             raise AssertionError(f"{row_id}: unexpected test registrations outside isolation row: {unexpected}")
+        junit_path = Path(tmp) / "ctest-junit.xml"
+        junit_path.unlink(missing_ok=True)
         test_proc = run_command(
-            ["ctest", "--test-dir", str(build_on), "--output-on-failure", "--no-tests=error"],
+            [
+                "ctest", "--test-dir", str(build_on), "--output-on-failure",
+                "--no-tests=error", "--output-junit", str(junit_path),
+            ],
             build_on,
             timeout=1200,
             env=row_environment(row),
         )
+        try:
+            verified = validate_junit_outcomes(junit_path, row_id, expected_suites)
+        except AssertionError as exc:
+            if test_proc.returncode != 0:
+                raise AssertionError(
+                    f"{exc}\n{row_id}: ctest failed\n{test_proc.stdout}\n{test_proc.stderr}"
+                ) from exc
+            raise
         if test_proc.returncode != 0:
             raise AssertionError(f"{row_id}: ctest failed\n{test_proc.stdout}\n{test_proc.stderr}")
-        print(f"PASS {row_id}: product-only build clean; {len(expected_suites)} suites passed at {repo_rev}")
+        print(f"PASS {row_id}: product-only build clean; {verified} suites passed at {repo_rev}")
 
 
 def _string_list(value: Any, label: str, errors: List[str], *, allow_empty: bool = True) -> List[str]:
