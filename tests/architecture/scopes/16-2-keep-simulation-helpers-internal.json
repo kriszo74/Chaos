@@ -1,0 +1,19 @@
+{
+  "ticket": "16.2",
+  "title": "Keep Simulation helpers internal",
+  "base": "6f96fe4b8766f5c5bd65efc26c36d53c568eaaac",
+  "owner": "Simulation provider with Interaction and Tools consumers (Integration coordination)",
+  "approved_by": "Human owner approval in interactive session 2027-01-01: Simulation provider and affected Interaction and Tools consumer owners approved the 16.2 API boundary plan (hide geometry and role helpers, retain classify), compatibility, tests and rollback",
+  "allowed_paths": [
+    "src/simulation/**",
+    "tests/simulation/**",
+    "tests/architecture/test_guards.py",
+    "tests/architecture/fixtures/current/**",
+    "tests/architecture/inventory.md",
+    "tests/architecture/scopes/16-2-keep-simulation-helpers-internal.json",
+    "_bmad-output/program-chaos-simulation/tickets/initiative-chaos-simulation/tickets/epic-architecture-hardening/tickets/story-keep-simulation-helpers-internal-result.md",
+    "_bmad-output/program-chaos-simulation/tickets/initiative-chaos-simulation/deferred-work.md",
+    ".bmad-loop/operator/16.2.json"
+  ],
+  "notes": "Simulation boundary scope for story 16.2: move geometry and role helper declarations into src/simulation/internal, replace the inline classify with a public declaration plus internal implementation, update Simulation-owned tests, add positive and negative consumer probes and guard fixtures, and record story evidence. Interaction, Tools, GUI, allowlist policy, root documentation, shared fixtures, versioned formats and ticket plan files remain unchanged apart from the story result and operator bookkeeping."
+}
