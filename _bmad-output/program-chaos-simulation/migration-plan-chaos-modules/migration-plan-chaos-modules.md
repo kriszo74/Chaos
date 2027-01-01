@@ -6,10 +6,10 @@ version: 2.0.0
 category: risk-and-ops
 status: final
 created: "2026-12-27"
-updated: "2026-12-29"
+updated: "2026-12-31"
 model: "GPT-6.1 Terra (openai/gpt-6.1-terra)"
 baseline: "3cd9473"
-inspected_revision: "9bd9fac"
+inspected_revision: "0b97810188c8a219f0e9c8a4544f9def15905e4a"
 sources:
   - _bmad-output/program-chaos-simulation/arch-spine-chaos-modules/arch-spine-chaos-modules.md
   - _bmad-output/brief-chaos-simulation/brief-chaos-simulation.md
@@ -84,11 +84,11 @@ After the [shared prerequisites](#shared-prerequisites) and the 13.4 documentati
 
 ## Scope and blast radius
 
-**Current wiring at `9bd9fac`.** The [root CMake project](../../../CMakeLists.txt) already delegates to module files. It adds Simulation, Interaction and the Tools placeholder unconditionally, their tests under `BUILD_TESTING`, and GUI under `CHAOS_BUILD_GUI` (default on). Build directories and output names remain stable.
+**Current wiring after P3.** The [root CMake project](../../../CMakeLists.txt) already delegates to module files. It adds Simulation, Interaction and the Tools placeholder unconditionally, their tests under `BUILD_TESTING`, and GUI under `CHAOS_BUILD_GUI` (default on). Build directories and output names remain stable.
 
 | Module | Actual state before the next switch |
 |---|---|
-| [Simulation](../../../src/simulation/CMakeLists.txt) and [Interaction](../../../src/interaction/CMakeLists.txt) | Static C++17 libraries. `chaos-interaction` privately links `chaos-simulation`. Both export all of `src/`. [Session](../../../src/interaction/session.h) hides its instance but includes [snapshot](../../../src/simulation/snapshot.h) and [startup](../../../src/simulation/startup.h) headers that also expose operations. |
+| [Simulation](../../../src/simulation/CMakeLists.txt) and [Interaction](../../../src/interaction/CMakeLists.txt) | Static C++17 libraries. `chaos-interaction` privately links `chaos-simulation`. Simulation exports only `src/simulation/include` and `src/simulation/values/include`; Interaction exports only `src/interaction/include` and the approved `src/simulation/values/include` root. [Session](../../../src/interaction/include/chaos/interaction/session.h) hides its instance behind `Impl` and exposes Interaction-named aliases through [values.h](../../../src/interaction/include/chaos/interaction/values.h); [snapshot](../../../src/simulation/values/include/chaos/simulation/values/snapshot.h) and [startup](../../../src/simulation/values/include/chaos/simulation/values/startup.h) are value-only headers, while operations stay under `src/simulation/include/chaos/simulation/`. |
 | [GUI](../../../src/gui/CMakeLists.txt) | Qt 6.12.1 Widgets and Qt setup are local to this branch. Sources are still in `src/`. `space-view` publicly links Widgets **and Simulation**. Only `space-view-test` links Interaction here. Qt Test and the probe are test-only. App and probe each read startup once and use one `EmissionClock`, not a live `Simulation`. The [schedule adapter](../../../src/emission.cpp) delegates cadence to the core. `SpaceView` still handles gestures and camera motion. |
 | [Tools](../../../src/tools/CMakeLists.txt) and [tests](../../../tests/tools/CMakeLists.txt) | Placeholders only. No Tools switch, library, CLI, catalogue or store yet. |
 | Source Interaction | No target or model yet. Add the independent boundary without changing the reference calculation. |
@@ -281,7 +281,7 @@ These are new follow-ups, not corrections to closed stories. Stage the guard and
 | Phase / owner | Entry | Change | Advance only if | Abort path |
 |---|---|---|---|---|
 | P1 · Integration | Accepted S4 and I2; recorded base and owners | Add the [graph and file guards](#boundary-and-file-guards), isolation matrix and local plus integration invocation. Inventory bridge and test exceptions. | Positive and negative fixtures give the expected results. Each current violation has an identified caller and correction in P2–P3. | Stop all three starts. Correct the checker or scope; do not broaden permissions. |
-| P2 · Simulation | P1 inventory; consumer approval | Separate approved values from operations. Export a distinct values root, e.g. `src/simulation/values/include/chaos/simulation/`, apart from `src/simulation/include/chaos/simulation/`. Keep `internal/` private. | Compile the [approved value set](../arch-spine-chaos-modules/arch-spine-chaos-modules.md#public-and-internal-headers) without operational headers. No `classify`, `parseStartup`, commands, schedule, mutable aliases or helper calls leak. S4 snapshots and all consumers still pass. | Restore the previous definitions and matching includes together. Keep the starts closed. |
+| P2 · Simulation | P1 inventory; consumer approval | Separate approved values from operations. Export a distinct values root, e.g. `src/simulation/values/include` with headers under `chaos/simulation/values/`, apart from the operational `src/simulation/include` with headers under `chaos/simulation/`. Keep `internal/` private. | Compile the [approved value set](../arch-spine-chaos-modules/arch-spine-chaos-modules.md#public-and-internal-headers) without operational headers. No `classify`, `parseStartup`, commands, schedule, mutable aliases or helper calls leak. S4 snapshots and all consumers still pass. | Restore the previous definitions and matching includes together. Keep the starts closed. |
 | P3 · Interaction | P2 values available | Publish the `Session` façade under `src/interaction/include/chaos/interaction/`. Propagate only the approved values root; use Interaction names for GUI-visible types. Hide gesture policy and the live instance. Remove broad `src/` exports. | A consumer reads `FrameView` and startup results through the façade alone. Retained copies cannot change live state. I1–I2 traces, tokens, diagnostics and the Qt suite pass. Direct GUI access to Simulation fails outside listed exceptions. | Restore the previous façade and consumers. Leave the live desktop unchanged. |
 | P4 · Integration | P1–P3 candidate | Isolate the named test cases with their owners. Check product builds without tests and run the complete current matrix, guards and desktop gate on the integrated revision. | No lost selector, production test path, unapproved edge, missing suite or file violation. Record the revision and results before releasing T1, G1 and L1. | Retain checks and block all three starts until the corrected candidate passes. |
 | 13.4 · Integration | P4 passed; current `TESTING.md` baseline | Replace `TESTING.md` with an Integration-owned central index and the five module-owned guides `tests/<module>/TESTING.md`; migrate current instructions, record the section map and ownership table, and preserve inbound anchors. Documentation paths only. | Every pre-split command, suite, selector, path, fixture, guard and native GUI reference is retained; both inbound anchors resolve; the ownership table is explicit; only allowed documentation paths changed. Record evidence before releasing T1, G1, L1 and D1. | Restore the prior `TESTING.md` and hold T1, G1, L1 and D1 until the documentation split passes. |

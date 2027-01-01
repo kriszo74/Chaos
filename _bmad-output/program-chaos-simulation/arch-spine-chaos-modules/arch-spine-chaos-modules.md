@@ -6,10 +6,10 @@ version: 2.0.0
 category: delivery
 status: final
 created: "2026-12-27"
-updated: "2026-12-29"
+updated: "2026-12-31"
 model: "GPT-6.3 Astra (openai/gpt-6.3-astra)"
 baseline: "3cd9473"
-inspected_revision: "9bd9fac"
+inspected_revision: "0b97810188c8a219f0e9c8a4544f9def15905e4a"
 sources:
   - AGENTS.md
   - REVIEW.md
@@ -77,12 +77,12 @@ Use the [glossary](../tickets/initiative-chaos-simulation/glossary.md): the **je
 
 **Desktop after I2:** [App and probe](../../../src/main.cpp) each read startup settings once and construct one Qt `EmissionClock`. It remains the sole live run owner until G1. The [desktop `FrameSchedule`](../../../src/emission.h) [delegates cadence](../../../src/emission.cpp) to the core. Neither executable creates a live `Simulation`. The probe still needs `QApplication` and a view, even offscreen. [SpaceView](../../../src/space-view.cpp) handles gestures and camera motion until G2. G3 removes the temporary [space-view → chaos-simulation link](../../../src/gui/CMakeLists.txt).
 
-| At `9bd9fac` | Impact and required follow-up |
+| Post-P3 layout | Impact and required follow-up |
 |---|---|
-| [Simulation](../../../src/simulation/CMakeLists.txt) and [Interaction](../../../src/interaction/CMakeLists.txt) both export the entire `src/` directory. | Any consumer can find unrelated headers. Restrict include roots and test resolved paths before parallel T1/G1 work. |
-| [Session](../../../src/interaction/session.h) hides the live instance behind `Impl`, but `snapshot.h` and `startup.h` expose operations alongside values. | Preserve I2 behavior; split declarations before giving GUI access to the façade. Also check forward declarations such as [RunPhase](../../../src/run-controls.h). |
+| [Simulation](../../../src/simulation/CMakeLists.txt) exports only `src/simulation/include` and the approved value root `src/simulation/values/include`; [Interaction](../../../src/interaction/CMakeLists.txt) exports only its façade root `src/interaction/include` and that same Simulation value root. | Unrelated and internal headers stay unreachable. Keep include-root and resolved-path checks green for parallel T1/G1 work. |
+| [Session](../../../src/interaction/include/chaos/interaction/session.h) hides the live instance behind `Impl`; its public closure re-exports approved values under `chaos::interaction` names through [values.h](../../../src/interaction/include/chaos/interaction/values.h), while Simulation operations live outside that value closure. | Preserve I2 behavior through the P3 façade; G1–G3 still switch GUI consumers. Also check forward declarations such as [RunPhase](../../../src/run-controls.h). |
 | [Tools](../../../src/tools/CMakeLists.txt) and [its tests](../../../tests/tools/CMakeLists.txt) have placeholders. Only the desktop test links Interaction in the GUI branch. | T1 must deliver a library boundary. G1 must wire the actual app and probe. Graph permission alone adds no runtime behavior. |
-| The current [advance and snapshot implementation](../../../src/simulation/simulation.cpp) can jump to a frame and derive geometry from the current inputs. | Preserve this reference path. Revisit intermediate steps and history before introducing a model that depends on previous states. |
+| The current [advance and snapshot implementation](../../../src/simulation/internal/simulation.cpp) can jump to a frame and derive geometry from the current inputs. | Preserve this reference path. Revisit intermediate steps and history before introducing a model that depends on previous states. |
 
 ## Design paradigm and boundaries
 
@@ -227,13 +227,13 @@ Use `src/<module>/include/chaos/<module>/` for approved public headers, `src/<mo
 
 | Surface | Permitted contents and consumers |
 |---|---|
-| Simulation observation values | The I2 set is `Frame`, `RunPhase`, `SourcePhase`, `WaveGeometry`, `Snapshot`, `SourceRole`, `ShellRole`, `Classification`, `FrameHandling`, `SimulationConfig`, `DisplaySettings`, `StartupSettings` and `StartupDiagnostic`. Move their definitions intact to data-only headers. |
+| Simulation observation values | The I2 set is `Frame`, `RunPhase`, `SourcePhase`, `WaveGeometry`, `Snapshot`, `SourceRole`, `ShellRole`, `Classification`, `FrameHandling`, `SimulationConfig`, `DisplaySettings`, `StartupSettings` and `StartupDiagnostic`. Their definitions live intact in data-only headers under `src/simulation/values/include/chaos/simulation/values/`. |
 | Simulation operations | `validate`, `Simulation`, commands, `classify`, `parseStartup`, `FrameSchedule` and future `parameterDefinitions()` are available only to approved direct consumers. Keep geometry and role helpers internal once the temporary desktop adapters retire. Move the current inline `classify` out of the data-only surface. |
 | Interaction façade | Expose `Session`, input values, results, effects, tokens and `FrameView`. Re-export just the listed Simulation values needed by this contract, using Interaction names where the GUI must name a type. Keep camera policy and gesture implementation behind the façade for production GUI code. |
 | GUI and CLI consumers | Include only their direct providers' approved headers. No direct Simulation include, forward declaration, namespace access or helper call, even when a value header is reachable transitively. GUI may read `view.snapshot` and `view.roles`. CLI receives Tools records. |
 | Tools and Source Interaction | Tools exposes typed experiment requests, results and diagnostics. Storage handles, parsers and runner internals stay private. Source Interaction defines its own model-facing values when required; it imports no Simulation types. |
 
-Give the value subset a separate public include root, for example `src/simulation/values/include/chaos/simulation/`. A header-only CMake target within Simulation can propagate this root through Interaction without exposing the operational include root. It belongs to Simulation. The direct-include check still applies to GUI even if the compiler can resolve a value header.
+Give the value subset a separate public include root: `src/simulation/values/include` carries the data-only headers under `chaos/simulation/values/`, apart from the operational headers under `src/simulation/include/chaos/simulation/`. `chaos-simulation` exports both roots, and Interaction propagates only the approved value root without exposing the operational root. The value root belongs to Simulation. The direct-include check still applies to GUI even if the compiler can resolve a value header.
 
 `Snapshot` fields are currently writable in a local copy. The guarantee is ownership and absence of a path back to live state. Retaining or editing a copy cannot change the producer. Keep data-only headers free of callable domain logic, mutable aliases to live objects and implementation includes. Adding a re-export requires the same approval as a new API.
 
@@ -279,16 +279,16 @@ Status reflects `9bd9fac`. The tables below distinguish implemented contracts fr
 
 | Contract | Owner | Consumer | Status |
 |---|---|---|---|
-| [Simulation and schedule](#simulation-api-and-time) | Simulation | Interaction, tools | S4 implemented [validation, commands and advancement](../../../src/simulation/simulation.h) and [pure cadence](../../../src/simulation/schedule.h). Step remains a separate proposal. |
-| [Snapshot and roles](#snapshot-and-emission) | Simulation | Interaction, tools | S1 [geometry](../../../src/simulation/geometry.h), S2 [roles](../../../src/simulation/roles.h) and S4 [owned snapshots and classification](../../../src/simulation/snapshot.h) implemented (AD-13, AD-15). |
-| [Session and presentation](#interaction-and-gui-api) | Interaction | GUI | I1 [input](../../../src/interaction/input.h) and [camera](../../../src/interaction/camera.h), I2 [session and effects](../../../src/interaction/session.h) implemented. Header isolation and G1–G3 desktop integration pending. |
-| [Startup settings](#startup-configuration) | Simulation | Interaction | S3 [decoder](../../../src/simulation/startup.h) used by [Session::open](../../../src/interaction/session.cpp). G1 switches both app and probe. |
+| [Simulation and schedule](#simulation-api-and-time) | Simulation | Interaction, tools | S4 implemented [validation, commands and advancement](../../../src/simulation/include/chaos/simulation/simulation.h) and [pure cadence](../../../src/simulation/include/chaos/simulation/schedule.h). Step remains a separate proposal. |
+| [Snapshot and roles](#snapshot-and-emission) | Simulation | Interaction, tools | S1 [geometry](../../../src/simulation/include/chaos/simulation/geometry.h), S2 [roles](../../../src/simulation/include/chaos/simulation/roles.h), S4 [owned snapshots](../../../src/simulation/values/include/chaos/simulation/values/snapshot.h) and [classification](../../../src/simulation/include/chaos/simulation/snapshot.h) implemented (AD-13, AD-15). |
+| [Session and presentation](#interaction-and-gui-api) | Interaction | GUI | I1 [input](../../../src/interaction/include/chaos/interaction/input.h) and [camera](../../../src/interaction/internal/camera.h), I2 [session and effects](../../../src/interaction/include/chaos/interaction/session.h) implemented. P3 façade isolation complete; G1–G3 desktop integration pending. |
+| [Startup settings](#startup-configuration) | Simulation | Interaction | S3 [decoder](../../../src/simulation/include/chaos/simulation/startup.h) used by [Session::open](../../../src/interaction/internal/session.cpp). G1 switches both app and probe. |
 | [Experiment records and runner](#presets-parameter-database-and-test-engine) | Tools | CLI, GUI, tests | T1–T3 planned. Graph permission for GUI is effective now; product integration follows parity. |
 | [Model calculation](#source-interaction-contract) | Source Interaction | Simulation only | Boundary accepted; structural follow-up required. Physical inputs, outputs and laws deferred. |
 
 **Missing API:** The [core headers](../../../src/simulation/) expose `parseStartup` and `validate`, but no `parameterDefinitions()`. A Simulation follow-up must supply and test the definitions before the [T3 catalogue](../tickets/initiative-tools/tickets/epic-t3-presets/epic-t3-presets.md#requirements). T1, T2 and G1 do not require catalogue access.
 
-**Snapshot evidence:** [Retention tests](../../../tests/simulation/snapshot-test.cpp) prove independence from subsequent mutations and producer lifetime. Consumers must treat observations as read-only; the public fields of [`Snapshot`](../../../src/simulation/snapshot.h) do not enforce this at compile time. The [wave field](../../../src/simulation/geometry.h) for `emissionIndex` below is named `emission` in C++.
+**Snapshot evidence:** [Retention tests](../../../tests/simulation/snapshot-test.cpp) prove independence from subsequent mutations and producer lifetime. Consumers must treat observations as read-only; the public fields of [`Snapshot`](../../../src/simulation/values/include/chaos/simulation/values/snapshot.h) do not enforce this at compile time. The [wave field](../../../src/simulation/values/include/chaos/simulation/values/geometry.h) for `emissionIndex` below is named `emission` in C++.
 
 ### Simulation API and time
 
