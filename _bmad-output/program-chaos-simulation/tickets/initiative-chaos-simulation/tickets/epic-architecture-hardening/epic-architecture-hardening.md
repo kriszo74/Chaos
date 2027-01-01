@@ -9,6 +9,7 @@ sources: ["_bmad-output/program-chaos-simulation/tickets/initiative-chaos-simula
 companions: ["_bmad-output/program-chaos-simulation/arch-spine-chaos-modules/arch-spine-chaos-modules.md", "_bmad-output/program-chaos-simulation/migration-plan-chaos-modules/migration-plan-chaos-modules.md"]
 after: ["epic-shared-migration-verification"]
 refined: true
+status: done
 risk: medium
 model: "GPT-6.1 Terra (openai/gpt-6.1-terra)"
 ---
@@ -88,3 +89,4 @@ No numeric target OKRs are specified.
 - Decision (2026-12-31): Do not add plan checkpoints to unattended stories; the Simulation API change still requires provider and affected consumer approval before implementation.
 - Decision (2026-12-31): The accepted parameter-definitions story and its registered I/O follow-up are existing inputs, not a new whole-epic closure gate. The program owner accepted them in the program record; the predecessor epic's status is unset and is not changed here.
 - Decision (2026-12-31): The final architecture gate is not a waiver or substitute for the separately required migration acceptance proofs.
+- Decision (2027-01-01): Closed after the closure check and owner confirmation. Executed evidence at candidate `7b060a7ec783a20c6aada85128703304c0d1348e`: `tests/architecture/verify-full-desktop.sh` passed 25/25 CTest cases and all 8 QTest suites with 0 skipped (JUnit/LastTest/revision artifacts in `build/space-view/Testing/`); `tests/architecture/run-isolation-matrix.sh` passed all five rows with 7+3+4+1+9 = 24 verified suites; 16.2 was accepted and closed at `842a3c7` under the recorded 2027-01-01 owner approval. All three stories are `done` and `tickets.py trace` is clean.
