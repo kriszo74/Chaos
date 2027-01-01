@@ -6,8 +6,8 @@ version: 2.0.0
 category: risk-and-ops
 status: final
 created: "2026-12-27"
-updated: "2026-12-31"
-model: "GPT-6.1 Terra (openai/gpt-6.1-terra)"
+updated: "2027-01-01"
+model: "GPT-6.1 Terra (openai/gpt-6.1-terra); GPT-6.3 Astra (openai/gpt-6.3-astra)"
 baseline: "3cd9473"
 inspected_revision: "0b97810188c8a219f0e9c8a4544f9def15905e4a"
 sources:
@@ -50,7 +50,7 @@ sources:
 
 **Owner decision · 2026-12-28:** adopt the [five-module graph](../arch-spine-chaos-modules/arch-spine-chaos-modules.md#design-paradigm-and-boundaries) and [controlled value sharing, option B](../arch-spine-chaos-modules/arch-spine-chaos-modules.md#public-and-internal-headers). This plan applies the [architecture handoff](../arch-spine-chaos-modules/arch-spine-chaos-modules.md#capability-map). Only GUI uses Qt. Interaction drives the desktop. Tools runs isolated experiments through one library for the CLI and, later, the GUI. Only Simulation commits run state. Source Interaction supplies calculations to Simulation, not user input.
 
-**Inspected at `9bd9fac`:** [S0–S4 and I1–I2 are complete](#scope-and-blast-radius). The Qt `EmissionClock` still owns the live run. Add the guards, isolate headers and split test documentation before starting T1, G1 and L1 in parallel. Expand each API, switch one responsibility at a time, then remove the old access. Keep `chaos`, both offscreen DPRs and the test-only `chaos-session-probe` working throughout.
+**Accepted · 2027-01-01.** The [program record](../program-chaos-simulation.md#five-module-migration-acceptance) documents both joint comparisons, the five isolation builds, guard results, disabled-model parity and the limits of the native observation waiver. The cutover sequence and REPLAN below preserve the original order and rollback criteria. Use the [testing guide](../../../TESTING.md#suites-and-commands) for the current commands.
 
 **User decision, 2026-12-27:** apply [one primary test owner per behavior (AD-18)](../arch-spine-chaos-modules/arch-spine-chaos-modules.md#invariants-and-decisions) from S0. Only after joint desktop/CLI parity may GUI lead the mandatory suite split and retire proven duplicates. Repeat the joint proof before accepting the migration.
 
@@ -58,7 +58,7 @@ sources:
 
 ### Initiative order
 
-**Current start gates.** The [program breakdown](../tickets/tickets.toml) lists Simulation, Interaction, Tools, GUI and Source Interaction. Historically, the [program record](../program-chaos-simulation.md#notes) cleared the S4 dependency for [T1](../tickets/initiative-tools/tickets/epic-t1-headless/tickets/story-run-one-explicit-headless-case.md#notes) and accepted I2 for [G1](../tickets/initiative-gui/tickets/epic-g1-session-switch/tickets/story-run-the-desktop-through-the-session.md#notes) at `60a32ae`. Those acceptances remain valid. The approved REPLAN added the separate P4 integrated shared-prerequisite proof as a start gate for T1, G1 and L1, followed by the 13.4 documentation-only split of [TESTING.md](../../../TESTING.md) into an Integration-owned central index and five module-owned guides ([13.4 story](../tickets/initiative-chaos-simulation/tickets/epic-shared-migration-verification/tickets/story-split-test-documentation-by-owner.md)); the program record now records acceptance of P4 (story 13.3, clean candidate `3a9323`) and 13.4 (commit `bb4c725`), clears the combined Unknown gates in the T1, G1 and L1 entries and stories, and closes the shared-verification epic. T1, G1 and L1 are released; D1 is unblocked by the closed shared-verification epic including 13.4; L2 remains gated by the L1 boundary evidence. G1 still requires recovery rehearsal and native human verification. T1–T3, G1–G3 and Source Interaction remain unimplemented.
+**Completed prerequisites.** The [program decisions](../program-chaos-simulation.md#notes) record S4 and I2 acceptance, P3 façade isolation, the P4 integrated proof (`3a9323`), the [test documentation split](../tickets/initiative-chaos-simulation/tickets/epic-shared-migration-verification/tickets/story-split-test-documentation-by-owner.md) (`bb4c725`), L1 boundary acceptance for L2, and D1 catalogue acceptance for T3. After L2 and M1, the first joint comparison at `e77f252` cleared the test split. The second comparison at `7b060a7` completed verification.
 
 **Required order under the owner decision of 2026-12-28 and approved REPLAN.** The following gates supersede immediate starts in the previous plan. The [REPLAN proposal](#sofia-replan-proposal) records the planning handoff; the P4 and 13.4 start gates are now reflected in the Tools, GUI and Source Interaction initiatives and stories.
 
@@ -84,24 +84,24 @@ After the [shared prerequisites](#shared-prerequisites) and the 13.4 documentati
 
 ## Scope and blast radius
 
-**Current wiring after P3.** The [root CMake project](../../../CMakeLists.txt) already delegates to module files. It adds Simulation, Interaction and the Tools placeholder unconditionally, their tests under `BUILD_TESTING`, and GUI under `CHAOS_BUILD_GUI` (default on). Build directories and output names remain stable.
+**Accepted wiring at `7b060a7`.** The [root CMake project](../../../CMakeLists.txt) always adds Source Interaction, Simulation and Interaction. `CHAOS_BUILD_GUI` and `CHAOS_BUILD_TOOLS` independently enable desktop and headless products; both default to on. `BUILD_TESTING` controls test targets.
 
-| Module | Actual state before the next switch |
+| Module | Accepted state |
 |---|---|
 | [Simulation](../../../src/simulation/CMakeLists.txt) and [Interaction](../../../src/interaction/CMakeLists.txt) | Static C++17 libraries. `chaos-interaction` privately links `chaos-simulation`. Simulation exports only `src/simulation/include` and `src/simulation/values/include`; Interaction exports only `src/interaction/include` and the approved `src/simulation/values/include` root. [Session](../../../src/interaction/include/chaos/interaction/session.h) hides its instance behind `Impl` and exposes Interaction-named aliases through [values.h](../../../src/interaction/include/chaos/interaction/values.h); [snapshot](../../../src/simulation/values/include/chaos/simulation/values/snapshot.h) and [startup](../../../src/simulation/values/include/chaos/simulation/values/startup.h) are value-only headers, while operations stay under `src/simulation/include/chaos/simulation/`. |
-| [GUI](../../../src/gui/CMakeLists.txt) | Qt 6.12.1 Widgets and Qt setup are local to this branch. Sources are still in `src/`. `space-view` publicly links Widgets **and Simulation**. Only `space-view-test` links Interaction here. Qt Test and the probe are test-only. App and probe each read startup once and use one `EmissionClock`, not a live `Simulation`. The [schedule adapter](../../../src/emission.cpp) delegates cadence to the core. `SpaceView` still handles gestures and camera motion. |
-| [Tools](../../../src/tools/CMakeLists.txt) and [tests](../../../tests/tools/CMakeLists.txt) | Placeholders only. No Tools switch, library, CLI, catalogue or store yet. |
-| Source Interaction | No target or model yet. Add the independent boundary without changing the reference calculation. |
+| [GUI](../../../src/gui/CMakeLists.txt) | Qt setup stays in `src/gui/`. The app and probe open one Interaction session through the [Qt adapter](../../../src/gui/emission.cpp). `space-view` links Widgets and Interaction. Qt Test and the probe are test-only. |
+| [Tools](../../../src/tools/CMakeLists.txt) and [tests](../../../tests/tools/CMakeLists.txt) | `chaos-tools` uses Simulation privately. The [CLI](../../../cli/CMakeLists.txt) uses Tools for experiments, replay, the catalogue and versioned presets. Only Tools uses SQLite. |
+| [Source Interaction](../../../src/source-interaction/CMakeLists.txt) | Simulation privately links this independent leaf. The reference run evaluates no scientific model. |
 
 **Behavioral baseline and consumers.** Preserve the [foundation invariants](../tickets/initiative-chaos-simulation/initiative-chaos-simulation.md#invariants): orthographic view without shadows, moving first point, distance as delay, Held at `t = 10` and camera control in every phase. The reference run has 601 positions, 600 advances and at most 100 shells. This is a local desktop and research workflow, with no remote traffic, scheduled jobs or live data migration.
 
 | Baseline dependency | What changes | What must survive |
 |---|---|---|
 | [CMake project](../../../CMakeLists.txt), [compile](../../../src/compile.sh) and [run](../../../src/run.sh) scripts | Narrow exports, add optional Tools and the leaf, remove the temporary link. | Normal configure/build launches the same `chaos` binary from `build/space-view`. Preserve the existing GUI library target name. |
-| [emission.h](../../../src/emission.h) and [emission.cpp](../../../src/emission.cpp) | Extract frame math, emission, classification, startup rules and run transitions. | Keep compatible reader/helper entry points until all callers move. `QColor`, Qt timers and `SpaceView&` stay at the Qt edge. |
-| [space-view.h](../../../src/space-view.h), [space-view.cpp](../../../src/space-view.cpp), [controls](../../../src/run-controls.cpp) and [palette](../../../src/colors.cpp) | Move gesture and camera policy to interaction; render one published frame. | Preserve source hit testing, color/AV feedback, popup interaction, accessibility, projection, repaint order and held state. |
-| [main.cpp](../../../src/main.cpp) and [config.toml](../../../src/config.toml) | Pass startup input through a single decoder. | Keep `CHAOS_CONFIG_PATH`, probe-only `CHAOS_SESSION_PROBE=1`, its argument/output contract and the seven shipped keys. No automatic persistence. |
-| [Qt suite](../../../src/space-view-test.cpp) | Add independent contract tests by module and topic. Split the legacy suite in the final story. | Preserve focused case selection, `QFINDTESTDATA("config.toml")`, the adjacent probe executable, object names, timer observations, signals, widget and pixel assertions. |
+| [emission.h](../../../src/gui/emission.h) and [emission.cpp](../../../src/gui/emission.cpp) | Extract frame math, emission, classification, startup rules and run transitions. | Keep compatible reader/helper entry points until all callers move. `QColor`, Qt timers and `SpaceView&` stay at the Qt edge. |
+| [space-view.h](../../../src/gui/space-view.h), [space-view.cpp](../../../src/gui/space-view.cpp), [controls](../../../src/gui/run-controls.cpp) and [palette](../../../src/gui/colors.cpp) | Move gesture and camera policy to interaction; render one published frame. | Preserve source hit testing, color/AV feedback, popup interaction, accessibility, projection, repaint order and held state. |
+| [main.cpp](../../../src/gui/main.cpp) and [config.toml](../../../src/config.toml) | Pass startup input through a single decoder. | Keep `CHAOS_CONFIG_PATH`, probe-only `CHAOS_SESSION_PROBE=1`, its argument/output contract and the seven shipped keys. No automatic persistence. |
+| [Qt suites](../../../tests/gui/TESTING.md) | Add independent contract tests by module and topic. Split the legacy suite in the final story. | Preserve focused case selection, `QFINDTESTDATA("../config.toml")` after relocation, the adjacent probe executable, object names, timer observations, signals, widget and pixel assertions. |
 
 The [foundation](../tickets/initiative-chaos-simulation/initiative-chaos-simulation.md#done-when) and [alternating existence retrospective](../tickets/initiative-chaos-simulation/tickets/epic-alternating-existence/epic-alternating-existence-retrospective.md#verdict) supply behavioral evidence for seven epics and 19 completed stories. Preserve the final moving source, pause, Held/600 and current popup sizes when older plans disagree.
 
@@ -117,7 +117,7 @@ The [foundation](../tickets/initiative-chaos-simulation/initiative-chaos-simulat
 | [I1 input and camera · `04d9a79`](../tickets/initiative-interaction-engine/tickets/epic-i1-input-camera/tickets/story-replay-pointer-input-and-camera-motion-result.md#auto-run-result) | 8/8 | 10/10 | [S0 input traces](../tickets/initiative-chaos-simulation/tickets/epic-s0-baseline/tickets/story-capture-the-green-desktop-baseline-result.md#actual-input-event-traces), camera and gesture replay, focused Qt parity 7/7. Serial desktop 456.32 s. Live handling unchanged. |
 | [I2 session · `19ffa4c`](../tickets/initiative-interaction-engine/tickets/epic-i2-session/tickets/story-drive-a-coherent-session-with-virtual-time-result.md#verification) | 9/9 | 11/11 | Startup, coherent `FrameView`, ordered dispatch, virtual Drop/Slowdown and stale tokens. Serial desktop 457.60 s, no skips. [Owner acceptance at `60a32ae`](../program-chaos-simulation.md#notes) on 2026-12-28; nine pure suites passed again on `main`. |
 
-These are historical receipts, not fresh passes at `9bd9fac`. The Qt suite now has **9,985 lines** (9,374 at baseline, 9,837 at S4).
+These historical receipts precede the [split into four GUI topics](../tickets/initiative-gui/tickets/epic-test-optimization/epic-test-optimization.md#notes).
 
 ## Parity and verification proof
 
@@ -133,7 +133,7 @@ Run these commands from the repository root in order before merging **every** sl
 | 4 | `ctest --test-dir build/space-view --output-on-failure` | All registered cases pass, both Qt scale factors execute, no newly skipped checks. Run sequentially (`CTEST_PARALLEL_LEVEL=1`); this remains the reference after the split. |
 | 5 | `git diff --exit-code "$green_revision" -- src/config.toml` | No unexpected startup-file changes. Compare bytes before and after the runs as well, including local edits. |
 
-Set `green_revision` to the recorded predecessor commit. At S0 use the clean baseline revision. The [last epic's full runs](../tickets/initiative-chaos-simulation/tickets/epic-alternating-existence/epic-alternating-existence-retrospective.md#epic-summary) took about 6–8 minutes; allow at least 1000 seconds for the command and extend as the suite grows. Use `./build/space-view/space-view-test frameDeadlines -platform offscreen` and the `QT_SCALE_FACTOR=2` variant for focused iteration. A focused pass cannot replace the full run.
+Set `green_revision` to the recorded predecessor commit. At S0 use the clean baseline revision. For per-case and skip evidence, run the [full desktop verifier](../../../tests/architecture/verify-full-desktop.sh) once for step 4. For focused iteration use `./build/space-view/space-view-test delayedRendering -platform offscreen` and the `QT_SCALE_FACTOR=2` variant. Pure deadline checks now run in `chaos-simulation-schedule`.
 
 ### Test inventory and timings
 
@@ -181,7 +181,7 @@ Reserve the display across all worktrees. G1, G2, G3 and final optimization are 
 
 1. `cmake -S . -B build/chaos-core -DCHAOS_BUILD_GUI=OFF -DBUILD_TESTING=ON -DCMAKE_DISABLE_FIND_PACKAGE_Qt6=ON`
 2. `cmake --build build/chaos-core --parallel 3`
-3. Compare `ctest --test-dir build/chaos-core -N` with the required names below, then run `ctest --test-dir build/chaos-core --output-on-failure --no-tests=error`. Require all nine current suites plus every enabled addition. A nonempty or equally sized roster alone is insufficient.
+3. Compare `ctest --test-dir build/chaos-core -N` with the [required roster](../../../TESTING.md#build-options), then run `ctest --test-dir build/chaos-core --output-on-failure --no-tests=error`. Require all 16 Qt-free suites with Tools enabled. A nonempty or equally sized roster alone is insufficient.
 
 **Required isolation matrix.** Add each row when its target lands. In addition to the combined builds, compile each module and run its own tests with only its declared dependency closure available. A successful root build does not prove isolation. Use fresh directories per configuration and repeat with `BUILD_TESTING=OFF`: all enabled product targets must build, but no test programs, probe or test registrations may remain.
 
@@ -193,11 +193,11 @@ Reserve the display across all worktrees. G1, G2, G3 and final optimization are 
 | `chaos-tools` and `chaos-headless` from T1 | Library → Simulation privately; CLI → library only | Library and process checks with Interaction absent. Add replay and storage suites at T2 and T3. Run the CLI with tests on **and** off, `DISPLAY` and `WAYLAND_DISPLAY` unset and no ambient desktop settings. |
 | `space-view` and desktop executables | GUI → Interaction from G1, optionally Tools for later features; legacy exception below | [Desktop gate](#desktop-gate), both DPRs, probe and applicable native checks. GUI must work without Tools, SQLite or the preset parser. When GUI experiments land, repeat with Tools enabled and compare the adapters. |
 
-From T1, add `-DCHAOS_BUILD_TOOLS=ON` to the Qt-disabled configuration in `build/chaos-headless`; build all targets and run the same roster and CTest checks there. Also configure GUI on with Tools off and on, and GUI off with Tools off. `-DCHAOS_BUILD_TOOLS=OFF` must need neither storage dependency at T3. Keep Qt discovery, Qt autogeneration and Qt Test out of every pure build. Update [testing commands](../../../TESTING.md), [maintenance notes](../../../bmad-maintenance.md) and [repository instructions](../../../AGENTS.md) with each target, option or suite change.
+From T1, add `-DCHAOS_BUILD_TOOLS=ON` to the Qt-disabled configuration in `build/chaos-headless`; build all targets and run the same roster and CTest checks there. Also configure GUI on with Tools off and on, and GUI off with Tools off. `-DCHAOS_BUILD_TOOLS=OFF` must need neither storage dependency at T3. Keep Qt discovery, Qt autogeneration and Qt Test out of every pure build. Update [testing commands](../../../TESTING.md), [verification inventory](../../../tests/architecture/inventory.md) and [repository instructions](../../../AGENTS.md) with each target, option or suite change.
 
 ### Boundary and file guards
 
-The local [verification policy](../../../bmad-maintenance.md#automation-customizations) at inspection ran the desktop build, CTest and ticket trace. It did **not** enforce fresh Qt-free builds, graph or file scope. Local policy is ignored by Git. No tracked CI workflow, `CODEOWNERS` or protected `main` supplied that enforcement. Require version-controlled checks in each worktree's local verification and again on the integrated candidate. Do not reuse a different revision's result.
+At inspection the local verification policy ran the desktop build, CTest and ticket trace. It did **not** enforce fresh Qt-free builds, graph or file scope. No tracked CI workflow, `CODEOWNERS` or protected `main` supplied that enforcement. Require [version-controlled checks](../../../tests/architecture/inventory.md) in each worktree's local verification and again on the integrated candidate. Do not reuse a different revision's result.
 
 | Check | Evidence required for promotion |
 |---|---|
@@ -205,9 +205,9 @@ The local [verification policy](../../../bmad-maintenance.md#automation-customiz
 | Checker fixtures | Under `tests/architecture/`, require rejection of a forbidden link, cycle, direct GUI import of a Simulation value, transitive operation leak, relative internal include, reverse model edge and Qt in a pure target. Also reject a hidden forward declaration and a missing required suite. A legal `FrameView` reader must compile. Report target, source, resolved destination and violated rule. A negative fixture passing unexpectedly stops the merge. |
 | File scope | Before commit and integration, compare the approved base and trusted task scope with committed, staged, unstaged and new paths, deletions and both sides of renames. Reject out-of-scope writes, including attempts to expand one's own policy or evidence paths. Prove rejection with a forbidden edit, deletion and rename; allow the assigned test and result. |
 
-**Temporary production exception, GUI owner, expires at G3.** Inventory the `space-view → chaos-simulation` link and only the existing references: [emission.h](../../../src/emission.h) types, constants and schedule, [emission.cpp](../../../src/emission.cpp) geometry, shell roles, startup and cadence, [main.cpp](../../../src/main.cpp) startup, [space-view.cpp](../../../src/space-view.cpp) source role and [run-controls.h](../../../src/run-controls.h) `RunPhase` declaration. Shrink the exception as callers move. Reject any new access, writer, expired or unused entry. At G3 require zero direct production includes, qualified uses, declarations, calls and links from GUI to Simulation.
+**Production exception retired at G3.** The GUI-owned bridge covered the `space-view → chaos-simulation` link, startup, schedule, geometry, roles and the `RunPhase` declaration. Require zero direct production includes, qualified uses, declarations, calls and links from GUI to Simulation. Reject any new access, writer, expired or unused entry.
 
-**Test-only access.** Name each consumer, fixture, operation, owner and removal or review trigger separately. Isolate `geometryDesktopHelperForwardsCore`, `roleAdapterColorMapping`, `startupDecoderLegacyParity` and `cameraEngineParity` in [Qt tests](../../../src/space-view-test.cpp) from production access. Record [input-test](../../../tests/interaction/input-test.cpp)'s direct Simulation link for phase isolation and the [session test](../../../tests/interaction/session-test.cpp)'s value and fixture use. Keep [S4 fixtures](../../../tests/simulation/fixtures.h) off production include paths. Transfer adapter checks to isolated test support as callers retire; review exceptions at G3 and during optimization. Never authorize a whole test tree or drop an assertion to clear a guard.
+**Test-only access.** Name each consumer, fixture, operation, owner and removal or review trigger separately. Isolate `geometryDesktopHelperForwardsCore`, `roleAdapterColorMapping`, `startupDecoderLegacyParity` and `cameraEngineParity` in [Qt tests](../../../tests/gui/TESTING.md) from production access. Record [input-test](../../../tests/interaction/input-test.cpp)'s direct Simulation link for phase isolation and the [session test](../../../tests/interaction/session-test.cpp)'s value and fixture use. Keep [S4 fixtures](../../../tests/simulation/fixtures.h) off production include paths. Transfer adapter checks to isolated test support as callers retire; review exceptions at G3 and during optimization. Never authorize a whole test tree or drop an assertion to clear a guard.
 
 ### Tools gate
 

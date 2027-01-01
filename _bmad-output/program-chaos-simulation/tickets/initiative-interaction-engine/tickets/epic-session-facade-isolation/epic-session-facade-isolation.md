@@ -8,9 +8,9 @@ sources: ["_bmad-output/program-chaos-simulation/tickets/initiative-interaction-
 companions: ["_bmad-output/program-chaos-simulation/arch-spine-chaos-modules/arch-spine-chaos-modules.md", "_bmad-output/program-chaos-simulation/migration-plan-chaos-modules/migration-plan-chaos-modules.md"]
 after: ["epic-i2-session"]
 refined: true
-status: in-progress
+status: done
 risk: high
-model: "GPT-6.1 Terra (openai/gpt-6.1-terra)"
+model: "GPT-6.1 Terra (openai/gpt-6.1-terra); GPT-6.3 Astra (openai/gpt-6.3-astra)"
 ---
 # Isolate the session facade
 
@@ -67,3 +67,4 @@ No target OKRs are specified.
 
 - Decision (2026-12-29): The program owner accepted the P2 value isolation and its verification (story 13.2 done and operator-confirmed in commit `9f6fbff`; P2 receipt in its result); P3 starts from that accepted receipt.
 - Decision (2026-12-28): P3 accepts the P2 story receipt and sends its reader and parity evidence to P4; neither handoff requires closure of its containing initiative.
+- Decision (2027-01-01): Reconciled the epic status with the [program owner's 2026-12-29 acceptance](../../../../program-chaos-simulation.md#notes) at `8725118`. The [reader and isolation proof](tickets/story-publish-the-isolated-session-facade-result.md) and [accepted retrospective](epic-session-facade-isolation-retrospective.md#verdict) cover REQ-01 through REQ-06, all three invariants and the completion criteria. The linked reader used only the approved public headers, retained values stayed independent, and 10/10 Qt-free and 12/12 desktop cases passed.

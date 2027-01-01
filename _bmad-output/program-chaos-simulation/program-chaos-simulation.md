@@ -10,10 +10,12 @@ companions: ["_bmad-output/program-chaos-simulation/arch-spine-chaos-modules/arc
 after: []
 risk: medium
 model: "GPT-6.1 Terra (openai/gpt-6.1-terra); GPT-6.3 Astra (openai/gpt-6.3-astra)"
-updated: "2026-12-31"
+updated: "2027-01-01"
 ---
 
 # Chaos Simulation
+
+**Five-module migration: [accepted on 2027-01-01](#five-module-migration-acceptance).** The program and its module owners remain available for future work.
 
 ## Description
 
@@ -42,6 +44,27 @@ The long-term development goal is to run up to four independent workstreams over
 - Every ticket in the tree names its source.
 - After L2 no-interaction parity and M1 GUI relocation, run G3 and T3 local gates on the same revision. The GUI and tools owners jointly compare the real desktop session against the CLI report at frames 60 and 61, after each paused AV/N edit and at Held/600, including phase, parameters, source, ordered shells and roles with the migration plan's tolerances. Record the shared evidence before closing the program's migration; local epic closure does not wait on the other epic.
 - After that comparison, complete the [test optimization story](tickets/initiative-gui/tickets/epic-test-optimization/tickets/story-optimize-cross-module-test-coverage-and-execution.md). Verify the physical split of the desktop suite, coverage of every baseline behavior and measured runtime changes. Repeat G3, T3 and the joint comparison on the same optimized revision before closing the migration.
+
+## Five-module migration acceptance
+
+**Decision (2027-01-01):** Following the architecture and functional audits, the owner authorized closure of the five-module migration. The accepted candidate is `7b060a7ec783a20c6aada85128703304c0d1348e`. `git diff --exit-code 7b060a7 80738de -- src cli CMakeLists.txt tests` confirmed identical code, build definitions and tests on `main`. The [migration completion criteria](migration-plan-chaos-modules/migration-plan-chaos-modules.md#communication-and-decommission) are met.
+
+| Joint verification | Desktop (G3) | Tools (T3) | Desktop session vs CLI |
+|---|---|---|---|
+| 2026-12-31 · before the split · `e77f252af61819f650cd461b1fbce2163a780b78` | 18/18 CTest, both DPRs, 15/15 native selectors, Tools-off product | 16/16 Qt-free, testing-off CLI, isolated Tools | Both modes passed; [original decision](#notes) cleared the optimization prerequisite. |
+| 2027-01-01 · after the split · `7b060a7ec783a20c6aada85128703304c0d1348e` | 25/25 CTest, eight QTest suites at DPR 1 and 2, no skips; 15/15 native selectors, Tools-off product without SQLite | 16/16 Qt-free, testing-off CLI, 4/4 isolated Tools suites | 20/20 observations matched; [final verification and timings](tickets/initiative-gui/tickets/epic-test-optimization/tickets/story-optimize-cross-module-test-coverage-and-execution-result.md#final-verification). |
+
+Both comparisons drove the real Interaction `Session` with injected deadlines and Slowdown paint acknowledgements against an explicit `chaos-headless` scenario. Each mode (`drop`, `slowdown`) covered the initial observation and nine operations. Phase, frame, resolution, alternation, source phase, ordered emissions and roles matched exactly; AV, source X, wave centers, radii and emission times matched within absolute `1e-9`. Run IDs and revision counters are local to each run.
+
+- With AV 0.5 and N=2, frames 60 and 61 both showed a Paired source. Two waves became three, with emission 2 Chosen. Paused at 61, setting AV to 1 retained three waves; changing N to 5 produced six. After resume, Held/600 had source X 10 and 50 waves (30 Chosen, 20 Hidden). The post-split negative control changed only the CLI paused AV to 1.25 and failed at that edit.
+- The native app opened at 960×640, resized to 260×432 and closed cleanly. The startup file matched the pre-split bytes. **Separate human observations remain unverified** under the [owner's waiver](tickets/initiative-gui/tickets/epic-test-optimization/epic-test-optimization.md#notes). The waiver covers no automated check.
+- Qt discovery was disabled for the clean headless builds. The host retained the local desktop toolchain. The CLI ran without a display and reproduced identical reports. Success, checkpoint mismatch and invalid input returned 0, 1 and 2 respectively. The seven-key catalogue, SQLite revision history, TOML transfer, backup and replay passed. The [previously accepted T3 limitations](tickets/initiative-tools/tickets/epic-t3-presets/epic-t3-presets.md#notes) remain: the independent follow-up review did not run, and materializing a scenario batch can consume unbounded memory.
+
+**Architecture and behavior.** The [four audit findings](architecture-audit-8b0b0ba.md#findings) were resolved by [architecture hardening](tickets/initiative-chaos-simulation/tickets/epic-architecture-hardening/epic-architecture-hardening.md#notes): internal Simulation helpers, verified isolation outcomes, SQLite ownership and required-suite coverage. The live guard and 171/171 guard fixtures passed. All five isolation rows passed: Simulation 7, Interaction 3, Tools 4, Source Interaction 1 and GUI without Tools 9. There are zero production exceptions. The eight [test-only exceptions](../../tests/architecture/allowlist.json) expire on 2027-06-30.
+
+The production paths are GUI → Interaction → Simulation → Source Interaction and CLI → Tools → Simulation. Only Simulation commits run state. The [disabled-model proof](tickets/initiative-chaos-simulation/tickets/epic-disabled-interaction-parity/tickets/story-preserve-the-disabled-interaction-reference-run-result.md#auto-run-result) preserved the single-source calculation and session replay; the [GUI relocation](tickets/initiative-gui/tickets/epic-gui-source-relocation/epic-gui-source-relocation.md#notes) preserved launcher and configuration paths. Both preceded the first joint proof. The final candidate passed the snapshot matrix, state and session tests again.
+
+**Scope.** The board reported 45/45 completed stories across five initiatives and a clean requirements trace. This decision closes the migration milestone only. Simulation retains its ongoing ownership. New screens, Step, scientific interaction laws, historical deferred work and stronger filesystem isolation remain outside this acceptance.
 
 ## Boundaries
 

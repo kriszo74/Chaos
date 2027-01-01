@@ -9,6 +9,7 @@ sources: ["_bmad-output/program-chaos-simulation/tickets/initiative-gui/initiati
 companions: ["_bmad-output/program-chaos-simulation/arch-spine-chaos-modules/arch-spine-chaos-modules.md", "_bmad-output/program-chaos-simulation/migration-plan-chaos-modules/migration-plan-chaos-modules.md"]
 after: ["epic-gui-source-relocation"]
 refined: true
+status: done
 risk: high
 model: "GPT-6.3 Astra (openai/gpt-6.3-astra); GPT-6.1 Terra (openai/gpt-6.1-terra)"
 ---
@@ -72,3 +73,4 @@ Report measured changes. No test-count ratio or speed target is specified.
 
 - Decision (2026-12-27): The author approved one final story. G3 supplies the final desktop fixtures. The program owner records the joint result on the same revision as both G3 and T3 checks, then clears the entry and story gates. Neither local epic waits on this work.
 - Decision (2026-12-29): The owner waives separate human native observations for the story; automated native and other gates remain required. Record the waiver and unverified observations in the result before closure. The joint-proof prerequisites remain unchanged.
+- Decision (2027-01-01): Closed with the owner's migration approval. The [post-merge verification](tickets/story-optimize-cross-module-test-coverage-and-execution-result.md#final-verification) resolves the evidence gaps in the [2026-12-31 rejection](epic-test-optimization-retrospective.md#verdict). The original verdict remains the record of that earlier run. All 125 baseline behaviors are mapped. On `7b060a7` both DPRs, focused selection, 15 native checks, G3, T3 and [joint replay](../../../../program-chaos-simulation.md#five-module-migration-acceptance) passed. Serial and parallel runs agreed on 25/25 cases with zero skips. The result explains the 3.2% increase in serial time versus the integrated revision. REQ-01 through REQ-07, INV-1 through INV-3 and the completion criteria are satisfied under the existing human observation waiver.

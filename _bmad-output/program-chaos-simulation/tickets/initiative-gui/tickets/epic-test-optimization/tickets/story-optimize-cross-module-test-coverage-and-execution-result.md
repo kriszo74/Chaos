@@ -3,7 +3,7 @@ title: "Optimize cross-module test coverage and execution"
 type: feature
 ticket: 1
 created: '2026-12-31'
-model: "DeepSeek V4.1 Flash 1214 (opencode-go/deepseek-v4.1-flash)"
+model: "DeepSeek V4.1 Flash 1214 (opencode-go/deepseek-v4.1-flash); GPT-6.3 Astra (openai/gpt-6.3-astra)"
 status: done
 baseline_revision: '8958e6eec1cd9496d828afa45524518dea335037'
 route: full
@@ -172,7 +172,7 @@ deferred: []
 | `popupAtMinimumViewSize` | GUI | `popupAtMinimumViewSize` in `gui-popup-test` | Retained distinct risk: Minimum-size view/controls or source popup hit-testing/visibility broken; play fails to dismiss popup. |
 | `clampPopupKeepsControlsAccessible` (`fromLarger=false,true`) | GUI | `clampPopupKeepsControlsAccessible` in `gui-popup-test` | Retained distinct risk: Resize/orbit clamping lets source popup cover controls or leave viewport; controls lose top-edge hit region. |
 | `resizeKeepsSourceAndControlsAccessible` | GUI | `resizeKeepsSourceAndControlsAccessible` in `gui-popup-test` | Retained distinct risk: Shrinking while source popup is open leaves popup over center source or obscures controls. |
-| `delayedRendering` (`Slowdown`,`Drop`) | painted[i]-expected wall frame\ | `delayedRendering` in `gui-run-lifecycle-test` | Retained distinct risk: ≤2, wait200 final \ |
+| `delayedRendering` (`Slowdown`,`Drop`) | GUI | `delayedRendering` in `gui-run-lifecycle-test` | Delayed paints can overwrite a pending Slowdown frame or leave Drop behind the wall clock. Also checks that a configuration edit takes effect only on the next clock and repaint alone never advances the frame. |
 | `controlsAtMinimumSize` (`previousMinimum={0,0},{180,120}`) | GUI | `controlsAtMinimumSize` in `gui-run-lifecycle-test` | Retained distinct risk: RunControls minimum-size policy, centering, bottom margin or button hit-testing wrong for pre-existing minimum. |
 | `runControls` (a: startup/layout/indicators/focus) | GUI | `runControls` in `gui-run-lifecycle-test` | Retained distinct risk: Run controls button count/layout/icon painting/selection border, focus indicator, fixed point rendering or capture I/O wrong. |
 | `runControls` (b: run/stop/timer/injected delay) | Interaction | `runControls` in `gui-run-lifecycle-test` | Retained distinct risk: Timer reset/recreation by paint/input, Drop vs Slowdown cadence wrong, frame overshoot corrupts state, Held transition/popup/camera/AV loss… |
@@ -315,9 +315,35 @@ deferred: []
 | Optimized dev build | baseline `8958e6eec1cd9496d828afa45524518dea335037` + 4.1 working tree | `./src/compile.sh` then `cmake --build build/space-view --parallel 3` | 25 registrations (8 GUI topic + 1 dispatcher + 16 Qt-free); 4 topic targets + dispatcher + probe built | 0 | incremental compile 3.43 s; clean Qt-free build passed in subagent run; focused per-topic DPR1 runs: rendering 212 ms, input 60 ms, popup 53 ms, run-lifecycle 591 ms; dispatcher compatibility CTest 2.37 s. |
 | Optimized Qt-free serial | same | `ctest --test-dir build/space-view -R '^chaos-' --output-on-failure` | 16/16 | 0 | 66.17 s (architecture guards 61.54 s). |
 | Optimized Qt-free parallel | same | same + `-j 4` | 16/16 identical outcomes | 0 | 62.79 s; all tests ran in isolated build working directories; no Qt-free shared-lock holder; the 9 GUI cases serialize on `desktop-display` (+`clock` for run-lifecycle). |
-| Optimized GUI full serial + parallel | same | orchestrator `[verify]` full desktop gate | orchestration-owned; not run by dev session | 0 in dev focused runs | full serial wall time and parallel comparison are recorded by the orchestrator verify log/journal per the persistent build-auto rule; this dev receipt does not claim the full desktop gate ran. |
+| Optimized full serial during implementation | 4.1 dev and review states | `ctest --test-dir build/space-view --output-on-failure` | 25/25 twice | No CTest skips reported | 617.50 s dev, 618.69 s review. Run `20261231-181905-099d`, `verify/verify-4.1-dev-1-1-1.stdout.log` and `verify/verify-4.1-review-1-2-1.stdout.log`. |
+| Final optimized serial | `7b060a7` | `tests/architecture/verify-full-desktop.sh` | 25/25, including 8 QTest suites | 0 | 633 s (whole seconds in JUnit). |
+| Final optimized parallel | `7b060a7` | Separate GUI and Qt-free builds, concurrent CTest processes | 9/9 + 16/16 | 0 | 562.39 s. See [final verification](#final-verification) for scheduling and timing comparisons. |
 
 Coverage change: 7 pure/oracle duplicate baseline selectors removed (geometryDerivation, resolutionCadenceGeometry, frameDeadlines, configuration, previewConfiguration, startupResolutionAndAlternatingConfiguration, complementaryDisplayImpulseRendering) with the passing replacements listed above; all other 62 baseline selectors and 21 extraction selectors retained with names/assertions; 16 Qt-free suites remain registered once per configuration; no production behavior, config bytes, tolerance or scenario limit changed. Fault-injection proof: injected zero-radius frame-60 shell in `src/simulation/internal/geometry.cpp` made `geometry-test` and `geometryDesktopHelperForwardsCore` fail on the same mismatch (`oracle.waves.size 0 vs snapshot 1`, `10 vs 11`), then restored green; parser fallback fault made `startup-test` and `startupDecoderLegacyParity` fail; schedule deadline +1 ns fault made `schedule-test` fail (baseline `frameDeadlines` failed too). Note: the pre-split `geometryDerivation`/`resolutionCadenceGeometry` bodies only exercised the test-local oracle, which is why they were retired in favor of the production `geometry-test`/adapter check rather than used as production fault detectors.
+
+### Final verification
+
+On 2027-01-01 the post-merge audit verified the optimized candidate `7b060a7ec783a20c6aada85128703304c0d1348e`. It supplies the evidence missing from the [2026-12-31 retrospective](../epic-test-optimization-retrospective.md#verdict). The dev-session log below describes the earlier state.
+
+- **Coverage and selection (REQ-01–05).** Reconciled all 125 [S0 inventory rows](../../../../initiative-chaos-simulation/tickets/epic-s0-baseline/tickets/story-capture-the-green-desktop-baseline-result.md) with the table above, including the GUI owner and delayed-paint risk for `delayedRendering`. All 83 retained and added selectors ran at both DPRs. Rendering, input, popup and lifecycle recorded 22, 14, 23 and 32 passes per DPR respectively, including setup and cleanup. The dispatcher compatibility case and 16 distinct Qt-free registrations also passed.
+- **Resource isolation (REQ-06).** After serial verification, two CTest processes ran on `ai-laptop` with separate build and temporary directories. `build/space-view -R '^space-view-' -j1` serialized all display and clock users (11:55:29–12:04:51 UTC, 562.38 s); `build/tools-ON -R '^chaos-' -j3` ran the independent Qt-free group (11:55:29–11:56:59 UTC, 90.21 s). Both used `--no-tests=error --output-on-failure --output-junit`. The 25 case names and outcomes and 182 named QTest passes matched, with no failed, skipped, disabled or blacklisted cases. Total elapsed time fell by about 71 s (11.2%) in this pair of runs. Only the two lifecycle cases held the clock lock; together they took 465.18 s in the concurrent run.
+- **Desktop, Tools and shared behavior (INV-1–3).** The [program acceptance record](../../../../../program-chaos-simulation.md#five-module-migration-acceptance) records the clean builds, offscreen and native checks, isolated Tools run, and the same-revision comparison in both timing modes. All 15 native xcb selectors ran sequentially before the parallel comparison. Separate human observations remain **unverified** under the [2026-12-29 owner waiver](../epic-test-optimization.md#notes).
+
+**Comparable serial timings (REQ-07).** The original S0 measurement used Debug. On 2027-01-01 we measured both historical revisions in clean detached worktrees with the final candidate's settings on `ai-laptop`: GNU C++ 13.3, Unix Makefiles, empty `CMAKE_BUILD_TYPE` and `CMAKE_CXX_FLAGS`, bundled Qt 6.12.1. Each build used `./src/compile.sh` and `cmake --build build/space-view --parallel 3`. Serial CTest used `--test-dir build/space-view --output-on-failure --output-junit` with offscreen Qt at default scale and `QT_SCALE_FACTOR=2`. The historical measurements explicitly set `CTEST_PARALLEL_LEVEL=1`. The final column uses CTest wall time and excludes builds. Other test columns sum individual JUnit durations.
+
+| Revision | CTest passed | Skips | Build (s) | Qt-free (s) | DPR 1 (s) | DPR 2 (s) | Dispatcher (s) | Serial wall (s) |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| S0 `f5a920b` | 2/2 | 0 | 36.69 | — | 211.89 | 242.22 | — | 454.11 |
+| Integrated `e77f252` | 18/18 | 0 | 73.68 | 63.52 | 259.13 | 291.00 | — | 613.66 |
+| Optimized `7b060a7` | 25/25 | 0 | ~126 | 81.26 | 259.56 | 287.74 | 4.86 | 633 |
+
+The final build estimate uses the fresh audit build log's creation and last-write timestamps (126.40 s). Other build work overlapped that build. The final serial JUnit reports whole seconds. Timings are single observations, with no speed target.
+
+S0 had 69 GUI selectors per DPR. The integrated version added 21 selectors and 16 Qt-free cases. The optimized version retained all 21 additions and replaced seven baseline duplicates. Matching the executed names confirmed 83 selectors per DPR. The two GUI topic totals together fell by 2.83 s from the integrated run. Overall serial time **increased by about 19 s (3.2%)**: the architecture guard case grew from 58.98 to 76.59 s (131 to 171 fixtures), and the dispatcher added 4.86 s. The separate 11.2% parallel reduction compares two runs of `7b060a7` only.
+
+**Evidence location.** The executed serial verifier produced `build/space-view/Testing/full-desktop-{junit.xml,lasttest.log,revision.txt}` in the `chaos-simulation` worktree. The revision file identifies a clean checkout. The saved LastTest log contains only start and end markers; the JUnit output supplies the per-case statuses, timings and eight QTest totals. The local archive `_bmad-output/test-artifacts/functional-audit-7b060a7.tar.gz` (SHA-256 `4068680c93c209ccdda16ce61603e59486b64c1ed5d90e4badbc140971d9d74d`) preserves those files, `parallel.log`, `gui.xml`, `pure.xml`, `native.log`, `tools-isolation.log`, `cli.log`, `joint-final.log`, fixture sources and scenarios. Raw test artifacts stay outside version control.
+
+The local archive `_bmad-output/test-artifacts/migration-timings-7b060a7.tar.gz` (SHA-256 `22612cc3d0b0e67509cd650e4ebeb9e5e0f8167721eb8af1245174ed503293b4`) contains the historical build and CTest logs, both JUnit reports, full LastTest logs and comparison scripts. CTest truncated S0's embedded stdout at 1024 bytes. The complete `s0-lasttest.log` confirms 71 passes at each DPR, including setup and cleanup, with no failures, skips or blacklisted rows. The pre-split run recorded 92 passes per DPR on the same basis.
 
 ### Verification performed (dev session)
 
